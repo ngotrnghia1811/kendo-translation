@@ -11,6 +11,8 @@ import { isSafeSegment } from "@/lib/safe-path";
 import { dataRoot } from "@/lib/config"; // unit VW130
 import { bookHasPromptVersions } from "@/lib/vector-map-load"; // unit VW130
 import { vectorMapBookHref } from "@/lib/vector-map-rules"; // unit VW130
+import { bookHasReviewReport } from "@/lib/review-load"; // unit VW133
+import { reviewHref } from "@/lib/review-rules"; // unit VW133
 
 export const dynamic = "force-dynamic";
 
@@ -38,11 +40,14 @@ export default async function BookDetailPage({ params }: { params: Promise<{ slu
   const settings = await readBookSettings(slug).catch(() => null);
   // Unit VW130 (Q-A 3:133.2 note): the button "Vector map" shows only when the book has at least one stored prompt version. A read problem hides the button.
   const hasMap = await dataRoot().then((root) => bookHasPromptVersions(root, slug)).catch(() => false);
+  // Unit VW133 (Q-A 3:143.2, 3:144.4 row 2): the button "Review report" shows only when review/report.md exists in the book folder. A read problem hides the button.
+  const hasReview = await dataRoot().then((root) => bookHasReviewReport(root, slug)).catch(() => false);
   return (
     <BookDetailView
       initial={detail}
       settings={settings ? <BookSettingsForm slug={slug} title={named ? detail.row.title : null} initialText={stringifySettingsJson(settings)} /> : null}
       vectorMapHref={hasMap ? vectorMapBookHref(slug) : null}
+      reviewHref={hasReview ? reviewHref(slug) : null}
     />
   );
 }
