@@ -24,6 +24,8 @@ import PageMoveLinks from "./PageMoveLinks";
 import PagePanels from "./PagePanels";
 import type { PageNeighbors } from "@/lib/page-neighbors";
 import { markNavigating } from "@/lib/loading-rule";
+import type { PageOverlay } from "@/lib/page-overlay";
+import PageOverlayImage, { type OverlayLang } from "./PageOverlayImage";
 
 // Unit VW96 (round 91), card P31.3, owner rule Q-A 3:17.4: the header shows the article title and "page n of m" (the page ID stays in small grey text),
 // the page kind, the run folder and the status in plain words, and each box code gets its hover (Q-A 3:18.5, "Keep codes, explain on hover").
@@ -32,12 +34,15 @@ import { markNavigating } from "@/lib/loading-rule";
 // Viewer goals: best reading experience (text central), efficiency (stage tabs, one page, few clicks), flexible UI (read or compare, image on or off).
 // Unit VW115 (Q-A 3:93.5 and 3:94.2 rows 1 to 3): the panels have border and corner handles (components/PagePanels.tsx), and "Previous page" and "Next page" sit at the top
 // (components/PageMoveLinks.tsx, addresses from lib/page-neighbors.ts). The sizes stay in this browser.
-export default function PageView({ data, names, neighbors }: { data: PageData; names: PageNames; neighbors: PageNeighbors }) {
+// Unit VW138 (Q-A 3:168.1 to 3:168.4): `overlays` holds the text regions of each stage (lib/page-overlay-load.ts). The page image gets the switch "Japanese / English"
+// (components/PageOverlayImage.tsx). The choice lives here, so it stays while the stage tabs change and while the page is open (Q-A 3:168.3 row 4).
+export default function PageView({ data, names, neighbors, overlays }: { data: PageData; names: PageNames; neighbors: PageNeighbors; overlays?: Record<number, PageOverlay> }) {
   const router = useRouter();
   const stages = data.ed.map((e) => Number(e.box.slice(-1)));
   const [stage, setStage] = useState<number>(stages.length ? stages[stages.length - 1] : 3);
   const [mode, setMode] = useState<"read" | "compare">("read");
   const [showImage, setShowImage] = useState(false);
+  const [imageLang, setImageLang] = useState<OverlayLang>("ja");
   const { ticks, toggle } = useExtras();
 
   const ed = data.ed.find((e) => e.box === `ED_${stage}`);
@@ -183,8 +188,13 @@ export default function PageView({ data, names, neighbors }: { data: PageData; n
         <PagePanels
           image={
             showImage && data.imagePath ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={`/api/file?path=${encodeURIComponent(data.imagePath)}`} alt={`Scan of ${names.title ?? data.pageId}, ${names.pageOf}`} className="w-full" />
+              <PageOverlayImage
+                src={`/api/file?path=${encodeURIComponent(data.imagePath)}`}
+                alt={`Scan of ${names.title ?? data.pageId}, ${names.pageOf}`}
+                overlay={overlays?.[stage] ?? null}
+                lang={imageLang}
+                onLang={setImageLang}
+              />
             ) : null
           }
           text={mode === "read" && ed ? <ReadText stage={ed} /> : <CompareText stages={data.ed} />}
