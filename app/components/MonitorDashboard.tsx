@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { MonitorData, GroupName } from "@/lib/book-status-rules";
-import { NO_RUN_TEXT, agoText, emptyLine, groupRows, groupShows, summarize, tabTitle } from "@/lib/book-status-rules";
+import { NO_RUN_TEXT, agoText, emptyLine, groupRows, groupShows } from "@/lib/book-status-rules";
 // Unit VW135 R1 (Q-A 3:164.2 "Own closed fold"): the pilot rows leave the six groups and the counts. They sit in their own closed fold at the end.
-import { splitPilots } from "@/lib/pilot-split";
+import { monitorTitle, realSummary } from "@/lib/monitor-summary"; // unit VW137: the same rule as the server title
 import PilotFold from "./PilotFold";
 import { pstClockSeconds } from "@/lib/format";
 import { allBooksText } from "@/lib/tokens-view";
@@ -75,13 +75,14 @@ export default function MonitorDashboard({ initial }: { initial: MonitorData }) 
     return () => clearInterval(id);
   }, []);
   const now = Math.max(tick, data.generatedAt);
-  // Unit VW135 R1: the six groups, the summary line, the tab title and the token line count the real rows only. summarize() is the same pure function as on the server.
-  const { real, pilots } = splitPilots(data.rows);
-  const summary = pilots.length === 0 ? data.summary : summarize(real);
-  const needs = summary.counts["Needs attention"];
+  // Unit VW135 R1: the six groups, the summary line, the tab title and the token line count the real rows only. Unit VW137: realSummary() is the same rule as the server title (app/app/page.tsx).
+  const { real, pilots, summary } = realSummary(data);
+  const needs = summary.counts["Needs attention"]; // the live announcement of the count (data-needs-live)
+  // The tab title: the same function as the server title. A pilot row does not count.
+  const title = monitorTitle(data);
   useEffect(() => {
-    document.title = tabTitle(needs);
-  }, [needs]);
+    document.title = title;
+  }, [title]);
   const groups = groupRows(real);
   return (
     <section data-monitor-dashboard>

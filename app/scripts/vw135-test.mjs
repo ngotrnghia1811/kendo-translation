@@ -366,7 +366,7 @@ await check("part 6: no e-mail address in the new files or in this test (e-mail 
 
 await check("part 6: the dashboard splits the pilot rows, groups the real rows only, and draws the fold; the server code fills tries after the error file check", () => {
   const d = read("components/MonitorDashboard.tsx");
-  assert.ok(d.includes("splitPilots(data.rows)") && d.includes("groupRows(real)") && !d.includes("groupRows(data.rows)") && d.includes("<PilotFold"));
+  assert.ok(d.includes("realSummary(data)") && d.includes("groupRows(real)") && !d.includes("groupRows(data.rows)") && d.includes("<PilotFold"));
   assert.ok(d.includes("summary.text") && d.includes("summary.tokens") && !d.includes("data.summary.text"));
   const s = read("lib/book-status.ts");
   assert.ok(s.indexOf("await checkErrorFile(root, row);") < s.indexOf("row.tries = await readTries(root, row.errorFile)"));
