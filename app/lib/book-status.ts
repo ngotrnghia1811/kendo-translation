@@ -23,6 +23,9 @@ import { isPhase2List } from "./phase2-articles";
 import { titleOf } from "./title-of";
 import { plainTitle, rowsByKey, WEB_ARTICLE } from "./htv-titles";
 import { loadPhase2Articles } from "./phase2-articles-load";
+// Unit VW135 R4 (Q-A 3:164.3): one line for each try of the failed call of an error line. New file, so the dev server has no old instance of it.
+import { readTries } from "./book-tries";
+import { readCriticCount } from "./book-critic-count"; // unit VW135 R3 (D2 count, Q-A 3:165.4)
 
 /**
  * Server side of the Monitor dashboard (unit VW77a, round 80). It reads files and the clock, and calls the pure rules of book-status-rules.ts.
@@ -279,6 +282,8 @@ async function readFacts(root: string, slug: string, pages: number | null, title
     derived: status || statusUnreadable ? null : deriveFacts(slug, lists),
     phase2Ready: ph2,
     refusal: mark?.action === "restart" ? await readRefusal(dir, fresh) : null,
+    // Unit VW135 R3 (Q-A 3:165.4): the count of failed critic calls only for a Completed book whose last error is a box critic (the grey sentence). Other rows read no history file for it.
+    criticCount: status?.state === "completed" && typeof status.last_error?.box === "string" && status.last_error.box.startsWith("box-critic.") ? await readCriticCount(dir, fresh) : null,
   };
   return { facts, hasStatusFile: sf !== "missing" };
 }
@@ -311,6 +316,7 @@ export async function loadMonitor(nowMs: number = Date.now()): Promise<MonitorDa
     if (hasStatusFile) statusFiles++;
     const row = buildRow(facts, now);
     await checkErrorFile(root, row);
+    row.tries = await readTries(root, row.errorFile); // unit VW135 R4: null when the row has no failed file or the file has no attempts
     rows.push(row);
   }
   // Unit VW91 (round 91), Q-A 3:4.6: the live Phase 2 row. A status.json of the phase 2 store counts as a run record, so the text "No run found" does not show above it [unit default VW91].

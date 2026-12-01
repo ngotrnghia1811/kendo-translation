@@ -17,6 +17,9 @@ import type { Phase2View } from "./phase2-row"; // type only (unit VW91): erased
 import type { Phase2ArticlesView } from "./phase2-articles"; // type only (unit VW94)
 // Unit VW93 (Q-A 3:15.2): tokens, not USD. lib/tokens-sum.ts has no import, so there is no import cycle.
 import { sumTokens, tokenCounts, type TokenCounts, type TokenSum } from "./tokens-sum";
+// Unit VW135 (Q-A 3:164.3 R2): the model lines of a Running row. lib/model-lines.ts has no import, so there is no import cycle.
+import { modelLines, type ModelLine } from "./model-lines";
+import { criticNoteText, type CriticCount } from "./critic-count"; // unit VW135 R3 (D2 count, Q-A 3:165.4)
 
 export const HEARTBEAT_S = 30; // store.py:31
 export const STALE_S = 120; // store.py:32. A heartbeat older than this means the process is gone.
@@ -76,6 +79,8 @@ export interface StatusFile {
   tokens_phase?: unknown;
   seconds_phase?: number;
   last_error?: { page?: string | null; box?: string | null; text?: string | null; file?: string | null; utc?: string | null } | null;
+  /** Unit VW135 (R2): the settings of the run, flat keys such as levels.3.model and levels.3.variant (Translator unit TR91). An older status.json has no such key. */
+  settings_values?: unknown;
   started_utc?: string | null;
   run_id?: string | null;
   updated_utc?: string | null;
@@ -152,6 +157,11 @@ export interface BookFacts {
   phase2Ready: boolean;
   /** The newest event `restart-refused` of history.jsonl (round 81 answer 16, Q-A 2026-11-02 l21). Null when the book has none. */
   refusal: { reason: string | null; requested_utc: string | null } | null;
+  /**
+   * Unit VW135 R3 (Q-A 3:165.4): the failed critic calls of the accepted pages, counted from history.jsonl (lib/critic-count.ts).
+   * The server reads it only for a Completed book whose last error is a box critic. Missing or null: the grey sentence has no count.
+   */
+  criticCount?: CriticCount | null;
 }
 
 // ---------------------------------------------------------------- output types
@@ -203,6 +213,12 @@ export interface MonitorRow {
   error: string | null;
   errorFile: string | null;
   errorCount: number;
+  /** Unit VW135 R2 (Q-A 3:164.3): the full model name, the thinking effort and the first card of L0 to L3 and of the box critic. Only a Running row has it. Null otherwise. */
+  models: ModelLine[] | null;
+  /** Unit VW135 R4: one line for each try of the failed call of the error line. The server fills it (lib/book-tries.ts). Null when there is none. */
+  tries: string[] | null;
+  /** Unit VW135 R3: a Completed book whose last error is a failed critic call of an accepted page. The red error line goes away and this sentence shows. */
+  criticNote: string | null;
   eventEpoch: number | null;
   statusFile: string | null;
   /** The buttons in the order of the row: Pause, Restart, Run, Run phase 4, Resume, Clear mark (VISION 15.29.2 lists Pause, Restart first). Six entries, `show` tells which ones the row draws. */
@@ -550,6 +566,9 @@ function blankRow(f: BookFacts, key: LabelKey): MonitorRow {
     error: null,
     errorFile: null,
     errorCount: 0,
+    models: null,
+    tries: null,
+    criticNote: null,
     eventEpoch: null,
     statusFile: null,
     buttons: [],
@@ -637,14 +656,33 @@ function statusRow(f: BookFacts, st: StatusFile, now: number): MonitorRow {
     segs.push(`. ${r.pagesDone}${r.pagesTotal ? " of " + r.pagesTotal : ""} pages done.`);
   }
   r.line2 = segs;
+  // Unit VW135 R2 (Q-A 3:164.3): a Running row shows the full model name, the thinking effort and the first card of each level and of the box critic.
+  // [unit default VW135] Only a Running row shows them (the owner report says "of the models running"). Older status files have no settings_values: null.
+  if (key === "running" || key === "running-pause") r.models = modelLines(st.settings_values);
   const le = st.last_error;
   const lt = asStr(le?.text);
   if (le && lt) {
-    r.error = errorLine(le.page, le.box, lt);
     r.errorFile = asStr(le.file) ? stripData(le.file as string) : null;
-    r.errorCount = 1;
+    if (key === "completed" && acceptedCriticError(le, st.fail_pages)) {
+      // Unit VW135 R3 (Q-A 3:164.3, report 20261128-134305-9c8644 "why is this `completed` but have error?"): the book is Completed, the last error is a failed
+      // critic call, and its page is not in fail_pages, so the page was accepted. The red error line goes away. A grey sentence says what happened.
+      // Owner change of D2 (Q-A 3:165.4 "Change D2: add a count"): status.json keeps only the last error, so the count comes from history.jsonl (f.criticCount, lib/critic-count.ts).
+      // [unit default VW135] With no count (no history file, or no proof in it) the sentence says "A critic call failed on ..." and gives no number.
+      r.criticNote = criticNoteText(pageShort(le.page), asStr(le.box) ?? "", f.criticCount ?? null);
+    } else {
+      r.error = errorLine(le.page, le.box, lt);
+      r.errorCount = 1;
+    }
   }
   return r;
+}
+
+/** Unit VW135 R3: true when the error is a failed call of a box critic and its page is not a failed page. Other errors keep the red line. */
+function acceptedCriticError(le: NonNullable<StatusFile["last_error"]>, failPages: unknown): boolean {
+  const box = asStr(le.box);
+  const page = asStr(le.page);
+  if (!box || !page || !box.startsWith("box-critic.")) return false;
+  return !(Array.isArray(failPages) && failPages.includes(page));
 }
 
 function chainStop(chainState: string): { reason: string; page: string | null } {

@@ -41,6 +41,18 @@ export default function BookRow({ row, now, onChanged }: { row: MonitorRow; now:
             </span>
           ) : null}
         </div>
+        {/* Unit VW135 R2 (Q-A 3:164.3, report 20261127-020951-f5ee33 "add the full name and thinking effort of the models running in the middle"):
+            a Running row shows one line for each of L0 to L3 and the box critic: the full model name, the thinking effort and the first card of the call.
+            A retry goes to the next card. The hover text of a line names the level. A narrow screen wraps the column under the title. */}
+        {row.models ? (
+          <ul data-col="models" aria-label="Models of this run" title="The model, the thinking effort and the first card of each level and of the box critic. A retry goes to the next card." className="w-80 text-xs text-muted">
+            {row.models.map((m) => (
+              <li key={m.role} data-model-line={m.role} title={m.roleTitle}>
+                <HlText text={m.text} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {hasRun ? (
           <>
             {/* Round 81 answer 22 (Q-A 2026-11-02 l27): a pilot row has an empty phase cell. */}
@@ -117,6 +129,28 @@ export default function BookRow({ row, now, onChanged }: { row: MonitorRow; now:
             </>
           ) : null}
         </p>
+      ) : null}
+      {/* Unit VW135 R3 (Q-A 3:164.3, report 20261128-134305-9c8644): a Completed book with a failed critic call of an accepted page. A grey sentence, no red line. The file link stays. */}
+      {row.criticNote ? (
+        <p data-row-critic-note className="mt-1 text-sm break-words text-muted">
+          <BoxText text={row.criticNote} />
+          {row.errorFile ? (
+            <>
+              {" "}
+              <a data-error-file href={jsonViewHref(row.errorFile)} className="underline underline-offset-2">
+                File: {row.errorFile}
+              </a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {/* Unit VW135 R4 (Q-A 3:164.3, report 20261128-134411-73a4a0 "did we not retry by switch to other claude card?"): one line for each try of the failed call. */}
+      {row.tries && row.tries.length > 0 ? (
+        <ul data-row-tries aria-label="Tries of the failed call" className="mt-1 text-xs text-muted">
+          {row.tries.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
       ) : null}
     </li>
   );

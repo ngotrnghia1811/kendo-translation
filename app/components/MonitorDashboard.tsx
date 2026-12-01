@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { MonitorData, GroupName } from "@/lib/book-status-rules";
-import { NO_RUN_TEXT, agoText, emptyLine, groupRows, groupShows, tabTitle } from "@/lib/book-status-rules";
+import { NO_RUN_TEXT, agoText, emptyLine, groupRows, groupShows, summarize, tabTitle } from "@/lib/book-status-rules";
+// Unit VW135 R1 (Q-A 3:164.2 "Own closed fold"): the pilot rows leave the six groups and the counts. They sit in their own closed fold at the end.
+import { splitPilots } from "@/lib/pilot-split";
+import PilotFold from "./PilotFold";
 import { pstClockSeconds } from "@/lib/format";
 import { allBooksText } from "@/lib/tokens-view";
 // Unit VW127 (Q-A 3:122.4 rows 4 and 6): the update time in green, its age and the counts in bold. The texts stay the same.
@@ -72,11 +75,14 @@ export default function MonitorDashboard({ initial }: { initial: MonitorData }) 
     return () => clearInterval(id);
   }, []);
   const now = Math.max(tick, data.generatedAt);
-  const needs = data.summary.counts["Needs attention"];
+  // Unit VW135 R1: the six groups, the summary line, the tab title and the token line count the real rows only. summarize() is the same pure function as on the server.
+  const { real, pilots } = splitPilots(data.rows);
+  const summary = pilots.length === 0 ? data.summary : summarize(real);
+  const needs = summary.counts["Needs attention"];
   useEffect(() => {
     document.title = tabTitle(needs);
   }, [needs]);
-  const groups = groupRows(data.rows);
+  const groups = groupRows(real);
   return (
     <section data-monitor-dashboard>
       <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -116,11 +122,11 @@ export default function MonitorDashboard({ initial }: { initial: MonitorData }) 
                 <>
                   <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                     <p data-monitor-summary className="text-sm">
-                      <HlNumberParts text={data.summary.text} />
+                      <HlNumberParts text={summary.text} />
                     </p>
                     {/* Unit VW93 (Q-A 3:15.2, 3:15.3): input / output tokens of all books in place of the model cost. No dollar amount shows. */}
                     <p data-monitor-tokens className="text-sm text-muted">
-                      <HlText text={allBooksText(data.summary.tokens)} />
+                      <HlText text={allBooksText(summary.tokens)} />
                     </p>
                   </div>
                   {data.noRun ? (
@@ -133,6 +139,7 @@ export default function MonitorDashboard({ initial }: { initial: MonitorData }) 
                     .map((g) => (
                       <Group key={g.group} group={g.group} rows={g.rows} data={data} now={now} onChanged={refresh} />
                     ))}
+                  {pilots.length > 0 ? <PilotFold rows={pilots} now={now} onChanged={refresh} /> : null}
                 </>
               )
             }
