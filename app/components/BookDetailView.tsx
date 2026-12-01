@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react"; // unit VW136: Fragment for the key of the settings element
 import { agoText, lineText, progressText } from "@/lib/book-status-rules";
 import { TOKENS_LABEL } from "@/lib/tokens-view";
 import { TokenCells, TokenHeads, TokensDetail } from "./Tokens";
@@ -277,7 +277,10 @@ export default function BookDetailView({ initial, settings = null, vectorMapHref
       </div>
 
       {/* Unit VW122 (Q-A 3:112.3 row 1): closed section with the Run settings of this book */}
-      {settings}
+      {/* Unit VW136 (Q-A 3:165.1 note): `settings` is an element that the server page made and the browser reads from the stream. When it came in late, React
+          warned "Each child in a list should have a unique key prop" (render method of BookDetailView, child from BookDetailPage). A Fragment with a key makes it
+          the single child of a keyed element, so React does not take it for one more child of the long list of this section. */}
+      <Fragment key="run-settings">{settings}</Fragment>
 
       {/* Part 2: last error */}
       <Section part="last-error" title="Last error">
