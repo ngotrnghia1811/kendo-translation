@@ -5,6 +5,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadConfig } from "./config";
+import { mergeProposalFiles, type BookProposalText } from "./proposal-files";
 import { ProposalProblem, utcNow, type ReviewLine } from "./proposals-core";
 
 /*
@@ -25,6 +26,8 @@ export interface TermbasePaths {
   backups: string;
   lock: string;
   script: string;
+  /** Unit VW134: the folder book-store/ of the Translator data ("" when there is none). Each book folder may hold its own proposals.jsonl. */
+  bookStore: string;
 }
 
 const envText = (name: string): string | undefined => {
@@ -40,7 +43,11 @@ export async function termbasePaths(): Promise<TermbasePaths | null> {
   if (!dir) return null;
   const envScript = envText("VIEWER_TERMBASE_SCRIPT");
   const script = envScript ? path.resolve(/* turbopackIgnore: true */ envScript) : cfg.translatorDataDir ? path.join(cfg.translatorDataDir, "scripts", "termbase_build.py") : "";
+  // Unit VW134: the proposals file of each book. A test that sets VIEWER_TERMBASE_DIR reads no book store unless it sets VIEWER_BOOKSTORE_DIR too.
+  const envStore = envText("VIEWER_BOOKSTORE_DIR");
+  const bookStore = envStore ? path.resolve(/* turbopackIgnore: true */ envStore) : !envDir && cfg.translatorDataDir ? path.join(cfg.translatorDataDir, "book-store") : "";
   return {
+    bookStore,
     dir,
     termbase: path.join(dir, "termbase.draft.jsonl"),
     decisions: path.join(dir, "decisions.jsonl"),
@@ -73,12 +80,40 @@ export interface TermbaseState {
   reviewsText: string;
 }
 
-/** Read the four files. A missing proposals file or review file is empty. A missing dictionary file or decisions file is a problem that the caller shows. */
+/**
+ * Unit VW134 (Q-A 3:162.3, 3:162.4, 3:163.4): the proposals file of each book, <book-store>/<book>/proposals.jsonl. A missing folder, a missing file, or a folder with a name
+ * that starts with a dot gives nothing. The Viewer only reads these files (it never writes a proposal row).
+ */
+async function readBookProposals(bookStore: string): Promise<BookProposalText[]> {
+  if (!bookStore) return [];
+  let names: string[];
+  try {
+    names = (await fs.readdir(bookStore, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return [];
+    throw e;
+  }
+  const files = await Promise.all(names.map(async (book) => ({ book, file: await readText(path.join(bookStore, book, "proposals.jsonl")) })));
+  return files.filter((f) => f.file.exists).map((f) => ({ book: f.book, text: f.file.text }));
+}
+
+/**
+ * Read the four files, and the proposals file of each book. The proposals text is the shared file joined with the files of the books (mergeProposalFiles).
+ * A missing proposals file or review file is empty. A missing dictionary file or decisions file is a problem that the caller shows.
+ */
 export async function readTermbaseState(paths: TermbasePaths): Promise<TermbaseState> {
-  const [termbase, decisions, proposals, reviews] = await Promise.all([readText(paths.termbase), readText(paths.decisions), readText(paths.proposals), readText(paths.reviews)]);
+  const [termbase, decisions, proposals, reviews, books] = await Promise.all([
+    readText(paths.termbase),
+    readText(paths.decisions),
+    readText(paths.proposals),
+    readText(paths.reviews),
+    readBookProposals(paths.bookStore),
+  ]);
   if (!termbase.exists) throw new ProposalProblem(503, "The dictionary file termbase.draft.jsonl is not in the termbase folder.");
   if (!decisions.exists) throw new ProposalProblem(503, "The file decisions.jsonl is not in the termbase folder.");
-  return { paths, termbaseText: termbase.text, decisionsText: decisions.text, proposalsText: proposals.text, proposalsExists: proposals.exists, reviewsText: reviews.text };
+  const merged = books.length ? mergeProposalFiles(proposals.text, books).text : proposals.text;
+  return { paths, termbaseText: termbase.text, decisionsText: decisions.text, proposalsText: merged, proposalsExists: proposals.exists || books.length > 0, reviewsText: reviews.text };
 }
 
 /** Add one line to proposal-reviews.jsonl. The file opens in append mode, so a line of another writer is never lost. */
