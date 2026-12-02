@@ -62,7 +62,7 @@ async function monitorFacts(): Promise<Map<string, DashMonitorFacts>> {
 /** The fold tree of /translate, and the search hits when `rawQuery` holds a query. `marks` are the run marks (lib/pb.ts runMarks). */
 export async function loadTranslateDashboard(token: string, marks: Map<string, string>, rawQuery: string): Promise<TranslateDash> {
   const cfg = await loadConfig();
-  const listed: ListedWork[] = (await listBookRows(marks, token)).map((r) => ({ slug: r.slug, pages: r.pages, taggedPages: r.taggedPages ?? [] }));
+  const listed: ListedWork[] = (await listBookRows(marks, token, { cached: true })).map((r) => ({ slug: r.slug, pages: r.pages, taggedPages: r.taggedPages ?? [] }));
   let works: DashWork[];
   let chapters: DashChapter[];
   if (cfg.runSource === "pocketbase") {

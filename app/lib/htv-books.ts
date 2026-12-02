@@ -2,7 +2,7 @@ import "server-only";
 import { readJsonl } from "./json";
 import { loadConfig } from "./config";
 import { chaptersOf, parseChapterRows } from "./chapters";
-import { loadHtvPage, listFinishedPages } from "./htv-runs";
+import { loadHtvPage, listFinishedPages, listFinishedPagesCached } from "./htv-runs";
 import { catalogInfo, listComments, magazineChapters, PbError, runMarkOf, savedRows, savedVersions } from "./pb";
 import type { ChapterHead, HtvBookIndex, HtvBookPage, HtvBookRow, HtvPageTag, SessionUser } from "./htv-types";
 import { WEB_ARTICLE, type BookFactsData } from "./htv-titles";
@@ -67,9 +67,12 @@ function tagOf(row: { page: string; verdict: "PASS" | "FAIL"; score: number | nu
   return { n: pageNumber(row.page), verdict: row.verdict, score: row.score, shownRunId: row.shownRunId, marked: row.marked };
 }
 
-/** The books of the book list. */
-export async function listBookRows(marks: Map<string, string>, token: string): Promise<HtvBookRow[]> {
-  const finished = await listFinishedPages(marks, token);
+/**
+ * The books of the book list.
+ * `opts.cached` (unit VW140, Q-A 3:179.1 part C): the list `/translate` keeps the folder scan 30 seconds. The default reads the folders each time.
+ */
+export async function listBookRows(marks: Map<string, string>, token: string, opts?: { cached?: boolean }): Promise<HtvBookRow[]> {
+  const finished = opts?.cached ? await listFinishedPagesCached(marks, token) : await listFinishedPages(marks, token);
   const facts = await bookFacts(token);
   const tagged = new Map<string, HtvPageTag[]>();
   for (const r of finished) {
@@ -109,7 +112,8 @@ async function chaptersFor(slug: string, token: string): Promise<ChapterHead[]> 
 
 /** The page index of one book, or null when the book is unknown (no finished run, and not in the list mode). */
 export async function loadBookIndex(slug: string, marks: Map<string, string>, token: string): Promise<HtvBookIndex | null> {
-  const mine = (await listFinishedPages(marks, token)).filter((r) => r.slug === slug);
+  // Unit VW140 (Q-A 3:179.1 part B): only the page folders of this book are read (the filter after it stays as a guard).
+  const mine = (await listFinishedPages(marks, token, slug)).filter((r) => r.slug === slug);
   const tags = mine.map(tagOf).sort((a, b) => a.n - b.n);
   const f = (await bookFacts(token, slug)).get(slug);
   if (tags.length === 0 && !(BOOK_LIST_MODE === "all" && f && f.kind !== WEB_ARTICLE)) return null;

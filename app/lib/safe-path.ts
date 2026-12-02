@@ -1,7 +1,8 @@
 import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { dataRoot } from "./config";
+import { dataRoot, peekConfig } from "./config";
+import { cachedRealBase, storeRealBase } from "./scan-cache";
 
 /** Thrown when a requested path leaves the Translator data folder. */
 export class PathError extends Error {
@@ -17,7 +18,9 @@ export class PathError extends Error {
  * "../" escapes, and symbolic links that point outside the folder.
  */
 export async function resolveInside(rel: string, root?: string): Promise<string> {
-  const base = root ?? (await dataRoot());
+  // Unit VW140 (Q-A 3:179.1 part A): the cached config gives the folder with no await. Without a cache hit, dataRoot() reads and checks the config.
+  // One function only: a second async function would add one more await for each file read.
+  const base = root !== undefined ? root : peekConfig()?.translatorDataDir || (await dataRoot());
   if (typeof rel !== "string" || rel.length === 0) throw new PathError("Empty path.");
   if (rel.includes("\0")) throw new PathError("Path holds a NUL byte.");
   if (path.isAbsolute(rel)) throw new PathError("Absolute paths are not allowed.");
@@ -26,7 +29,12 @@ export async function resolveInside(rel: string, root?: string): Promise<string>
     throw new PathError("Path leaves the data folder: " + rel);
   }
   // Symbolic link check: the real path of the deepest existing parent must stay inside the folder.
-  const realBase = await fs.realpath(base);
+  // The real path of the data folder is kept 5 seconds (unit VW140, Q-A 3:179.1 part A). The check of each file below stays.
+  let realBase = cachedRealBase(base);
+  if (realBase === null) {
+    realBase = await fs.realpath(base);
+    storeRealBase(base, realBase);
+  }
   let probe = full;
   for (;;) {
     try {

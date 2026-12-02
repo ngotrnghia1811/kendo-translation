@@ -1,6 +1,7 @@
 import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { cachedConfig, fileStamp, storeConfig } from "./scan-cache";
 
 /**
  * Round 44 answer 13 (Q-A l142): "with the path in one configuration file".
@@ -94,8 +95,38 @@ async function readConfigFile(file: string): Promise<Partial<ViewerConfig> | nul
   return JSON.parse(raw) as Partial<ViewerConfig>;
 }
 
+/**
+ * Unit VW140 (Q-A 3:179.1 part A): the cache key of the config. It holds the config file path and the three environment values,
+ * so a test that points VIEWER_CONFIG elsewhere, or sets VIEWER_RUN_SOURCE, never gets an old answer.
+ * The stamp of the file (sync stat in lib/scan-cache.ts) makes a changed file show at once.
+ */
+function configCacheKey(file: string): string {
+  return [file, envValue("VIEWER_RUN_SOURCE"), envValue("VIEWER_POCKETBASE_URL"), envValue("VIEWER_MONITOR")].join("\u0000");
+}
+
+/**
+ * The config from the cache, or null. It has no await, so the many file reads of a page (lib/safe-path.ts resolveInside) cost no extra await.
+ * A copy is returned, so a caller cannot change the cached value.
+ */
+export function peekConfig(): ViewerConfig | null {
+  const file = configPath();
+  const hit = cachedConfig<ViewerConfig>(configCacheKey(file), fileStamp(file));
+  return hit ? { ...hit } : null;
+}
+
 export async function loadConfig(): Promise<ViewerConfig> {
   const file = configPath();
+  const cacheKey = configCacheKey(file);
+  // The stamp is taken BEFORE the read: a file that changes during the read gets a new stamp, so the next call reads it again.
+  const stamp = fileStamp(file);
+  const cached = cachedConfig<ViewerConfig>(cacheKey, stamp);
+  if (cached) return { ...cached };
+  const cfg = await loadConfigUncached(file);
+  storeConfig(cacheKey, stamp, cfg);
+  return { ...cfg };
+}
+
+async function loadConfigUncached(file: string): Promise<ViewerConfig> {
   const envSource = envValue("VIEWER_RUN_SOURCE");
   const fromFile = await readConfigFile(file);
   // Round 58 answer 7: without a file, the environment alone makes the config. VIEWER_RUN_SOURCE is the sign that it is set.

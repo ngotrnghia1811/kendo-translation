@@ -4,7 +4,8 @@ import { exists, listDir, readJson, readText } from "./json";
 import { bookTitle } from "./books";
 import { loadFilesFacts } from "./htv-files-titles";
 import { panelBookTitles } from "./htv-book-titles"; // Unit VW111 (Q-A 3:76.2): the titles of the books that the panel names.
-import { loadConfig } from "./config";
+import { dataRoot, loadConfig } from "./config";
+import { cachedScan } from "./scan-cache";
 import { folderToPageId } from "./format";
 import { isSafeSegment, PathError, resolveInside } from "./safe-path";
 import { buildRun, finishedRunOf, parseTermbase, readSnapshot, RUN_FOLDER_RULE, sortRuns } from "./htv-build";
@@ -89,29 +90,71 @@ export function pickShownRun(runs: HtvRun[], markedRunId: string | null): { run:
  * All pages with at least one finished run, FAIL pages included (round 51 answer 13, Q-A l58). `marks` maps page ID to the marked run ID.
  * Source "pocketbase": one list of all page_runs without the snapshot, grouped by page ID. The titles come from catalog_items.
  */
-export async function listFinishedPages(marks: Map<string, string>, token: string): Promise<HtvPageRow[]> {
+export async function listFinishedPages(marks: Map<string, string>, token: string, onlySlug?: string): Promise<HtvPageRow[]> {
+  if (await fromServer()) {
+    const all = await listFinishedPagesFromServer(marks, token);
+    return onlySlug === undefined ? all : all.filter((r) => r.slug === onlySlug);
+  }
+  return filesRows(await scanFinishedFolders(onlySlug), marks);
+}
+
+/**
+ * Same list as listFinishedPages, for the book list `/translate` only (unit VW140, Q-A 3:179.1 part C).
+ * In files mode the scan of the run folders is kept 30 seconds (lib/scan-cache.ts), so a second visit does not read about 1,300 run folders again.
+ * The marks apply after the scan, so a new run mark shows at once. A run that finishes shows in the list up to 30 seconds later.
+ * The source "pocketbase" has no scan to keep and reads as before.
+ */
+export async function listFinishedPagesCached(marks: Map<string, string>, token: string): Promise<HtvPageRow[]> {
   if (await fromServer()) return listFinishedPagesFromServer(marks, token);
-  const rows: HtvPageRow[] = [];
-  const titles = new Map<string, string>();
-  const facts = await loadFilesFacts();
+  const dataDir = await dataRoot();
+  return filesRows(await cachedScan(`finished-folders\u0000${dataDir}`, () => scanFinishedFolders()), marks);
+}
+
+/** One page folder with at least one finished run (files mode). */
+interface FolderRuns {
+  slug: string;
+  page: string;
+  runs: HtvRun[];
+}
+
+/**
+ * The page folders of pilot-run with their finished runs, in folder name order.
+ * Unit VW140 (Q-A 3:179.1 part B): with `onlySlug`, only the page folders of that book are read.
+ * The slug of a folder comes from its name (folderToPageId), so the check runs before the run files are read.
+ * The folder `foo_p1_p002` has the slug `foo_p1` and is not a page of the book `foo`.
+ */
+async function scanFinishedFolders(onlySlug?: string): Promise<FolderRuns[]> {
+  const out: FolderRuns[] = [];
   for (const name of (await listDir(PILOT)).sort()) {
     const parsed = folderToPageId(name);
     if (!parsed || !isSafeSegment(name)) continue;
+    if (onlySlug !== undefined && parsed.slug !== onlySlug) continue;
     const runs = await finishedRunsFromFiles(name);
-    const pageId = `${parsed.slug}/${parsed.page}`;
-    const shown = pickShownRun(runs, marks.get(pageId) ?? null);
+    if (runs.length > 0) out.push({ slug: parsed.slug, page: parsed.page, runs });
+  }
+  return out;
+}
+
+/** The rows of the list from a scan: the shown run of each page (the admin mark, else the newest) and the book title. */
+async function filesRows(scan: FolderRuns[], marks: Map<string, string>): Promise<HtvPageRow[]> {
+  const rows: HtvPageRow[] = [];
+  const titles = new Map<string, string>();
+  const facts = await loadFilesFacts();
+  for (const f of scan) {
+    const pageId = `${f.slug}/${f.page}`;
+    const shown = pickShownRun(f.runs, marks.get(pageId) ?? null);
     if (!shown) continue;
-    if (!titles.has(parsed.slug)) titles.set(parsed.slug, await filesBookTitle(parsed.slug, facts));
+    if (!titles.has(f.slug)) titles.set(f.slug, await filesBookTitle(f.slug, facts));
     rows.push({
       pageId,
-      slug: parsed.slug,
-      page: parsed.page,
-      bookTitle: titles.get(parsed.slug) ?? "",
+      slug: f.slug,
+      page: f.page,
+      bookTitle: titles.get(f.slug) ?? "",
       verdict: shown.run.verdict,
       score: shown.run.score,
       shownRunId: shown.run.runId,
       marked: shown.marked,
-      runCount: runs.length,
+      runCount: f.runs.length,
     });
   }
   return rows;
