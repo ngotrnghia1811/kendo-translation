@@ -8,8 +8,8 @@ import { PAGE_COLUMNS, type Size } from "./panel-size";
 
 /** The panels of the Monitor page view /page/<book>/<page>, in the old order from left to right. */
 export const PAGE_PANEL_IDS = ["image", "text", "qa"] as const;
-/** The 3 big panels of /translate/<book>, in the old order from left to right. */
-export const TRANSLATE_PANEL_IDS = ["index", "pages", "tl3"] as const;
+/** The big panels of /translate/<book>, in the old order from left to right. The panel "image" (unit VW139, Q-A 3:172.3) stands in the Page view only, for translators and admins. */
+export const TRANSLATE_PANEL_IDS = ["index", "image", "pages", "tl3"] as const;
 /** The columns of a page on /translate/<book>, in the old order of the header bar (HEADER_COLUMNS in components/HtvBook.tsx). */
 export const COLUMN_IDS = ["ja", "agent", "own", "comments", "versions"] as const;
 /** The columns that a read-only viewer (the reader role) does not see. */

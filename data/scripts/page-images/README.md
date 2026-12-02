@@ -173,6 +173,25 @@ A normal run (`--workers 6`) cuts the marked pages too. It skips files that exis
 | `--only-marked` | Convert only the pages with the CamScanner mark. It overwrites their files. It prints the counts for each book. |
 | `--crop-extra <file>` | List of deeper cuts. Default is `crop-extra.txt` next to the script. |
 
+### Landscape pages and turned pages (unit VW139, 2026-12-01, owner note Q-A 3:175.2)
+
+The owner saw the CamScanner mark on the English picture of `left_foot_full` p086 and asked why it was still there. The rule "draw at `80 0 0 30 500 10 cm`" missed 10 pages. Their PDF page is 842 x 595 pt (landscape) and the mark sits 247 pt further right, at `80 0 0 30 747 10 cm`. The scan of all 22 translated books (no kendojidai folder) found exactly these 10 pages:
+
+| Book | Pages | PDF `/Rotate` | Image | What the script does now |
+| --- | --- | --- | --- | --- |
+| `left_foot_full` | p086 | 0 | 1754 x 1240 px | Cuts the bottom 50 pt (104 px). The image becomes 1754 x 1136 px. The safety check uses the columns 1545 to 1745 px. |
+| `lifelong_full` | p194 | 0 | 1754 x 1240 px | Same cut. |
+| `tani_ss_full` | p065 | 0 | 1754 x 1240 px | Same cut. |
+| `sumiss10_c1_full` | p020 to p025 | 90 | 1240 x 1754 px | Paints the mark box white. No cut. |
+| `zen_living_full` | p143 | 270 | 1240 x 1754 px | Paints the mark box white. No cut. |
+
+- A turned page (`/Rotate` 90, 180 or 270) shows the mark at the left or the top edge, next to the page number. A bottom cut would remove the page number and not the mark. So the script paints the mark box white after Ghostscript has made the PNG (the box is the mark rectangle with 1 pt of margin, turned with the page).
+- The script paints with its own small PNG reader and writer (standard library only). `png_decode` reads 8-bit gray or RGB PNG files without interlace. `png_whiten` paints the box. It rewrites the PNG with filter 0 and then `cwebp` encodes it once, as before.
+- The crop log has the reason `whiten` for these pages (`cut_px` 0). The per-book line of the run shows "mark whitened".
+- The page `morishima` p001 draws a small image of another shape and place (`102.4 0 0 38.4 254.8 601.5 cm` on a 612 x 792 pt page). It is not the CamScanner mark and the script leaves it as it is.
+- To fix the 10 pages on an output folder that holds old files, run `convert_pages.py --slugs <slugs> --book <slug> --pages <n-n> --force` for each row of the table. The other pages keep their bytes.
+- `--selftest` now also checks the landscape mark draw, `/Rotate`, the mark box on a turned page, the five PNG filter types, and the white paint.
+
 ### Crop list
 
 `crop-extra.txt` has one line for each book: `<slug> <pt>`. The value is from 50 to 200. Lines that start with `#` are comments. The deeper cut applies only to pages with the mark.

@@ -2,11 +2,13 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HtvBookIndex, HtvBookPage, HtvPageTag, Role } from "@/lib/htv-types";
 import { INDEX_WIDTH, TL3_WIDTH, type PaneId, type ViewName } from "@/lib/htv-settings";
-import { COLUMN_IDS, TRANSLATE_PANEL_IDS, edgeToward, moveItem, moveVisible, shownColumns } from "@/lib/panel-order"; // Unit VW117 (Q-A 3:96.6 rows 4 to 6): the order of the panels and of the page columns.
+import { COLUMN_IDS, TRANSLATE_PANEL_IDS, edgeToward, moveVisible, shownColumns } from "@/lib/panel-order"; // Unit VW117 (Q-A 3:96.6 rows 4 to 6): the order of the panels and of the page columns.
 import { ColumnOrderContext, useColumnOrder } from "./ColumnOrder";
 import { MoveButtons, PanelTitleBar, grabClass, useReorder } from "./PanelDragBar";
 import ResetLayoutButton from "./ResetLayoutButton";
+import HtvImagePanel from "./HtvImagePanel"; // Unit VW139 (Q-A 3:172.3, 3:173.2): the 4th big panel "Page image" with the original and the English picture.
 import { usePanelOrder } from "./usePanelOrder";
+import { canSeeEnglish } from "@/lib/image-mode"; // Unit VW139 (Q-A 3:172.3): only translators and admins get the panel "Page image".
 import { parsePageNumber } from "@/lib/htv-format";
 import { BAR_VAR, barHeightValue, barOffsetCss } from "@/lib/htv-bar-offset"; // Unit VW113 (Q-A 3:81.2 row 4): the jump offset follows the height of the sticky bar.
 import { VerdictPill } from "./Pills";
@@ -329,7 +331,10 @@ export default function HtvBook({
   // as the heights of the panels do (keys vw117:order:translate:panels and vw117:order:translate:columns). The order of the columns reaches every page section through a context.
   const panelOrder = usePanelOrder("translate", "panels", TRANSLATE_PANEL_IDS);
   const columnOrder = usePanelOrder("translate", "columns", COLUMN_IDS);
-  const panelReorder = useReorder({ ids: panelOrder.order, onMove: (from, to) => panelOrder.set(moveItem(panelOrder.order, from, to)), minWidth: 1024 });
+  // Unit VW139 (Q-A 3:172.3): the panel "image" is drawn in the Page view for translators and admins only. It keeps its place in the saved order while it is not drawn.
+  const imageShown = view === "page" && canSeeEnglish({ role: user.role });
+  const shownPanels = panelOrder.order.filter((id) => imageShown || id !== "image");
+  const panelReorder = useReorder({ ids: shownPanels, onMove: (from, to) => panelOrder.set(moveVisible(panelOrder.order, shownPanels, from, to)), minWidth: 1024 });
   const columnValue = useMemo(() => ({ order: columnOrder.order, set: columnOrder.set }), [columnOrder.order, columnOrder.set]);
   const jump = useRef<number | null>(null);
   const [near, setNear] = useState<[number, number] | null>(null);
@@ -685,6 +690,7 @@ export default function HtvBook({
         edge={edgeToward(panelOrder.order, "index", "pages") ?? "right"}
       />
     ),
+    image: imageShown ? <HtvImagePanel key="image" pageId={`${slug}/${nameOf(cur)}`} n={cur} bar={panelReorder.barFor("image")} edge={edgeToward(panelOrder.order, "image", "pages") ?? "right"} /> : null,
     pages: (
       <div className="min-w-0 lg:flex-1" data-sections key="pages" data-view-now={view} data-reorder-item="pages">
         <PanelTitleBar id="pages" bar={panelReorder.barFor("pages")} title="Pages" name="pages panel" from="lg" />
@@ -854,7 +860,7 @@ export default function HtvBook({
           Below the lg width (1024 px) the columns stack: index, pages, panel. From lg on the layout is the old row. */}
       <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start">
         {/* Unit VW117 (Q-A 3:96.6 row 4): the 3 big panels in the saved order (panelNodes above). The drop marker of the panels is drawn here. */}
-        {panelOrder.order.map((id) => panelNodes[id])}
+        {shownPanels.map((id) => panelNodes[id])}
         {panelReorder.marker}
       </div>
     </div>

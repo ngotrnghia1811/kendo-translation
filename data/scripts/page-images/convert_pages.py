@@ -60,6 +60,8 @@ CMD_TIMEOUT = 600
 
 # CamScanner mark: a small image drawn at "80 0 0 30 500 10 cm" (point units, 1 pt tolerance).
 MARK_DRAW = (80.0, 30.0, 500.0, 10.0)
+# A landscape page (842 x 595 pt) draws the same mark 247 pt further right (VW139, Q-A 3:175.2): "80 0 0 30 747 10 cm".
+MARK_X_CHOICES = (500.0, 747.0)
 MARK_TOL = 1.0
 CUT_PT = 50.0                 # bottom cut for a page with the mark
 DARK = 128                    # a gray value below this counts as a dark pixel
@@ -72,6 +74,8 @@ MAX_DECODED = 1 << 20
 CM_DO = re.compile(rb"([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+cm\s*/(\w+)\s+Do")
 BOX = re.compile(rb"/(MediaBox|CropBox)\s*\[([^\]]*)\]")
 STREAM_START = re.compile(rb">>\s*stream\r?\n")
+ROTATE = re.compile(rb"/Rotate\s*(-?\d+)")
+WHITEN_MARGIN_PT = 1.0        # a page with /Rotate: the mark box is painted white, with this margin around it
 
 
 def id_digits(last_page):
@@ -164,21 +168,28 @@ def crop_height(height, cut):
     return height - cut
 
 
-def allowed_x(width, deep, dpi=DPI):
-    """Return the pixel range [x0, x1) where dark pixels are allowed in the cut strip."""
+def allowed_x(width, deep, dpi=DPI, shift_pt=0.0):
+    """Return the pixel range [x0, x1) where dark pixels are allowed in the cut strip. shift_pt moves the range right (a landscape page)."""
     lo, hi = ALLOW_X_DEEP_PT if deep else ALLOW_X_PT
+    lo, hi = lo + shift_pt, hi + shift_pt
     return max(0, int(round(lo * dpi / 72.0))), min(width, int(round(hi * dpi / 72.0)))
 
 
-def has_mark_draw(stream):
-    """Return True if a content stream draws a small image at 80 0 0 30 500 10 cm."""
+def mark_draw_x(stream):
+    """Return the x position (pt) of the mark draw in a content stream (500 portrait, 747 landscape), or None when the stream has no mark draw."""
     for m in CM_DO.finditer(stream):
         a, b, c, d, e, f = [float(x) for x in m.groups()[:6]]
         if (abs(a - MARK_DRAW[0]) <= MARK_TOL and abs(d - MARK_DRAW[1]) <= MARK_TOL
-                and abs(e - MARK_DRAW[2]) <= MARK_TOL and abs(f - MARK_DRAW[3]) <= MARK_TOL
-                and abs(b) < 0.01 and abs(c) < 0.01):
-            return True
-    return False
+                and abs(f - MARK_DRAW[3]) <= MARK_TOL and abs(b) < 0.01 and abs(c) < 0.01):
+            for x in MARK_X_CHOICES:
+                if abs(e - x) <= MARK_TOL:
+                    return x
+    return None
+
+
+def has_mark_draw(stream):
+    """Return True if a content stream draws a small image at 80 0 0 30 500 10 cm (or 747 for a landscape page)."""
+    return mark_draw_x(stream) is not None
 
 
 def pdf_info(data):
@@ -196,6 +207,9 @@ def pdf_info(data):
             except ValueError:
                 pass
     mark = draws = is_open = False
+    mark_x = None
+    rm = ROTATE.search(data)
+    rotate = int(rm.group(1)) % 360 if rm else 0
     for m in STREAM_START.finditer(data):
         s = m.end()
         e = data.find(b"endstream", s)
@@ -213,9 +227,11 @@ def pdf_info(data):
             continue
         if CM_DO.search(text):
             draws = True
-        if has_mark_draw(text):
+        x = mark_draw_x(text)
+        if x is not None:
             mark = True
-    return {"mark": mark, "media": boxes.get("MediaBox"), "crop": boxes.get("CropBox"),
+            mark_x = x
+    return {"mark": mark, "mark_x": mark_x, "rotate": rotate, "media": boxes.get("MediaBox"), "crop": boxes.get("CropBox"),
             "draws": draws, "open": is_open}
 
 
@@ -232,6 +248,7 @@ def scan_pdf(path):
                 tinfo = pdf_info(tail)
                 info["media"] = info["media"] or tinfo["media"]
                 info["crop"] = info["crop"] or tinfo["crop"]
+                info["rotate"] = info["rotate"] or tinfo["rotate"]
                 if info["media"]:
                     return info
             f.seek(0)
@@ -247,6 +264,102 @@ def png_size(path):
     if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
         raise RuntimeError("gs made a file that is not a PNG")
     return struct.unpack(">II", head[16:24])
+
+
+def mark_rect_px(media, rotate, mark_x, dpi=DPI):
+    """The mark box on the rendered image of a page with /Rotate (90, 180 or 270), as pixels (x0, y0, x1, y1) from the top left.
+    The mark sits at x mark_x..mark_x+80 pt and y 10..40 pt on the page before the turn. A margin of WHITEN_MARGIN_PT surrounds it."""
+    w, h = media[2] - media[0], media[3] - media[1]
+    m = WHITEN_MARGIN_PT
+    ux0, ux1, uy0, uy1 = mark_x - m, mark_x + MARK_DRAW[0] + m, MARK_DRAW[3] - m, MARK_DRAW[3] + MARK_DRAW[1] + m
+    if rotate == 90:
+        box = (uy0, ux0, uy1, ux1)
+    elif rotate == 180:
+        box = (w - ux1, uy0, w - ux0, uy1)
+    elif rotate == 270:
+        box = (h - uy1, w - ux1, h - uy0, w - ux0)
+    else:
+        raise ValueError("rotate must be 90, 180 or 270, got %r" % rotate)
+    f = dpi / 72.0
+    return tuple(int(round(v * f)) for v in box)
+
+
+def _paeth(a, b, c):
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    return a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+
+
+def png_decode(data):
+    """Return (width, height, bytes per pixel, rows) of an 8-bit gray or RGB PNG without interlace. rows is a list of bytearray."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise RuntimeError("not a PNG")
+    pos, idat, ihdr = 8, [], None
+    while pos + 8 <= len(data):
+        n = struct.unpack(">I", data[pos:pos + 4])[0]
+        kind, body = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + n]
+        pos += 12 + n
+        if kind == b"IHDR":
+            ihdr = body
+        elif kind == b"IDAT":
+            idat.append(body)
+        elif kind == b"IEND":
+            break
+    w, h, depth, ctype, _, _, inter = struct.unpack(">IIBBBBB", ihdr)
+    if depth != 8 or ctype not in (0, 2) or inter != 0:
+        raise RuntimeError("PNG type not supported (need 8-bit gray or RGB, no interlace)")
+    bpp = 1 if ctype == 0 else 3
+    raw, stride = zlib.decompress(b"".join(idat)), w * bpp
+    rows, prev, p = [], bytearray(stride), 0
+    for _y in range(h):
+        ft, line = raw[p], bytearray(raw[p + 1:p + 1 + stride])
+        p += 1 + stride
+        if ft == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 255
+        elif ft == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 255
+        elif ft == 3:
+            for i in range(stride):
+                line[i] = (line[i] + (((line[i - bpp] if i >= bpp else 0) + prev[i]) >> 1)) & 255
+        elif ft == 4:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                c = prev[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + _paeth(a, prev[i], c)) & 255
+        elif ft != 0:
+            raise RuntimeError("bad PNG filter type %d" % ft)
+        rows.append(line)
+        prev = line
+    return w, h, bpp, rows
+
+
+def png_encode(w, h, bpp, rows):
+    """PNG bytes of rows (filter 0, no extra chunks)."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + bytes(r) for r in rows)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0 if bpp == 1 else 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def png_whiten(path, rect):
+    """Paint a rectangle (x0, y0, x1, y1 in pixels, clipped to the image) of an 8-bit gray or RGB PNG white. Rewrite the file. Return the number of pixels that were not white."""
+    with open(path, "rb") as f:
+        w, h, bpp, rows = png_decode(f.read())
+    x0, y0, x1, y1 = max(0, rect[0]), max(0, rect[1]), min(w, rect[2]), min(h, rect[3])
+    changed = 0
+    for y in range(y0, y1):
+        row = rows[y]
+        seg = row[x0 * bpp:x1 * bpp]
+        changed += sum(1 for i in range(0, len(seg), bpp) if seg[i:i + bpp] != b"\xff" * bpp)
+        row[x0 * bpp:x1 * bpp] = b"\xff" * (len(seg))
+    tmp = path + ".part"
+    with open(tmp, "wb") as f:
+        f.write(png_encode(w, h, bpp, rows))
+    os.replace(tmp, path)
+    return changed
 
 
 def webp_size(path):
@@ -294,7 +407,7 @@ def count_dark_outside(gray, width, x0, x1):
     return total
 
 
-def decide_cut(tools, png, width, height, want_pt, base):
+def decide_cut(tools, png, width, height, want_pt, base, shift_pt=0.0):
     """Return (cut px, cut pt, reason, refused list) for a page with the CamScanner mark.
 
     Try the wanted cut first. If the strip holds dark pixels outside the allowed
@@ -304,7 +417,7 @@ def decide_cut(tools, png, width, height, want_pt, base):
     refused = []
     for pt in tries:
         px = cut_px(pt)
-        x0, x1 = allowed_x(width, pt > CUT_PT)
+        x0, x1 = allowed_x(width, pt > CUT_PT, shift_pt=shift_pt)
         gray = read_gray(tools, png, crop_height(height, px), width, px, base)
         dark = count_dark_outside(gray, width, x0, x1)
         if dark == 0:
@@ -394,9 +507,14 @@ def convert_one(item, out_dir, tmp_dir, tools, force, crop_extra=None):
         facts = {"mark": info["mark"], "cut_px": 0, "cut_pt": 0.0, "reason": "", "refused": [],
                  "width": width, "height_in": height, "height_out": height}
         crop_args = []
-        if info["mark"]:
+        if info["mark"] and info.get("rotate") in (90, 180, 270) and info.get("media"):
+            rect = mark_rect_px(info["media"], info["rotate"], info.get("mark_x") or MARK_X_CHOICES[0])
+            png_whiten(png, rect)
+            facts.update(reason="whiten", whiten=rect)
+        elif info["mark"]:
             want = (crop_extra or {}).get(item["slug"], CUT_PT)
-            px, pt, reason, refused = decide_cut(tools, png, width, height, want, os.path.join(tmp_dir, tag))
+            shift = (info.get("mark_x") or MARK_X_CHOICES[0]) - MARK_X_CHOICES[0]
+            px, pt, reason, refused = decide_cut(tools, png, width, height, want, os.path.join(tmp_dir, tag), shift)
             facts.update(cut_px=px, cut_pt=pt, reason=reason, refused=refused)
             if px:
                 facts["height_out"] = crop_height(height, px)
@@ -442,12 +560,12 @@ def write_manifest(out_dir, color_ids):
     return len(rows)
 
 
-STAT_KEYS = ("cut", "deep", "refused", "plain", "skip", "fail")
+STAT_KEYS = ("cut", "deep", "whiten", "refused", "plain", "skip", "fail")
 
 
 def book_stats_line(slug, st):
-    return ("  %-22s cut 50 pt %4d, cut deeper %4d, refused %3d, no mark %5d, skipped %5d, failed %3d"
-            % (slug, st["cut"], st["deep"], st["refused"], st["plain"], st["skip"], st["fail"]))
+    return ("  %-22s cut 50 pt %4d, cut deeper %4d, mark whitened %3d, refused %3d, no mark %5d, skipped %5d, failed %3d"
+            % (slug, st["cut"], st["deep"], st["whiten"], st["refused"], st["plain"], st["skip"], st["fail"]))
 
 
 def count_page(st, status, facts):
@@ -458,6 +576,8 @@ def count_page(st, status, facts):
         key = "fail"
     elif not facts["mark"]:
         key = "plain"
+    elif facts.get("whiten"):
+        key = "whiten"
     elif not facts["cut_px"]:
         key = "refused"
     elif facts["cut_pt"] > CUT_PT:
@@ -570,7 +690,7 @@ def run(slugs, out_dir, books_dir=None, books=None, pages=None, workers=4, color
                     log.flush()
                     if status == "fail":
                         print("FAIL %s: %s" % (item["pid"], err), flush=True)
-                    if facts and facts["mark"] and not facts["cut_px"]:
+                    if facts and facts["mark"] and not facts["cut_px"] and not facts.get("whiten"):
                         print("REFUSED %s: dark pixels in the cut strip (%s)"
                               % (item["pid"], ",".join("%gpt:%d" % r for r in facts["refused"])), flush=True)
                     if done % 200 == 0 and not quiet:
@@ -632,6 +752,10 @@ def selftest_crop(check, args):
     check("mark draw within 1 pt is found",
           pdf_info(fake_pdf(b"q 79.5 0 0 30.9 500.9 9.1 cm /Im2 Do Q"))["mark"])
     check("scan draw alone is not the mark", not pdf_info(fake_pdf(scan))["mark"])
+    land = pdf_info(fake_pdf(b"q 80 0 0 30 747 10 cm /Im2 Do Q"))
+    check("landscape mark draw (80 0 0 30 747 10 cm) is found, x is 747", land["mark"] and land["mark_x"] == 747.0)
+    check("portrait mark draw has x 500", pdf_info(fake_pdf(b"q 80 0 0 30 500 10 cm /Im2 Do Q"))["mark_x"] == 500.0)
+    check("draw at x 600 is not the mark", not pdf_info(fake_pdf(b"q 80 0 0 30 600 10 cm /Im2 Do Q"))["mark"])
     check("draw 2 pt away is not the mark", not pdf_info(fake_pdf(b"q 80 0 0 30 502 10 cm /Im2 Do Q"))["mark"])
     check("draw of another size is not the mark", not pdf_info(fake_pdf(b"q 82 0 0 30 500 10 cm /Im2 Do Q"))["mark"])
     check("a cut-off content stream is reported as open",
@@ -646,6 +770,7 @@ def selftest_crop(check, args):
     except ValueError:
         check("cut of more than half the page gives an error", True)
     check("allowed columns at 150 dpi are 1030 to 1230", allowed_x(1240, False) == (1030, 1230))
+    check("allowed columns of a landscape page (shift 247 pt) are 1545 to 1745", allowed_x(1754, False, shift_pt=247.0) == (1545, 1745))
     gray = bytes([255] * 100 * 4)
     left = bytearray(gray)
     left[2 * 100 + 10] = 0
@@ -662,6 +787,58 @@ def selftest_crop(check, args):
             check("crop list with %s gives an error" % why, False)
         except ValueError as e:
             check("crop list with %s gives an error that names the line" % why, "line" in str(e))
+    # VW139: a page with /Rotate gets its mark box painted white (no cut), a landscape page without /Rotate is cut like a portrait page.
+    check("/Rotate 90 is read from the page object", pdf_info(fake_pdf(b"q 80 0 0 30 747 10 cm /Im2 Do Q", media=b"[0 0 842 595]/Rotate 90"))["rotate"] == 90)
+    check("a page without /Rotate has rotate 0", pdf_info(fake_pdf(b"q Q"))["rotate"] == 0)
+    check("mark box on a page turned 90 (842 x 595 pt)", mark_rect_px([0, 0, 842, 595], 90, 747.0) == (19, 1554, 85, 1725))
+    check("mark box on a page turned 270 (842 x 595 pt)", mark_rect_px([0, 0, 842, 595], 270, 747.0) == (1154, 29, 1221, 200))
+    check("mark box on a page turned 180 (842 x 595 pt)", mark_rect_px([0, 0, 842, 595], 180, 747.0) == (29, 19, 200, 85))
+    try:
+        mark_rect_px([0, 0, 842, 595], 0, 747.0)
+        check("mark box for rotate 0 gives an error", False)
+    except ValueError:
+        check("mark box for rotate 0 gives an error", True)
+
+    def filtered_png(rows, ftype):
+        """PNG bytes of gray rows, every row with the PNG filter ftype (0 to 4)."""
+        out, prev, bpp = [], [0] * len(rows[0]), 1
+        for row in rows:
+            line = []
+            for i, v in enumerate(row):
+                a = row[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                pred = (0, a, b, (a + b) >> 1, _paeth(a, b, c))[ftype]
+                line.append((v - pred) & 255)
+            out.append(bytes([ftype]) + bytes(line))
+            prev = row
+
+        def chunk(kind, body):
+            return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]), len(rows), 8, 0, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(b"".join(out))) + chunk(b"IEND", b""))
+
+    img = [[(x * 37 + y * 91 + x * y) & 255 for x in range(9)] for y in range(7)]
+    for ft in range(5):
+        w, h, bpp, rows = png_decode(filtered_png(img, ft))
+        check("PNG rows with filter %d decode to the same pixels" % ft, (w, h, bpp) == (9, 7, 1) and [list(r) for r in rows] == img)
+    tmp0 = tempfile.mkdtemp(prefix="convert_pages_selftest_whiten_")
+    try:
+        pp = os.path.join(tmp0, "w.png")
+        with open(pp, "wb") as pf:
+            pf.write(make_png(40, 30, [(5, 5, 15, 15)]))
+        n1 = png_whiten(pp, (10, 10, 20, 20))
+        with open(pp, "rb") as pf:
+            w, h, bpp, rows = png_decode(pf.read())
+        check("whiten counts the dark pixels in the box (5 x 5)", n1 == 25)
+        check("whiten paints the box white and keeps the pixels outside",
+              all(rows[y][x] == 255 for y in range(10, 20) for x in range(10, 20))
+              and all(rows[y][x] == 0 for y in range(5, 10) for x in range(5, 15))
+              and all(rows[y][x] == 0 for y in range(10, 15) for x in range(5, 10)))
+        check("whiten a second time changes nothing", png_whiten(pp, (10, 10, 20, 20)) == 0)
+        check("whiten clips a box that is outside the image", png_whiten(pp, (35, 25, 60, 60)) == 0 and png_size(pp) == (40, 30))
+    finally:
+        shutil.rmtree(tmp0, ignore_errors=True)
     tools = need_tools()
     tmp = tempfile.mkdtemp(prefix="convert_pages_selftest_crop_")
     try:

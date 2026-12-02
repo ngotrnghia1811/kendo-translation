@@ -39,15 +39,15 @@ await check("normalizeOrder: a value that is not a list, or a list of other type
 });
 
 await check("parseOrder and serializeOrder: a missing or broken text gives the old order, the old order is not stored, a new order round-trips", () => {
-  assert.deepEqual(O.parseOrder(null, O.TRANSLATE_PANEL_IDS), ["index", "pages", "tl3"]);
-  assert.deepEqual(O.parseOrder("", O.TRANSLATE_PANEL_IDS), ["index", "pages", "tl3"]);
-  assert.deepEqual(O.parseOrder("{broken", O.TRANSLATE_PANEL_IDS), ["index", "pages", "tl3"]);
-  assert.deepEqual(O.parseOrder('{"a":1}', O.TRANSLATE_PANEL_IDS), ["index", "pages", "tl3"]);
-  assert.equal(O.serializeOrder(["index", "pages", "tl3"], O.TRANSLATE_PANEL_IDS), null, "the old order removes the key");
+  assert.deepEqual(O.parseOrder(null, O.TRANSLATE_PANEL_IDS), ["index", "image", "pages", "tl3"]);
+  assert.deepEqual(O.parseOrder("", O.TRANSLATE_PANEL_IDS), ["index", "image", "pages", "tl3"]);
+  assert.deepEqual(O.parseOrder("{broken", O.TRANSLATE_PANEL_IDS), ["index", "image", "pages", "tl3"]);
+  assert.deepEqual(O.parseOrder('{"a":1}', O.TRANSLATE_PANEL_IDS), ["index", "image", "pages", "tl3"]);
+  assert.equal(O.serializeOrder(["index", "image", "pages", "tl3"], O.TRANSLATE_PANEL_IDS), null, "the old order removes the key");
   const text = O.serializeOrder(["tl3", "pages", "index"], O.TRANSLATE_PANEL_IDS);
-  assert.equal(text, '["tl3","pages","index"]');
-  assert.deepEqual(O.parseOrder(text, O.TRANSLATE_PANEL_IDS), ["tl3", "pages", "index"]);
-  assert.equal(O.serializeOrder(["tl3"], O.TRANSLATE_PANEL_IDS), '["tl3","index","pages"]', "a short list is completed before it is stored");
+  assert.equal(text, '["tl3","pages","index","image"]');
+  assert.deepEqual(O.parseOrder(text, O.TRANSLATE_PANEL_IDS), ["tl3", "pages", "index", "image"]);
+  assert.equal(O.serializeOrder(["tl3"], O.TRANSLATE_PANEL_IDS), '["tl3","index","image","pages"]', "a short list is completed before it is stored");
 });
 
 await check("moveItem: one step left, one step right, to the first place, to the last place", () => {
