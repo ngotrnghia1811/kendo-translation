@@ -207,6 +207,49 @@ def clip_rect(r, w, h, min_side=2.0):
 
 # ------------------------------------------------------------------ plan: which English goes to which Japanese lines
 
+SIDECAR_SCHEMA = "positions-sidecar-v1"
+
+
+def apply_positions_sidecar(ts_doc, side):
+    """Unit TR115 (Q-A 3:170.3, 3:176.6): a copy of TS_n with the positions of the sidecar file results/positions_TS_<n>.json.
+
+    The Translator command relink-page writes the sidecar. An item that the sidecar lists gets its position (a dict with a box, or None).
+    The other items keep the position of TS_n. The same rule as app/lib/positions-sidecar.ts applyPositionsSidecar.
+    Return (doc, used): used is the number of items that got a position from the sidecar. Without a usable sidecar the doc itself and 0.
+    """
+    s, root = _obj(side), _obj(ts_doc)
+    items = _obj((s or {}).get("items"))
+    if s is None or s.get("schema") != SIDECAR_SCHEMA or items is None or root is None:
+        return ts_doc, 0
+    key = "after_program_step" if _obj(root.get("after_program_step")) else "model_result" if _obj(root.get("model_result")) else None
+    if key is None:
+        return ts_doc, 0
+    used, out = 0, {}
+    for name, value in root[key].items():
+        if not isinstance(value, list):
+            out[name] = value
+            continue
+        new = []
+        for it in value:
+            o = _obj(it)
+            iid = o.get("item_id") if o is not None else None
+            if o is None or not isinstance(iid, str) or iid not in items:
+                new.append(it)
+                continue
+            pos = items[iid]
+            if pos is not None and _obj(pos) is None:    # a broken entry leaves the position of TS_n
+                new.append(it)
+                continue
+            used += 1
+            new.append(dict(o, position=pos))
+        out[name] = new
+    if used == 0:
+        return ts_doc, 0
+    doc = dict(root)
+    doc[key] = out
+    return doc, used
+
+
 def page_inputs(ts_doc, ed_doc):
     """The pieces of TS_3 and ED_3 that the drawing uses: the English items and the position box of each Japanese item. Used for the plan and for the hash."""
     tp, ep = parts(ts_doc), parts(ed_doc)
@@ -755,6 +798,16 @@ def process_page(cfg, book, page, measure, font_sha, log, force=False, dry=False
         ts_doc, ed_doc, ocr = read_json(ts_p), read_json(ed_p), read_json(ocr_p)
     except (OSError, ValueError):
         return none("a result file is not valid JSON")
+    # Unit TR115: the sidecar file of the Translator command relink-page is read FIRST (its positions replace those of TS_3).
+    side_p = os.path.join(run, "results", "positions_TS_%d.json" % STAGE)
+    side_used, side_turn = 0, None
+    if os.path.isfile(side_p):
+        try:
+            side = read_json(side_p)
+        except (OSError, ValueError):
+            return none("the positions sidecar is not valid JSON")
+        ts_doc, side_used = apply_positions_sidecar(ts_doc, side)
+        side_turn = (_obj(side) or {}).get("turn") if side_used else None
     ow, oh = _num((ocr or {}).get("width")), _num((ocr or {}).get("height"))
     if not ow or not oh or ow <= 0 or oh <= 0:
         return none("no OCR page size")
@@ -808,6 +861,9 @@ def process_page(cfg, book, page, measure, font_sha, log, force=False, dry=False
     rec = {"status": "drawn", "hash": h, "run": ptr["folder"], "regions": len(regions), "overflow_chains": summary["overflow_chains"], "grown": summary["grown"], "no_position": plan["counts"]["no_position"],
            "partial": plan["counts"]["partial"], "smallest_pt": round(min(sizes), 1) if sizes else None, "median_pt": round(float(statistics.median(sizes)), 1) if sizes else None,
            "score": sc, "frame": [fw, fh], "bytes": os.path.getsize(out_path), "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    if side_used:
+        rec["sidecar_items"] = side_used     # unit TR115: this many positions came from results/positions_TS_3.json
+        rec["sidecar_turn"] = side_turn
     log["pages"][key] = rec
     return {"status": "drawn", "reason": "", **{k: rec[k] for k in ("regions", "overflow_chains", "no_position", "smallest_pt", "score")}}
 

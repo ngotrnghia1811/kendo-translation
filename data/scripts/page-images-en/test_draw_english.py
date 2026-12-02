@@ -693,6 +693,63 @@ def t_grown_picture():
     assert red.sum() == 0, "no red frame (%d red pixels)" % red.sum()
 
 
+def t_sidecar():
+    """Unit TR115 (Q-A 3:170.3, 3:176.6): the sidecar file results/positions_TS_3.json is read first."""
+    side = {"schema": D.SIDECAR_SCHEMA, "stage": 3, "turn": 180,
+            "items": {"b/p1/ts3/L02": {"method": "text_match", "ocr_line_id": 5, "score": 0.9, "box": pts(100, 150, 600, 190)}, "b/p1/ts3/L01": None, "b/p1/ts3/L09": None}}
+    ts = {"after_program_step": {"lines": [ts_line("b/p1/ts3/L01", (100, 100, 600, 140)), ts_line("b/p1/ts3/L02", None), ts_line("b/p1/ts3/L03", (700, 100, 800, 140))], "block_title": [], "flag": 7}}
+    before = json.dumps(ts, sort_keys=True)
+    doc, used = D.apply_positions_sidecar(ts, side)
+    eq(used, 2, "two items of the page are listed (the third entry names no item)")
+    eq(json.dumps(ts, sort_keys=True), before, "the input is not changed")
+    p = D.parts(doc)
+    eq(p["lines"][0]["position"], None, "listed with null: cleared")
+    eq(D.box_of(p["lines"][1]["position"]["box"]), [100, 150, 600, 190], "listed: the position of the sidecar")
+    eq(p["lines"][2], ts["after_program_step"]["lines"][2], "not listed: the position of TS_3")
+    eq(p["flag"], 7, "a part that is not a list stays")
+    # no usable sidecar: the same object comes back
+    for bad in (None, {}, [], {"schema": "other", "items": {}}, dict(side, schema="positions-sidecar-v2"), dict(side, schema=None), {"items": side["items"]}, {"schema": D.SIDECAR_SCHEMA}, {"schema": D.SIDECAR_SCHEMA, "items": {"nope": None}},
+                {"schema": D.SIDECAR_SCHEMA, "items": {"b/p1/ts3/L01": "text"}}):
+        d2, u2 = D.apply_positions_sidecar(ts, bad)
+        assert d2 is ts and u2 == 0, bad
+    d3, u3 = D.apply_positions_sidecar(None, side)
+    assert d3 is None and u3 == 0
+    # the fallback model_result, like parts()
+    mr = {"model_result": {"lines": [ts_line("b/p1/ts3/L02", None)]}}
+    d4, u4 = D.apply_positions_sidecar(mr, side)
+    eq((u4, D.box_of(D.parts(d4)["lines"][0]["position"]["box"])), (1, [100, 150, 600, 190]))
+    # process_page: no positions in TS_3, a sidecar gives them
+    root = new_root()
+    ts2 = {"after_program_step": {"lines": [ts_line("b/p1/ts3/L01", None), ts_line("b/p1/ts3/L02", None)]}}
+    ed2 = {"after_program_step": {"lines": [ed_item("b/p1/ed3/E1", "one two", ["b/p1/ts3/L01"], 0), ed_item("b/p1/ed3/E2", "three four", ["b/p1/ts3/L02"], 1)]}}
+    d = make_run(root, "madebook", "p005", ts2, ed2)
+    res, log = run_page(root, "madebook", "p005", score=False)
+    eq((res["status"], res["reason"]), ("no_picture", "no position"))
+    sp = os.path.join(d, "results", "positions_TS_3.json")
+    s1 = {"schema": D.SIDECAR_SCHEMA, "stage": 3, "turn": 270, "items": {"b/p1/ts3/L01": {"method": "text_match", "box": pts(100, 100, 600, 130)},
+                                                                         "b/p1/ts3/L02": {"method": "text_match", "box": pts(100, 150, 600, 190)}}}
+    json.dump(s1, open(sp, "w"))
+    res, log = run_page(root, "madebook", "p005", log=log, score=False)
+    eq(res["status"], "drawn")
+    eq((log["pages"]["p005"]["sidecar_items"], log["pages"]["p005"]["sidecar_turn"]), (2, 270))
+    assert os.path.isfile(os.path.join(root, "out/madebook/p005.webp"))
+    res, log = run_page(root, "madebook", "p005", log=log, score=False)
+    eq(res["status"], "unchanged", "the same sidecar gives the same hash")
+    s1["items"]["b/p1/ts3/L02"]["box"] = pts(100, 160, 600, 190)
+    json.dump(s1, open(sp, "w"))
+    res, log = run_page(root, "madebook", "p005", log=log, score=False)
+    eq(res["status"], "drawn", "another position changes the hash")
+    open(sp, "w").write("{not json")
+    res, log = run_page(root, "madebook", "p005", log=log, score=False)
+    eq((res["status"], res["reason"]), ("no_picture", "the positions sidecar is not valid JSON"))
+    assert not os.path.exists(os.path.join(root, "out/madebook/p005.webp")), "the old picture is removed"
+    # a page without a sidecar has no sidecar field in its log record
+    root2 = new_root()
+    make_run(root2, "madebook", "p006", TS, ED)
+    res, log2 = run_page(root2, "madebook", "p006", score=False)
+    assert "sidecar_items" not in log2["pages"]["p006"]
+
+
 def t_sources():
     src = open(os.path.join(HERE, "draw_english.py"), encoding="utf-8").read()
     code = re.sub(r'""".*?"""', "", src, flags=re.S)
@@ -717,7 +774,8 @@ for name, fn in [("pure: box_of, parts, rounding, is_tall", t_pure_basics), ("gr
                  ("cap of the size by the line thickness, ring colour gap", t_cap_and_ring), ("render: margin of the Japanese rectangle, width of the red frame", t_render_details),
                  ("dilate and Grower: free room on each side (ink, neighbour, page edge)", t_dilate_grower), ("grow_region: along the line, then across, comfort size, no room", t_grow_region),
                  ("place_regions with grow: only a region that does not fit grows", t_place_with_grow), ("no picture when most English text has no position", t_no_position_rule),
-                 ("process_page: a region grows into free paper, no red frame", t_grown_picture)]:
+                 ("process_page: a region grows into free paper, no red frame", t_grown_picture),
+                 ("sidecar file of TR115: apply_positions_sidecar and process_page read it first", t_sidecar)]:
     check(name, fn)
 
 shutil.rmtree(os.environ.get("TMPDIR", ""), ignore_errors=False) if False else None

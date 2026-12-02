@@ -23,6 +23,7 @@ This folder holds the program that draws the English text of a translated page o
 - The page pointer in the Translator book store: `<translatorDataDir>/book-store/<book>/pages/pNNN.json`, and the phase 3 store `<book>/agent-phase-3/pages/pNNN.json`. The newest pointer with `accepted` true and verdict PASS wins.
 - In the run folder of that pointer: `results/ED_3.json` (English), `results/TS_3.json` (Japanese lines with positions), and `page/ocr.json` (the size of the OCR page).
 - The Viewer page image `data/page-images/<book>/pNNN.webp`.
+- Unit TR115 (Q-A 3:170.3, 3:176.6): the sidecar file `results/positions_TS_3.json` of the same run folder, read FIRST. The Translator command `relink-page <book> <page>` writes it for a page whose text positions were missing (a dotted contents line, a turned scan). An item that the sidecar lists gets the position of the sidecar (or no position when the entry is null). The other items keep the position of `TS_3.json`. The sidecar must have the schema text `positions-sidecar-v1`. A file that is not valid JSON gives no picture (reason "the positions sidecar is not valid JSON"). The log record of a page that used it has `sidecar_items` (how many positions) and `sidecar_turn` (0, 90, 180 or 270). The program never writes a sidecar. After `relink-page`, run this program again for that page: the page hash changes by itself when the positions change.
 
 ## Rules (the program, in short)
 
