@@ -40,6 +40,10 @@ const root = realpathSync(mkdtempSync(path.join(process.env.TMPDIR, "vw125-")));
 const REAL = path.resolve(app, "..", "data", "oc2-models.json");
 const haveReal = existsSync(REAL);
 const realText = haveReal ? readFileSync(REAL, "utf8") : "";
+// Unit VW143 (Q-A 3:186.6): the real list changes when the owner refreshes it (2026-12-03: 3 Antigravity 3.8 ids out, 4 Antigravity Hydrogen ids in, 244 to 245).
+// So the real-list checks count the models of the file itself, and a floor keeps a broken file from passing.
+const REALN = haveReal ? Object.values(JSON.parse(realText).providers).reduce((n, p) => n + p.models.length, 0) : 0;
+const RETIRED = new Set(["google/antigravity-gemini-3.8-flash-high"]); // Google disabled the old 3.8 account on 2026-11-14. The yaml keeps it in the cost table as a history row.
 const CARD = "claude-7f6d8610"; // a Claude card of this Mac (lib/phase2-wait.ts CARD_NAMES)
 
 // A made-up list in the shape of the real file (schema oc2-models-v1). Set 1 has names with a space, set 5 is empty.
@@ -135,14 +139,14 @@ await check("catalog: each model has the full ID (provider ID + model ID), the r
   assert.equal(R.catalogOf(null), null); assert.equal(R.catalogOf(undefined), null);
   assert.equal(R.catalogOf(R.missingBlock()), null); assert.equal(R.catalogOf(R.parseOc2List("{")), null);
 });
-await onReal("the real list: 244 models and 14 providers (the brief said 13), no model twice, all full IDs pass the file check of the settings, all 7 models of the runs are in it", () => {
+await onReal("the real list: 14 providers, every model counted from the file (the brief said 13), no model twice, all full IDs pass the file check of the settings, all 7 models of the runs are in it (the Antigravity run model is now Hydrogen 4 high, unit VW143)", () => {
   assert.equal(REALBLOCK.status, "ok");
-  assert.equal(REALCAT.size, 244); assert.equal(REALCAT.providers.length, 14);
+  assert.ok(REALN >= 244, `the file holds ${REALN} models`); assert.equal(REALCAT.size, REALN); assert.equal(REALCAT.providers.length, 14);
   const raw = JSON.parse(realText);
   assert.deepEqual(REALCAT.providers.map((p) => p.id), Object.keys(raw.providers), "the order of the file");
-  assert.equal(REALCAT.providers.reduce((n, p) => n + p.models.length, 0), 244);
+  assert.equal(REALCAT.providers.reduce((n, p) => n + p.models.length, 0), REALN);
   for (const id of REALCAT.byId.keys()) assert.equal(S.valueError("levels.0.model", id), null, id);
-  for (const id of ["gemini-web/4-hydrogen", "xai/grok-4.7", "openai/gpt-6.1-terra", `${CARD}/claude-sonnet-5-5`, "google/antigravity-gemini-3.8-flash-high", "devin/grok-4-7"]) assert.ok(REALCAT.byId.has(id), id);
+  for (const id of ["gemini-web/4-hydrogen", "xai/grok-4.7", "openai/gpt-6.1-terra", `${CARD}/claude-sonnet-5-5`, "google/antigravity-gemini-4-hydrogen-high", "devin/grok-4-7"]) assert.ok(REALCAT.byId.has(id), id);
 });
 await onReal("the real list: the 3 Claude cards show as ngotr, ntngh and uonlp, and the file holds no e-mail address", () => {
   const labels = REALCAT.providers.filter((p) => p.id.startsWith("claude-")).map((p) => p.label).sort();
@@ -185,9 +189,9 @@ await check("server reader: the file is read at each call, so a refresh by aki-m
   renameSync(f + ".off", f);
   assert.equal((await SRV.readOc2Block(f)).status, "ok");
 });
-await onReal("server reader: the real list file gives status ok with all 244 models through the reader", async () => {
+await onReal("server reader: the real list file gives status ok with all its models through the reader", async () => {
   const b = await SRV.readOc2Block(REAL);
-  assert.equal(b.status, "ok"); assert.equal(R.catalogOf(b).size, 244);
+  assert.equal(b.status, "ok"); assert.equal(R.catalogOf(b).size, REALN);
 });
 
 // ---------------------------------------------------------------- part 3: the picker rules with a catalog
@@ -200,9 +204,9 @@ await check("picker (row 2): with no favorite and no recent the list shows one s
   assert.deepEqual(s[2].rows.map((r) => r.id), ["devin/claude-opus-5-5", "devin/grok-4-7", "devin/kimi-k2-6"], "the models keep the order of the file");
   assert.deepEqual(s[4].rows.map((r) => [r.name, r.id]), [["Grok 4.7", "xai/grok-4.7"], ["Grok 4.20 Reasoning", "xai/grok-4.20-0309-reasoning"]]);
 });
-await onReal("picker (row 2): the real list gives 14 sections and 244 rows; the search box finds any model of the list", () => {
+await onReal("picker (row 2): the real list gives 14 sections and a row for each model; the search box finds any model of the list", () => {
   const s = P.buildSections([], [], [], "", REALCAT);
-  assert.equal(s.length, 14); assert.equal(s.reduce((n, x) => n + x.rows.length, 0), 244);
+  assert.equal(s.length, 14); assert.equal(s.reduce((n, x) => n + x.rows.length, 0), REALN);
   assert.deepEqual(titles(s).slice(0, 4), ["Claude card ntngh", "Claude card ngotr", "Claude card uonlp", "Devin"]);
   for (const id of REALCAT.byId.keys()) {
     const hit = P.buildSections([], [], [], REALCAT.byId.get(id).name, REALCAT).flatMap((x) => x.rows).some((r) => r.id === id);
@@ -407,7 +411,8 @@ await check("the snapshots (row 1): both the global snapshot and the book snapsh
 await onReal("the real list holds every model of translator-models.yaml (the models that the runs use now)", () => {
   const yaml = withList.globalSnap.models;
   assert.ok(yaml.length >= 1, `the yaml names ${yaml.length} models`);
-  const missing = yaml.filter((m) => !REALCAT.byId.has(m));
+  // Unit VW143: the yaml still names the retired 3.8 id in its cost table (a history row of 89 pages). That id is out of the list on purpose.
+  const missing = yaml.filter((m) => !REALCAT.byId.has(m) && !RETIRED.has(m));
   assert.deepEqual(missing, []);
   console.log(`      (translator-models.yaml names ${yaml.length} models, all in the list)`);
 });

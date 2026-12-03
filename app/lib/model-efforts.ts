@@ -28,7 +28,17 @@ const GENERIC = ["low", "medium", "high"];
 
 /** Models for which the run sends the model alone (launcher.py l45). They have no effort choice. */
 // Unit VW125 (Q-A 3:118.2 row 3): exported, because lib/oc2-efforts.ts keeps this run-side rule above the list of oc2.
-export const NO_EFFORT_MODELS = new Set(["google/antigravity-gemini-3.8-flash-high", "gemini-web/4-hydrogen"]);
+// Unit VW143 (Q-A 3:186.2, 3:186.5): the 4 Antigravity ids of Gemini 4 Hydrogen join the list. The effort is part of the id (low, medium, high, xhigh), so the run sends the id alone
+// (variant "default"). A stored variant "high" on such an id would fail with "Variant unavailable". The 3.8 id stays: it is the old id of the history rows and of the tests.
+// The launcher list (launcher.py l45) is a Translator file. It gets the same ids when no book runs or on an owner order.
+export const NO_EFFORT_MODELS = new Set([
+  "google/antigravity-gemini-3.8-flash-high",
+  "gemini-web/4-hydrogen",
+  "google/antigravity-gemini-4-hydrogen-low",
+  "google/antigravity-gemini-4-hydrogen-medium",
+  "google/antigravity-gemini-4-hydrogen-high",
+  "google/antigravity-gemini-4-hydrogen-xhigh",
+]);
 
 /**
  * Exact rows. devin/grok-4-7 takes only "Low" with a capital letter: the run failed with "Variant unavailable for devin/grok-4-7: low"
