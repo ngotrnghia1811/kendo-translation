@@ -1,6 +1,8 @@
 "use client";
+import { useRef } from "react";
 import { LINE_LIMITS, READER_DEFAULTS, SIZE_LIMITS, THEME_LABELS, THEME_NAMES, type ReaderSettings, type ThemeName } from "@/lib/htv-settings";
 import type { EffectiveSettings } from "@/lib/reader-layout";
+import { useAnchorPlace } from "./useAnchorPlace";
 
 /*
  * Settings panel of the reader pages (unit RC1, round 63). One cog in the reader bar opens it (VISION-viewer 15.19.6).
@@ -21,6 +23,9 @@ import type { EffectiveSettings } from "@/lib/reader-layout";
 // (not the first-visit mode) keeps the right edge. Owner rules stay: "Close only at Start reading" (round 68 answer 5) and "Every account sees it once"
 // (round 69 answer 13). The code that shows and closes the box (ReaderBook.tsx) is not changed. On a phone (below 768 px) the box is a sheet at the bottom
 // and the panels stand one under the other with no handles, so nothing changes there.
+// Unit VW142 (Q-A 3:185.2 to 3:185.4, owner visual issue 20261202-122100-6629ed "If I click a button, the pop-up should be right next to that button"): the box from the cog
+// (not the first-visit mode) now opens just under the button Settings (hook useAnchorPlace). The class md:right-4 stays as the first place and as the place when the browser
+// code does not run. The first-visit mode is not opened by a button: it keeps the left edge.
 export const SETTINGS_SIDE = "md:right-4";
 export const FIRST_VISIT_SIDE = "md:left-4";
 
@@ -69,8 +74,11 @@ export default function ReaderSettingsPanel({
   /** The component list for the first group of the first-visit panel. */
   componentList?: React.ReactNode;
 }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  useAnchorPlace(dialog, "[data-settings-open]", !firstVisit);
   return (
     <div
+      ref={dialog}
       role="dialog"
       aria-label="Reading settings"
       data-reader-settings
