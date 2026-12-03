@@ -15,6 +15,8 @@ This program makes no model call and never writes into the Translator folders. I
 Needs Pillow and numpy: run it with /Users/nghiango-mbp/projects/kendo-translation/tools/ndlocr-lite/venv/bin/python -B draw_english.py --book <slug>.
 Output files of a book <slug>: <out>/<slug>/pNNN.webp, <out>/_log/<slug>.json (one record per page with the text hash), <out>/_log/<slug>-no-picture.txt (the list).
 No page text is printed.
+Unit VW141 (Q-A 3:181.1 to 3:181.4): the hand list erase_list.json (module erase_list.py) names rectangles of Japanese ink that no English item covers, for example a big
+display heading. The program paints each rectangle with the paper colour, and writes the English heading of the row there when the row has one. Only listed pages change.
 """
 import argparse
 import hashlib
@@ -28,6 +30,10 @@ import time
 PROGRAM_VERSION = "vw139-2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 V2 = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import erase_list as EL  # noqa: E402  (unit VW141: the hand list of Japanese ink to erase)
+DEFAULT_ERASE_LIST = os.path.join(HERE, "erase_list.json")
 DEFAULT_FONT = "/System/Library/Fonts/Supplemental/Arial.ttf"
 KINDS = ("lines", "block_title", "line_caption", "block_pillar", "block_folio", "block_figure")
 MIN_PT = 5.0          # the smallest English size (points on an A4 page 210 mm wide). Q-A 3:175.4: 5 pt, was 6 pt
@@ -40,6 +46,7 @@ GAP = 2.5             # rectangles whose gap is below GAP times the line thickne
 TALL_RATIO = 1.5      # a text region taller than this times its width holds vertical Japanese
 LINE_HEIGHT = 1.2
 WEBP_QUALITY = 70
+HEADING_MARK = (30, 90, 220)   # unit VW141 (Q-A 3:182.4, R7): a thin blue frame around a hand-written heading (the red frame stays for an overflow)
 LOW_FIT = 0.85        # FIT-CHECK threshold: a page below it is listed as "low fit" (it is still drawn)
 STAGE = 3             # the stage that readers see: ED_3 with the positions of TS_3
 SUPERSAMPLE = 2       # the text is laid out and drawn on an image that is this many times larger, then scaled down (smooth small text, half-pixel sizes)
@@ -334,7 +341,10 @@ def make_regions(chains):
         rects = [union(g) for g in gs]
         texts = chunks_of(c["text"].split(), rects)
         for g, r, t in zip(gs, rects, texts):
-            regions.append({"chain": ci, "box": r, "ja": g, "thick": thick, "text": t, "tall": is_tall(r), "n_items": c["n_items"]})
+            reg = {"chain": ci, "box": r, "ja": g, "thick": thick, "text": t, "tall": is_tall(r), "n_items": c["n_items"]}
+            if c.get("heading"):
+                reg["heading"] = True   # unit VW141: a row of the erase list
+            regions.append(reg)
     return regions
 
 
@@ -500,7 +510,7 @@ def place_regions(regions, measure, min_px, pad_min=2.0, grow=None):
     grow is None or a function (region, cap) that gives a region that does not fit more room (it may change r["box"] and returns True then)."""
     first = []
     for r in regions:
-        if not r["text"]:
+        if not r["text"] or r.get("heading"):   # a hand-written heading (unit VW141) does not set the common size of the page
             continue
         w, h = r["box"][2] - r["box"][0], r["box"][3] - r["box"][1]
         if r["tall"]:
@@ -521,6 +531,8 @@ def place_regions(regions, measure, min_px, pad_min=2.0, grow=None):
             w, h = h, w
         pad = max(pad_min, 0.04 * min(w, h))
         cap = CAP * r["thick"] if common is None else max(min_px, min(CAP * r["thick"], common))
+        if r.get("heading"):   # unit VW141 (Q-A 3:182.4, R4): a hand-written heading may grow up to the thickness of the Japanese heading
+            cap = max(min_px, CAP * r["thick"])
         size, lines, ok = fit(r["text"], w - 2 * pad, h - 2 * pad, min_px, cap, measure)
         if not ok and grow is not None and grow(r, cap):
             grown += 1
@@ -609,6 +621,8 @@ def render(im, regions, measure, scale):
         d = ImageDraw.Draw(out)
         if not r["ok"]:
             d.rectangle(r["box"], outline=(255, 0, 0), width=frame_w)
+        elif r.get("heading"):   # unit VW141 (Q-A 3:182.4, R7): mark a hand-written heading
+            d.rectangle(r["box"], outline=HEADING_MARK, width=frame_w)
     return out
 
 
@@ -710,12 +724,16 @@ def best_pointer(data_dir, book, page):
     return accepted[-1], ""
 
 
-def page_hash(inp, ocr_size, img_sha, frame, font_sha):
-    """The text hash of a page: everything that decides the picture. A rerun redraws a page only when this value changes."""
+def page_hash(inp, ocr_size, img_sha, frame, font_sha, erase=None):
+    """The text hash of a page: everything that decides the picture. A rerun redraws a page only when this value changes.
+    erase: the rows of the erase list for this page (unit VW141). A page with no rows adds no key, so its hash is the same as before the unit."""
     ed = [[it["item_id"], it["text"], it["ja_refs"], it["order"]] for it in inp["items"]]
     refs = sorted({r for it in inp["items"] for r in it["ja_refs"]})
     pos = [[r, inp["pos"].get(r)] for r in refs]
-    blob = json.dumps({"v": PROGRAM_VERSION, "ed": ed, "pos": pos, "ocr": list(ocr_size), "img": img_sha, "frame": list(frame), "font": font_sha}, sort_keys=True, ensure_ascii=False)
+    doc = {"v": PROGRAM_VERSION, "ed": ed, "pos": pos, "ocr": list(ocr_size), "img": img_sha, "frame": list(frame), "font": font_sha}
+    if erase:
+        doc["erase"] = EL.hash_part(erase)
+    blob = json.dumps(doc, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
@@ -819,7 +837,8 @@ def process_page(cfg, book, page, measure, font_sha, log, force=False, dry=False
     inp = page_inputs(ts_doc, ed_doc)
     if not inp["items"]:
         return none("no English text")
-    h = page_hash(inp, (ow, oh), file_sha256(img_p), (fw, fh), font_sha)
+    erase_rows = EL.rows_for(cfg.get("erase"), book, page)   # unit VW141: the hand list of Japanese ink to erase on this page ([] for most pages)
+    h = page_hash(inp, (ow, oh), file_sha256(img_p), (fw, fh), font_sha, erase=erase_rows)
     old = log["pages"].get(key) or {}
     if not force and old.get("status") == "drawn" and old.get("hash") == h and os.path.isfile(out_path):
         return {"status": "unchanged", "reason": ""}
@@ -832,6 +851,9 @@ def process_page(cfg, book, page, measure, font_sha, log, force=False, dry=False
         return none("no position" if off_page == 0 else "no position on the image")
     if plan["counts"]["no_position"] > NO_POS_MAX * plan["counts"]["en_items"]:
         return none("most English text has no position (%d of %d items)" % (plan["counts"]["no_position"], plan["counts"]["en_items"]))
+    # Unit VW141: a row of the erase list is one more chain with one rectangle (Viewer pixels). Without text the region is painted with the paper colour only.
+    list_chains, list_off = EL.chains_of(erase_rows, vw, vh)
+    chains = chains + list_chains
     k = SUPERSAMPLE
     regions = scale_regions(make_regions(chains), k)
     import numpy as np
@@ -864,6 +886,10 @@ def process_page(cfg, book, page, measure, font_sha, log, force=False, dry=False
     if side_used:
         rec["sidecar_items"] = side_used     # unit TR115: this many positions came from results/positions_TS_3.json
         rec["sidecar_turn"] = side_turn
+    if erase_rows:
+        rec["erase_rows"] = len(list_chains)                             # unit VW141: rows of the erase list that were applied
+        rec["erase_text_rows"] = sum(1 for c in list_chains if c["text"])  # rows that also drew an English heading
+        rec["erase_off_image"] = list_off
     log["pages"][key] = rec
     return {"status": "drawn", "reason": "", **{k: rec[k] for k in ("regions", "overflow_chains", "no_position", "smallest_pt", "score")}}
 
@@ -907,11 +933,16 @@ def main(argv=None):
     ap.add_argument("--images", help="folder of the Viewer page images (default <V2>/data/page-images)")
     ap.add_argument("--out", help="the English folder (default <V2>/data/page-images-en)")
     ap.add_argument("--font", default=DEFAULT_FONT)
+    ap.add_argument("--erase-list", help="the hand list of Japanese ink to erase (unit VW141; default: erase_list.json next to this program, none when the file is missing)")
     ap.add_argument("--force", action="store_true", help="draw again even when the text hash has not changed")
     ap.add_argument("--dry-run", action="store_true", help="write nothing: show what would be drawn")
     ap.add_argument("--no-score", action="store_true", help="skip the FIT-CHECK score (log value only)")
     args = ap.parse_args(argv)
     cfg = default_config(args)
+    try:
+        cfg["erase"] = EL.load(args.erase_list or DEFAULT_ERASE_LIST, must_exist=bool(args.erase_list))
+    except EL.EraseListError as e:
+        raise SystemExit("STOP: " + str(e))
     if not os.path.isfile(args.font):
         raise SystemExit("STOP: no font file " + args.font)
     measure = make_measure(args.font)

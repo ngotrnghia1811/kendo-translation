@@ -14,6 +14,7 @@ This folder holds the program that draws the English text of a translated page o
 ## Files
 
 - `draw_english.py`: the program. It uses Python 3, Pillow and numpy.
+- `erase_list.py` and `erase_list.json`: the hand list of Japanese ink to erase (unit VW141, see "Erase list" below).
 - `test_draw_english.py`: the tests (made-up data, no network, no real page).
 - Output folder: `data/page-images-en/`. Git ignores it (`data/*` in `.gitignore`).
 - Log files: `data/page-images-en/_log/<book>.json` (the text hash of each page) and `data/page-images-en/_log/<book>-no-picture.txt` (one line for each page with no picture, or with a low fit score).
@@ -42,6 +43,21 @@ This folder holds the program that draws the English text of a translated page o
 - The program draws at twice the size and shrinks the result. It changes only the pixels of the painted text regions. All other pixels stay as in the original.
 - The FIT-CHECK score (ink correlation, 1 means the same picture) goes into the log. It does not stop a picture.
 
+## Erase list (unit VW141, plan P54, card P54.25)
+
+- Why: a big Japanese display heading that no English item covers stays on the picture. A test "big OCR line that no text item uses" cannot find it safely. It also hits chapter titles on contents pages, contents lines, circle and cross marks, notes and chart labels. Only a person can tell. So the owner picks the pages (Q-A 3:181.1 "Hand list of pages").
+- File: `erase_list.json` next to the program. Form: `{"schema": "erase-list-v1", "pages": {"<book>/<page>": [{"rect": [x0, y0, x1, y1], "text": "optional English heading", "note": "free note"}]}}`.
+  - `rect` is in pixels of the Viewer page image (`data/page-images/<book>/<page>.webp`), not in OCR pixels. The program adds 4 pixels on each side and clips to the image.
+  - A row with no `text` erases to the paper colour (Q-A 3:181.2 "Erase to paper colour"). The paper colour is the median colour of a ring around the rectangle, as for every text region.
+  - A row with `text` also draws that English heading in the same rectangle (Q-A 3:181.2 "Erase and draw my English heading"). The owner writes the text. The heading uses the normal fit order and a tall rectangle turns the text 90 degrees clockwise. A heading may be larger than the common size of the page: its largest size is 1.15 times the thickness of the Japanese heading (Q-A 3:182.4 "Change R4: bigger heading size"). A heading does not change the common size of the other text. A thin blue frame (RGB 30, 90, 220) marks a hand-written heading (Q-A 3:182.4 "Change R7: mark a hand-written heading"; the owner named no mark, so the frame is the pick of aki-main). A heading that does not fit gets the red frame, not the blue one. A row with no text has no frame.
+  - `note` is for people. The program ignores it. An unknown key, a wrong number of numbers, a negative number, a rectangle with no area, a bad page key, a text over 300 characters, or a wrong schema stops the program before any page is drawn. A silent skip would leave a heading that the owner wanted erased.
+- A listed page is drawn again when its rows change. The hash of a page that is not listed does not change, so a rerun leaves the other pictures alone (Q-A 3:181.4 "redraw listed pages only"). To draw all listed pages again, change `ERASE_VERSION` in `erase_list.py`.
+- A listed page that gets no picture (FAIL page, no accepted run, most English text has no position) still gets no picture. The list never makes a picture (rule D12 stays).
+- The log record of a listed page has `erase_rows` (rows applied), `erase_text_rows` (rows with an English heading) and `erase_off_image` (rows that lie off the image). The log has no heading text.
+- Add a row: measure the rectangle on the Viewer image, add the row, run `draw_english.py --book <slug> --pages <page>`. The command `--dry-run` shows the pages that would change. Option `--erase-list <file>` uses another list file (the program stops when the named file is missing).
+- First rows (2026-12-02): `left_foot_full` p062 (1 row) and p022 (2 rows). Measured with `tools/aki-main/VW140/kept_ink.py` (ink of the original image that the English picture did not change).
+- A new scan of a listed page changes the image hash, so the page is drawn again, but the old rectangle may not fit. Look at the picture and fix the row.
+
 ## Commands
 
 Use the Pillow of the NDLocr virtual environment. Run from this folder:
@@ -57,6 +73,7 @@ Options:
 - `--dry-run`: write nothing. Show what the program would draw.
 - `--force`: draw again, even when the text hash has not changed.
 - `--no-score`: skip the FIT-CHECK score.
+- `--erase-list <file>`: another hand list (default `erase_list.json` next to the program).
 - `--translator-data`, `--images`, `--out`, `--font`: other folders. The defaults are `translatorDataDir` of `app/viewer.config.json`, `data/page-images`, `data/page-images-en`, and Arial of macOS.
 
 The program prints one line for each page and a total for each book. It prints no page text. The exit code is 1 when a page raised an error. The next pages are still drawn.

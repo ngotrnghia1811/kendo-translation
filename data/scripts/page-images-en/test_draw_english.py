@@ -750,6 +750,357 @@ def t_sidecar():
     assert "sidecar_items" not in log2["pages"]["p006"]
 
 
+def _raises(fn, text, msg=""):
+    import erase_list as EL
+    try:
+        fn()
+    except EL.EraseListError as e:
+        assert text in str(e), "%s: %r not in %r" % (msg, text, str(e))
+        return
+    raise AssertionError("must raise EraseListError: " + msg)
+
+
+def t_erase_parse():
+    """Unit VW141: the erase list is checked row by row. A wrong row stops the program (no silent skip)."""
+    import erase_list as EL
+    ok = {"schema": EL.SCHEMA, "pages": {"book_a/p062": [{"rect": [10, 20, 30.5, 40], "text": "  A heading ", "note": "n"}, {"rect": [1, 2, 3, 4]}]}}
+    out = EL.parse(ok)
+    eq(out, {"book_a/p062": [{"rect": [10.0, 20.0, 30.5, 40.0], "text": "A heading"}, {"rect": [1.0, 2.0, 3.0, 4.0], "text": ""}]}, "a valid list")
+    eq(EL.parse({"schema": EL.SCHEMA, "pages": {}}), {}, "no page is allowed")
+    good = lambda rows, key="book_a/p001": {"schema": EL.SCHEMA, "pages": {key: rows}}
+    _raises(lambda: EL.parse([]), "JSON object", "a list")
+    _raises(lambda: EL.parse({"pages": {}}), "schema", "no schema")
+    _raises(lambda: EL.parse({"schema": "erase-list-v2", "pages": {}}), "schema", "other schema")
+    _raises(lambda: EL.parse({"schema": EL.SCHEMA}), "pages", "no pages")
+    _raises(lambda: EL.parse({"schema": EL.SCHEMA, "pages": []}), "pages", "pages is a list")
+    for bad_key in ("p062", "Book/p062", "book/062", "book/p062/x", "book a/p062", ""):
+        _raises(lambda k=bad_key: EL.parse(good([{"rect": [1, 2, 3, 4]}], k)), "bad page key", bad_key)
+    _raises(lambda: EL.parse(good([])), "at least one row", "empty rows")
+    _raises(lambda: EL.parse(good({"rect": [1, 2, 3, 4]})), "at least one row", "rows is an object")
+    _raises(lambda: EL.parse(good(["x"])), "a row must be an object", "row is a string")
+    _raises(lambda: EL.parse(good([{"rect": [1, 2, 3, 4], "txt": "typo"}])), "unknown key", "a typo in a key must not pass")
+    for bad_rect in (None, [1, 2, 3], [1, 2, 3, 4, 5], [1, 2, 3, "4"], [1, 2, 3, None], [1, 2, 3, True], [1, 2, 3, float("nan")], [1, 2, 3, float("inf")], "1,2,3,4"):
+        _raises(lambda r=bad_rect: EL.parse(good([{"rect": r}])), "4 numbers", repr(bad_rect))
+    for bad_rect in ([5, 2, 5, 4], [5, 2, 4, 4], [1, 7, 3, 7], [1, 7, 3, 6], [-1, 2, 3, 4], [1, -2, 3, 4]):
+        _raises(lambda r=bad_rect: EL.parse(good([{"rect": r}])), "0 <= x0 < x1", repr(bad_rect))
+    _raises(lambda: EL.parse(good([{"rect": [1, 2, 3, 4], "text": 5}])), '"text"', "text is a number")
+    _raises(lambda: EL.parse(good([{"rect": [1, 2, 3, 4], "text": "x" * (EL.MAX_TEXT + 1)}])), '"text"', "text too long")
+    eq(EL.parse(good([{"rect": [1, 2, 3, 4], "text": "x" * EL.MAX_TEXT}]))["book_a/p001"][0]["text"], "x" * EL.MAX_TEXT, "the longest text passes")
+    _raises(lambda: EL.parse(good([{"rect": [1, 2, 3, 4], "note": 5}])), '"note"', "note is a number")
+    _raises(lambda: EL.parse(good([{"rect": [1, 2, 3, 4]}, {"rect": [1, 2, 3]}])), "book_a/p001 row 2", "the fault names the row")
+
+
+def t_erase_load():
+    import erase_list as EL
+    root = new_root()
+    p = os.path.join(root, "erase_list.json")
+    eq(EL.load(p), {}, "a missing file is an empty list")
+    _raises(lambda: EL.load(p, must_exist=True), "no erase list file", "a named file must exist")
+    open(p, "w").write("{not json")
+    _raises(lambda: EL.load(p), "not valid JSON", "bad JSON")
+    open(p, "w").write("[]")
+    _raises(lambda: EL.load(p), "JSON object", "wrong type")
+    json.dump({"schema": EL.SCHEMA, "pages": {"book_a/p001": [{"rect": [1, 2, 3, 4]}]}}, open(p, "w"))
+    eq(list(EL.load(p, must_exist=True)), ["book_a/p001"])
+    eq(EL.rows_for(EL.load(p), "book_a", "p001")[0]["rect"], [1.0, 2.0, 3.0, 4.0])
+    eq(EL.rows_for(EL.load(p), "book_a", "p002"), [], "another page")
+    eq(EL.rows_for(None, "book_a", "p001"), [], "no list at all")
+    # the real file next to the program is valid
+    real = EL.load(os.path.join(HERE, "erase_list.json"))
+    for key, rows in real.items():
+        assert rows and all(len(r["rect"]) == 4 for r in rows), key
+
+
+def t_erase_hash():
+    """Unit VW141 (Q-A 3:181.4): a page that is not on the list keeps its hash, so a rerun does not draw it again."""
+    import erase_list as EL
+    args = (D.page_inputs(TS, ED), (2212, 3320), "a" * 64, (1240, 1650), "f")
+    base = "d4511df1db07871d9c864c761f14068c9e3d6e2ff9e4012c21bd364ca63fc130"  # made by the program before unit VW141, same input
+    eq(D.page_hash(*args), base, "no rows: the hash of the program before VW141")
+    eq(D.page_hash(*args, erase=[]), base, "an empty row list adds nothing")
+    eq(D.page_hash(*args, erase=None), base)
+    rows = [{"rect": [1.0, 2.0, 30.0, 40.0], "text": ""}]
+    h1 = D.page_hash(*args, erase=rows)
+    assert h1 != base, "a listed page has another hash"
+    eq(h1, D.page_hash(*args, erase=[{"rect": [1.0, 2.0, 30.0, 40.0], "text": ""}]), "the same rows, the same hash")
+    assert h1 != D.page_hash(*args, erase=[{"rect": [1.0, 2.0, 30.0, 41.0], "text": ""}]), "another rectangle"
+    assert h1 != D.page_hash(*args, erase=[{"rect": [1.0, 2.0, 30.0, 40.0], "text": "Heading"}]), "an English heading"
+    assert h1 != D.page_hash(*args, erase=rows + [{"rect": [5.0, 6.0, 9.0, 9.0], "text": ""}]), "one more row"
+    assert D.page_hash(*args, erase=[{"rect": [5.0, 6.0, 9.0, 9.0], "text": ""}] + rows) != D.page_hash(*args, erase=rows + [{"rect": [5.0, 6.0, 9.0, 9.0], "text": ""}]), "the order of rows counts"
+    eq(EL.hash_part(rows)[0], EL.ERASE_VERSION, "the version of the erase code is in the hash")
+
+
+def t_erase_chains():
+    import erase_list as EL
+    eq(EL.padded([100, 100, 200, 300], 1240, 1650), [96.0, 96.0, 204.0, 304.0], "pad on each side")
+    eq(EL.padded([2, 3, 1238, 1648], 1240, 1650), [0.0, 0.0, 1240.0, 1650.0], "clipped to the image on all four sides")
+    eq(EL.padded([2, 3, 1235, 1640], 1240, 1650), [0.0, 0.0, 1239.0, 1644.0], "clipped only where the pad leaves the image")
+    eq(EL.padded([2, 3, 20, 30], 1240, 1650, pad=0), [2.0, 3.0, 20.0, 30.0], "no pad")
+    assert EL.padded([1300, 100, 1400, 200], 1240, 1650) is None, "a rectangle off the image"
+    assert EL.padded([1239, 100, 1244, 200], 1240, 1650, pad=0) is None, "1 pixel left"
+    eq(EL.padded([1238, 100, 1244, 200], 1240, 1650, pad=0), [1238.0, 100.0, 1240.0, 200.0], "2 pixels left are kept")
+    rows = [{"rect": [100.0, 100.0, 160.0, 500.0], "text": ""}, {"rect": [900.0, 20.0, 960.0, 700.0], "text": "Heading"}, {"rect": [5000.0, 5.0, 5100.0, 50.0], "text": "off"}]
+    chains, off = EL.chains_of(rows, 1240, 1650)
+    eq(off, 1, "one row is off the image")
+    eq([c["text"] for c in chains], ["", "Heading"])
+    eq(chains[0]["rects"], [[96.0, 96.0, 164.0, 504.0]])
+    eq([c["n_items"] for c in chains], [0, 0], "a list chain has no English item")
+    # the chains go through make_regions: no text means an empty text region, which place_regions skips
+    regions = D.make_regions(chains)
+    eq([r["text"] for r in regions], ["", "Heading"])
+    eq([r["tall"] for r in regions], [True, True])
+    D.place_regions(regions, measure, 4.0)
+    eq(regions[0]["size"], None, "an empty region draws nothing")
+    assert regions[1]["size"] is not None and regions[1]["turned"], "a tall region with text is turned"
+
+
+def _add_ink(root, book, page, rect, fill=(0, 0, 0)):
+    from PIL import Image, ImageDraw
+    p = os.path.join(root, "images", book, page + ".webp")
+    im = Image.open(p).convert("RGB")
+    ImageDraw.Draw(im).rectangle(rect, fill=fill)
+    im.save(p, "WEBP", quality=90)
+
+
+def _out_arr(root, book, page):
+    from PIL import Image
+    import numpy as np
+    return np.asarray(Image.open(os.path.join(root, "out", book, page + ".webp")).convert("RGB")).astype(int)
+
+
+def t_erase_process():
+    """Unit VW141: process_page erases a listed rectangle, changes nothing else, and redraws only a page whose rows changed."""
+    import numpy as np
+    import erase_list as EL
+    root = new_root()
+    ts = {"after_program_step": {"lines": [ts_line("b/p1/ts3/L01", (100, 100, 600, 190))]}}
+    ed = {"after_program_step": {"lines": [ed_item("b/p1/ed3/E1", "alpha beta gamma delta epsilon", ["b/p1/ts3/L01"], 0)]}}
+    for page in ("p001", "p002", "p003"):
+        make_run(root, "madebook", page, ts, ed)
+        _add_ink(root, "madebook", page, (700, 1000, 760, 1400))   # a big display heading that no English item covers
+    row = {"rect": [700.0, 1000.0, 760.0, 1400.0], "text": ""}
+    cfg = cfg_of(root)
+    cfg["erase"] = {"madebook/p001": [row]}
+    measure_real = D.make_measure(D.DEFAULT_FONT)
+    log = D.load_log(cfg["out"], "madebook")
+    r1 = D.process_page(cfg, "madebook", "p001", measure_real, "font", log, score=False)
+    r2 = D.process_page(cfg, "madebook", "p002", measure_real, "font", log, score=False)
+    eq((r1["status"], r2["status"]), ("drawn", "drawn"))
+    a1, a2 = _out_arr(root, "madebook", "p001"), _out_arr(root, "madebook", "p002")
+    paper = np.array([230, 230, 230])
+    inside = a1[1000:1400, 700:760]
+    assert np.abs(inside - paper).max() <= 12, "the heading is painted with the paper colour (max difference %d)" % np.abs(inside - paper).max()
+    assert a2[1000:1400, 700:760].mean() < 20, "the page that is not listed keeps its heading"
+    diff = np.abs(a1 - a2).sum(axis=2) > 0
+    ys, xs = np.nonzero(diff)
+    assert len(xs) and xs.min() >= 700 - EL.PAD - 3 and xs.max() <= 760 + EL.PAD + 3 and ys.min() >= 1000 - EL.PAD - 3 and ys.max() <= 1400 + EL.PAD + 3, \
+        "the two pages differ only around the rectangle: x %d..%d y %d..%d" % (xs.min(), xs.max(), ys.min(), ys.max())
+    # the log: a listed page has the erase fields, the other page has none
+    eq((log["pages"]["p001"]["erase_rows"], log["pages"]["p001"]["erase_text_rows"], log["pages"]["p001"]["erase_off_image"]), (1, 0, 0))
+    assert "erase_rows" not in log["pages"]["p002"]
+    # a rerun: nothing changes
+    eq(D.process_page(cfg, "madebook", "p001", measure_real, "font", log, score=False)["status"], "unchanged")
+    # the list changes: only the listed page is drawn again. A page that is not listed stays "unchanged", also when other pages got rows
+    cfg["erase"] = {"madebook/p001": [dict(row, rect=[700.0, 1000.0, 760.0, 1300.0])], "madebook/p003": [row]}
+    eq(D.process_page(cfg, "madebook", "p001", measure_real, "font", log, score=False)["status"], "drawn", "another rectangle")
+    eq(D.process_page(cfg, "madebook", "p002", measure_real, "font", log, score=False)["status"], "unchanged", "p002 is not on the list")
+    eq(D.process_page(cfg, "madebook", "p003", measure_real, "font", log, score=False)["status"], "drawn", "a new listed page")
+    # the row is removed: the page is drawn again and the heading is back
+    cfg["erase"] = {}
+    eq(D.process_page(cfg, "madebook", "p001", measure_real, "font", log, score=False)["status"], "drawn", "the row is removed")
+    assert _out_arr(root, "madebook", "p001")[1000:1400, 700:760].mean() < 20, "the heading is back"
+    eq(D.process_page(cfg, "madebook", "p002", measure_real, "font", log, score=False)["status"], "unchanged")
+    # a row off the image is counted and does not stop the page
+    cfg["erase"] = {"madebook/p001": [{"rect": [5000.0, 5.0, 5100.0, 50.0], "text": ""}]}
+    r = D.process_page(cfg, "madebook", "p001", measure_real, "font", log, score=False)
+    eq((r["status"], log["pages"]["p001"]["erase_rows"], log["pages"]["p001"]["erase_off_image"]), ("drawn", 0, 1))
+
+
+def t_erase_text():
+    """Unit VW141 (Q-A 3:181.2): a row with an English heading draws it in the erased rectangle, turned for a tall rectangle."""
+    import numpy as np
+    root = new_root()
+    ts = {"after_program_step": {"lines": [ts_line("b/p1/ts3/L01", (100, 100, 600, 190))]}}
+    ed = {"after_program_step": {"lines": [ed_item("b/p1/ed3/E1", "alpha beta gamma delta epsilon", ["b/p1/ts3/L01"], 0)]}}
+    make_run(root, "madebook", "p001", ts, ed)
+    _add_ink(root, "madebook", "p001", (700, 1000, 760, 1400))
+    cfg = cfg_of(root)
+    cfg["erase"] = {"madebook/p001": [{"rect": [700.0, 1000.0, 760.0, 1400.0], "text": "Test heading words"}]}
+    log = D.load_log(cfg["out"], "madebook")
+    res = D.process_page(cfg, "madebook", "p001", D.make_measure(D.DEFAULT_FONT), "font", log, score=False)
+    eq(res["status"], "drawn")
+    eq((log["pages"]["p001"]["erase_rows"], log["pages"]["p001"]["erase_text_rows"]), (1, 1))
+    a = _out_arr(root, "madebook", "p001")
+    box = a[1000:1400, 700:760]
+    dark = (box.sum(axis=2) < 3 * 100)
+    assert dark.sum() > 20, "the heading text is drawn (%d dark pixels)" % dark.sum()
+    assert dark.sum() < 0.35 * box.shape[0] * box.shape[1], "the old black block is gone (%d dark pixels of %d)" % (dark.sum(), box.shape[0] * box.shape[1])
+    # the text of a tall rectangle runs along its length: the dark pixels spread over more rows than columns
+    ys, xs = np.nonzero(dark)
+    assert (ys.max() - ys.min()) > 2 * (xs.max() - xs.min()), "turned text in a tall rectangle"
+    # another heading text: another hash, drawn again
+    cfg["erase"] = {"madebook/p001": [{"rect": [700.0, 1000.0, 760.0, 1400.0], "text": "Other words"}]}
+    eq(D.process_page(cfg, "madebook", "p001", D.make_measure(D.DEFAULT_FONT), "font", log, score=False)["status"], "drawn")
+
+
+def t_erase_not_drawn_page():
+    """A listed page that gets no picture stays without picture: the list never makes a picture (rule D12 stays)."""
+    root = new_root()
+    ts = {"after_program_step": {"lines": [ts_line("b/p1/ts3/L01", (100, 100, 600, 190))]}}
+    ed = {"after_program_step": {"lines": [ed_item("b/p1/ed3/E1", "alpha beta", ["b/p1/ts3/L01"], 0)]}}
+    make_run(root, "madebook", "p001", ts, ed, accepted=False)
+    make_run(root, "madebook", "p002", ts, ed, accepted=True, verdict="FAIL")
+    cfg = cfg_of(root)
+    cfg["erase"] = {"madebook/p001": [{"rect": [10.0, 10.0, 50.0, 50.0], "text": ""}], "madebook/p002": [{"rect": [10.0, 10.0, 50.0, 50.0], "text": ""}]}
+    log = D.load_log(cfg["out"], "madebook")
+    for page in ("p001", "p002"):
+        res = D.process_page(cfg, "madebook", page, D.make_measure(D.DEFAULT_FONT), "font", log, score=False)
+        eq(res["status"], "no_picture", page)
+        assert not os.path.exists(os.path.join(root, "out", "madebook", page + ".webp")), page
+
+
+def t_erase_cli():
+    import contextlib
+    import io
+    import erase_list as EL
+    root = new_root()
+    ts = {"after_program_step": {"lines": [ts_line("b/p1/ts3/L01", (100, 100, 600, 190))]}}
+    ed = {"after_program_step": {"lines": [ed_item("b/p1/ed3/E1", "alpha beta gamma", ["b/p1/ts3/L01"], 0)]}}
+    make_run(root, "madebook", "p001", ts, ed)
+    _add_ink(root, "madebook", "p001", (700, 1000, 760, 1400))
+    args = ["--book", "madebook", "--translator-data", os.path.join(root, "data"), "--images", os.path.join(root, "images"), "--out", os.path.join(root, "out"), "--no-score"]
+    good = os.path.join(root, "list.json")
+    json.dump({"schema": EL.SCHEMA, "pages": {"madebook/p001": [{"rect": [700, 1000, 760, 1400]}]}}, open(good, "w"))
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = D.main(args + ["--erase-list", good])
+    eq(code, 0)
+    assert "madebook/p001 drawn" in buf.getvalue()
+    assert _out_arr(root, "madebook", "p001")[1000:1400, 700:760].mean() > 200, "the heading is erased through the command line"
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        D.main(args + ["--erase-list", good])
+    assert "madebook/p001 unchanged" in buf.getvalue()
+    # a dry run with the list writes nothing
+    root2 = new_root()
+    make_run(root2, "madebook", "p001", ts, ed)
+    args2 = ["--book", "madebook", "--translator-data", os.path.join(root2, "data"), "--images", os.path.join(root2, "images"), "--out", os.path.join(root2, "out"), "--no-score"]
+    with contextlib.redirect_stdout(io.StringIO()):
+        D.main(args2 + ["--erase-list", good, "--dry-run"])
+    assert not os.path.exists(os.path.join(root2, "out")), "a dry run writes nothing"
+    # a bad or missing list stops before any page is drawn
+    bad = os.path.join(root, "bad.json")
+    open(bad, "w").write('{"schema": "erase-list-v1", "pages": {"madebook/p001": [{"rect": [1, 2, 3]}]}}')
+    for lst, text in ((bad, "4 numbers"), (os.path.join(root, "nothing.json"), "no erase list file")):
+        try:
+            D.main(args2 + ["--erase-list", lst])
+            raise AssertionError("a bad list must stop")
+        except SystemExit as e:
+            assert "STOP" in str(e) and text in str(e), str(e)
+    assert not os.path.exists(os.path.join(root2, "out")), "nothing is drawn when the list is bad"
+    # the default list is the file next to the program, and a missing default file is no error
+    cfg = {"erase": EL.load(D.DEFAULT_ERASE_LIST)}
+    assert isinstance(cfg["erase"], dict)
+    eq(D.DEFAULT_ERASE_LIST, os.path.join(HERE, "erase_list.json"))
+
+
+def t_erase_short_image():
+    """A Viewer image shorter than the frame (1240 x 1200 in a 1240 x 1650 frame): a row is clipped to the IMAGE, not to the frame."""
+    root = new_root()
+    ts = {"after_program_step": {"lines": [ts_line("b/p1/ts3/L01", (100, 100, 600, 190))]}}
+    ed = {"after_program_step": {"lines": [ed_item("b/p1/ed3/E1", "alpha beta gamma", ["b/p1/ts3/L01"], 0)]}}
+    make_run(root, "madebook", "p001", ts, ed, viewer=(1240, 1200))
+    cfg = cfg_of(root)
+    cfg["erase"] = {"madebook/p001": [{"rect": [100.0, 1300.0, 160.0, 1400.0], "text": ""}, {"rect": [700.0, 900.0, 760.0, 1150.0], "text": ""}]}
+    log = D.load_log(cfg["out"], "madebook")
+    res = D.process_page(cfg, "madebook", "p001", D.make_measure(D.DEFAULT_FONT), "font", log, score=False)
+    eq(res["status"], "drawn")
+    eq((log["pages"]["p001"]["erase_rows"], log["pages"]["p001"]["erase_off_image"]), (1, 1), "the row below the image is off the image, the other row is applied")
+    from PIL import Image
+    eq(Image.open(os.path.join(root, "out/madebook/p001.webp")).size, (1240, 1200), "the picture has the size of the Viewer image")
+
+
+def t_heading_size_and_mark():
+    """Unit VW141 (Q-A 3:182.4): R4 a hand-written heading may be larger than the common size, R7 it gets a thin blue frame."""
+    import numpy as np
+    import erase_list as EL
+    # place_regions: the heading is not part of the common size, and its cap is the thickness of the Japanese heading
+    body = [{"chain": 0, "box": [100.0, 100.0, 700.0, 160.0], "ja": [[100.0, 100.0, 700.0, 160.0]], "thick": 40.0, "text": "alpha beta gamma delta", "tall": False, "n_items": 1}]
+    head, _ = EL.chains_of([{"rect": [900.0, 100.0, 960.0, 600.0], "text": "Heading words here"}], 1240, 1650)
+    hr = D.make_regions(head)
+    assert hr[0].get("heading") is True and hr[0]["tall"], "a list chain makes a tall heading region"
+    D.place_regions(body + hr, measure, 4.0)
+    common = body[0]["size"]
+    assert hr[0]["size"] > common, "the heading (%.1f) is larger than the common size (%.1f)" % (hr[0]["size"], common)
+    assert hr[0]["size"] <= D.CAP * hr[0]["thick"] + 1e-6, "never above 1.15 times the thickness of the Japanese heading"
+    # the heading does not change the common size of the page
+    body2 = [dict(body[0])]
+    D.place_regions(body2, measure, 4.0)
+    eq(body2[0]["size"], common, "the common size is the same with and without a heading")
+    # a small heading with a long text (a small size) must not pull the common size of the body text down
+    small, _ = EL.chains_of([{"rect": [900.0, 700.0, 960.0, 800.0], "text": "word " * 10}], 1240, 1650)
+    sr = D.make_regions(small)
+    body4 = [dict(body[0])]
+    D.place_regions(body4 + sr, measure, 4.0)
+    assert sr[0]["ok"] and sr[0]["size"] < 0.6 * common, "the small heading fits at a small size (%.1f against %.1f)" % (sr[0]["size"], common)
+    eq(body4[0]["size"], common, "a small heading does not change the size of the body text")
+    # a region with no heading flag keeps the old cap (the common size)
+    plain = dict(hr[0])
+    plain.pop("heading")
+    body3 = [dict(body[0])]
+    summ = D.place_regions(body3 + [plain], measure, 4.0)
+    assert plain["size"] <= summ["common_px"] + 1e-6, "a plain region never goes above the common size (%.1f > %.1f)" % (plain["size"], summ["common_px"])
+    assert hr[0]["size"] > summ["common_px"], "the same text as a heading is larger than that common size"
+    # render: a blue frame on a hand-written heading, none on a blank row, none on plain text, red still for an overflow
+    from PIL import Image
+    im = Image.new("RGB", (1240, 1650), (230, 230, 230))
+    regions = D.scale_regions(D.make_regions(EL.chains_of([{"rect": [900.0, 100.0, 960.0, 600.0], "text": "Heading words"}, {"rect": [100.0, 100.0, 160.0, 600.0], "text": ""}], 1240, 1650)[0]), 1)
+    D.place_regions(regions, D.make_measure(D.DEFAULT_FONT), 4.0)
+    out = np.asarray(D.render(im, regions, D.make_measure(D.DEFAULT_FONT), 1.0)).astype(int)
+    blue = (out[:, :, 2] - out[:, :, 0] > 100) & (out[:, :, 2] - out[:, :, 1] > 60)
+    assert blue[:, 880:980].sum() > 200, "a blue frame around the heading (%d blue pixels)" % blue[:, 880:980].sum()
+    eq(int(blue[:, 80:180].sum()), 0, "no frame on the blank row")
+    red = (out[:, :, 0] - out[:, :, 1] > 100) & (out[:, :, 0] - out[:, :, 2] > 100)
+    eq(int(red.sum()), 0, "no red frame when the text fits")
+    # a heading that does not fit gets the red frame, not the blue one
+    tiny = D.scale_regions(D.make_regions(EL.chains_of([{"rect": [900.0, 100.0, 910.0, 112.0], "text": "This heading text is far too long for the small rectangle that it must fit in " * 3}], 1240, 1650)[0]), 1)
+    D.place_regions(tiny, D.make_measure(D.DEFAULT_FONT), 4.0)
+    assert not tiny[0]["ok"], "the text does not fit"
+    out2 = np.asarray(D.render(im, tiny, D.make_measure(D.DEFAULT_FONT), 1.0)).astype(int)
+    red2 = (out2[:, :, 0] - out2[:, :, 1] > 100) & (out2[:, :, 0] - out2[:, :, 2] > 100)
+    blue2 = (out2[:, :, 2] - out2[:, :, 0] > 100) & (out2[:, :, 2] - out2[:, :, 1] > 60)
+    assert red2.sum() > 10 and blue2.sum() == 0, "red frame (%d) and no blue frame (%d)" % (red2.sum(), blue2.sum())
+    eq(D.HEADING_MARK, (30, 90, 220))
+
+
+def t_heading_process():
+    """Unit VW141: process_page draws the heading in the erased rectangle with the blue mark, and the other regions have no mark."""
+    import numpy as np
+    root = new_root()
+    ts = {"after_program_step": {"lines": [ts_line("b/p1/ts3/L01", (100, 100, 600, 190))]}}
+    ed = {"after_program_step": {"lines": [ed_item("b/p1/ed3/E1", "alpha beta gamma delta epsilon", ["b/p1/ts3/L01"], 0)]}}
+    make_run(root, "madebook", "p001", ts, ed)
+    make_run(root, "madebook", "p002", ts, ed)
+    for page in ("p001", "p002"):
+        _add_ink(root, "madebook", page, (700, 1000, 760, 1400))
+    cfg = cfg_of(root)
+    cfg["erase"] = {"madebook/p001": [{"rect": [700.0, 1000.0, 760.0, 1400.0], "text": "Test heading words"}], "madebook/p002": [{"rect": [700.0, 1000.0, 760.0, 1400.0], "text": ""}]}
+    log = D.load_log(cfg["out"], "madebook")
+    for page in ("p001", "p002"):
+        eq(D.process_page(cfg, "madebook", page, D.make_measure(D.DEFAULT_FONT), "font", log, score=False)["status"], "drawn")
+    def blue(page):
+        a = _out_arr(root, "madebook", page)
+        return int(((a[:, :, 2] - a[:, :, 0] > 100) & (a[:, :, 2] - a[:, :, 1] > 60)).sum())
+    assert blue("p001") > 200, "the heading has a blue frame (%d)" % blue("p001")
+    eq(blue("p002"), 0, "a blank row has no frame")
+    a = _out_arr(root, "madebook", "p001")
+    outside = np.ones(a.shape[:2], bool)
+    outside[1000 - 12:1400 + 12, 700 - 12:760 + 12] = False
+    outside[90:200, 90:610] = False   # the English text region of the ordinary item
+    blue_mask = (a[:, :, 2] - a[:, :, 0] > 100) & (a[:, :, 2] - a[:, :, 1] > 60)
+    eq(int((blue_mask & outside).sum()), 0, "no blue pixel outside the heading rectangle")
+
+
 def t_sources():
     src = open(os.path.join(HERE, "draw_english.py"), encoding="utf-8").read()
     code = re.sub(r'""".*?"""', "", src, flags=re.S)
@@ -762,6 +1113,11 @@ def t_sources():
     for m in re.finditer(r'open\(([^)]*), "w', code):
         assert "tmp" in m.group(1) or "path" in m.group(1), m.group(0)
     assert "ensure_ascii=False" in code and "No page text" in src
+    el = open(os.path.join(HERE, "erase_list.py"), encoding="utf-8").read()
+    elcode = re.sub(r'""".*?"""', "", el, flags=re.S)
+    for bad in ("import requests", "import urllib", "import socket", "import subprocess", "http://", "https://", "os.system", "shutil", "os.remove", "os.rename", "PIL", "numpy"):
+        assert bad not in elcode, "erase_list.py: " + bad
+    assert not re.search(r'open\([^)]*, *"[wa]', elcode), "erase_list.py only reads"
 
 
 for name, fn in [("pure: box_of, parts, rounding, is_tall", t_pure_basics), ("groups and chunks", t_groups_chunks), ("wrap and fit", t_wrap_fit), ("frame rule, contain fit, orientation guard, clip", t_frame),
@@ -775,7 +1131,13 @@ for name, fn in [("pure: box_of, parts, rounding, is_tall", t_pure_basics), ("gr
                  ("dilate and Grower: free room on each side (ink, neighbour, page edge)", t_dilate_grower), ("grow_region: along the line, then across, comfort size, no room", t_grow_region),
                  ("place_regions with grow: only a region that does not fit grows", t_place_with_grow), ("no picture when most English text has no position", t_no_position_rule),
                  ("process_page: a region grows into free paper, no red frame", t_grown_picture),
-                 ("sidecar file of TR115: apply_positions_sidecar and process_page read it first", t_sidecar)]:
+                 ("sidecar file of TR115: apply_positions_sidecar and process_page read it first", t_sidecar),
+                 ("erase list of VW141: parse, every wrong row stops", t_erase_parse), ("erase list: load, missing, bad JSON, the real file", t_erase_load),
+                 ("erase list: a page that is not listed keeps its hash", t_erase_hash), ("erase list: padded rectangle, chains, empty text region", t_erase_chains),
+                 ("erase list: process_page erases, changes nothing else, redraws only changed rows", t_erase_process), ("erase list: an English heading is drawn in the rectangle", t_erase_text),
+                 ("erase list: a page with no picture stays without picture", t_erase_not_drawn_page), ("erase list: command line, dry run, bad list stops", t_erase_cli),
+                 ("erase list: a short Viewer image clips rows to the image, not the frame", t_erase_short_image),
+                 ("erase list: a heading is larger than the common size and has a blue frame (R4, R7)", t_heading_size_and_mark), ("erase list: process_page draws the heading with the blue mark", t_heading_process)]:
     check(name, fn)
 
 shutil.rmtree(os.environ.get("TMPDIR", ""), ignore_errors=False) if False else None
