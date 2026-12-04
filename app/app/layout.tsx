@@ -8,7 +8,7 @@ import { ViewAsProvider } from "@/components/ViewAsProvider";
 import VisualIssueTool from "@/components/VisualIssueTool";
 import { monitorEnabled } from "@/lib/monitor";
 import { readTheme } from "@/lib/theme";
-import { viewInfo } from "@/lib/view-as-server";
+import { bandData } from "@/lib/band-info";
 import { linkInfo } from "@/lib/view-link-server";
 import { LINK_ROBOTS } from "@/lib/view-link";
 import { issueToolFlags } from "@/lib/visual-issues-local";
@@ -29,14 +29,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = await readTheme();
   // Unit VW118 (Q-A 3:99.5 row 1): the icon of the visual-issue tool shows for a signed-in translator or admin only, on every screen. The client part gets no token and no user (a flag and the theme).
   // Unit VW119 (Q-A 3:103.5 rows 1 to 3): the two flags for the select "View as" and the band. The call starts first and runs next to the one above (no extra wait).
-  const viewPending = viewInfo();
+  // Unit VW144 step a (Q-A 3:192.2, 3:192.3): the same read also gives the top band its role, name and e-mail address (lib/band-info.ts), so the layout makes no second call. viewInfo of VW119 stays for the tests and old callers.
+  const viewPending = bandData();
   // Unit VW120 (Q-A 3:107.5 rows 4 and 5): the band of a link visitor shows only for a live link and no signed-in person. A fault hides the band and breaks nothing.
   const linkPending = linkInfo();
   // Unit VW121 (Q-A 3:112.2 rows 1, 2, 5): with the Monitor switch on (this Mac) the icon shows on every page for every visitor, signed out too, and an issue is saved as files.
   // With the switch off (the live site) nothing changes: the icon shows for a signed-in translator or admin, and an issue goes to PocketBase (VW118).
   const issueTool = await issueToolFlags(monitor);
-  const { admin, view } = await viewPending;
+  const { view: viewData, band } = await viewPending;
+  const { admin, view } = viewData;
   const { link } = await linkPending;
+  // A visitor of a view-only link has no account: the band shows the Reader button only and no name button (unit VW120).
+  const bandInfo = link && !band.signedIn ? { ...band, link: true } : band;
   return (
     <html lang="en" className="h-full antialiased" data-theme={theme}>
       <body className="min-h-full flex flex-col">
@@ -45,7 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <ViewAsBand />
           {/* Unit VW120 (Q-A 3:106.5 row 5): the band of a view-only link, above the top band. */}
           {link ? <ViewLinkBand /> : null}
-          <Nav monitor={monitor} theme={theme} />
+          <Nav monitor={monitor} theme={theme} info={bandInfo} />
           <main className="flex-1 px-6 py-5">{children}</main>
         </ViewAsProvider>
         {/* Unit VW115 (Q-A 3:94.2 row 6): the Loading pop-up for a page change on every screen. */}

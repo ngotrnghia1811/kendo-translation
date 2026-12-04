@@ -595,16 +595,19 @@ await check("the 404 for the switch off comes before the form, the session, and 
 // ---------------------------------------------------------------- part 6: the components and the sources
 
 const hooksNav = (await import("../components/Nav.tsx")).default;
-await check("the tab 'Issues' (row 6): it shows with the Monitor switch on, it is the open tab on /monitor/issues, and the Monitor dashboard tab is not open there", () => {
+await check("the line 'Issues' (row 6): it is a line of the Monitor menu with the switch on, it is the open line on /monitor/issues, and the Monitor dashboard line is not open there", async () => {
+  // Unit VW144 step a (Q-A 3:192.3 row R3): the 7 tabs became the group "Monitor (this Mac only)" of the Admin menu and the menu of the Monitor button.
+  const R = await import("../lib/band-rules.ts");
   const html = renderToStaticMarkup(h(hooksNav, { monitor: true, theme: "light" }));
-  assert.ok(/<a [^>]*href="\/monitor\/issues"[^>]*aria-current="page"[^>]*>Issues<\/a>/.test(html) || /<a [^>]*aria-current="page"[^>]*href="\/monitor\/issues"[^>]*>Issues<\/a>/.test(html), html.slice(0, 600));
-  assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1, "one open tab");
-  assert.ok(!/aria-current="page"[^>]*>Monitor dashboard</.test(html) && !/href="\/"[^>]*aria-current/.test(html));
+  assert.ok(/<button[^>]*data-band-menu-button="monitor"[^>]*aria-current="page"|<button[^>]*aria-current="page"[^>]*data-band-menu-button="monitor"/.test(html), "the Monitor button is open on /monitor/issues");
+  assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1, "one open button");
+  assert.ok(R.adminMenuGroups(true).some((g) => g.items.some((i) => i.href === "/monitor/issues" && i.label === "Issues")));
+  assert.ok(R.monitorMenuGroups()[0].items.some((i) => i.href === "/monitor/issues" && i.label === "Issues"));
+  assert.equal(R.itemOpen("/monitor/issues", "/monitor/issues"), true);
+  assert.equal(R.itemOpen("/monitor/issues", "/"), false, "the Monitor dashboard line is not open on /monitor/issues");
   const off = renderToStaticMarkup(h(hooksNav, { monitor: false, theme: "light" }));
-  assert.ok(!off.includes("Issues") && !off.includes("/monitor/issues"), "no tab with the switch off");
-  const src = noComments(read("components/Nav.tsx"));
-  assert.ok(/label: "Issues", monitor: true/.test(src));
-  assert.ok(/p === "\/" \|\| \(p\.startsWith\("\/monitor"\) && !p\.startsWith\("\/monitor\/issues"\)\)/.test(src));
+  assert.ok(!off.includes("Issues") && !off.includes("/monitor/issues"), "no Monitor button with the switch off");
+  assert.ok(!R.adminMenuGroups(false).some((g) => g.items.some((i) => i.href === "/monitor/issues")), "no Monitor line in the Admin menu with the switch off");
 });
 
 const LocalIssues = (await import("../components/LocalIssues.tsx")).default;

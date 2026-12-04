@@ -34,6 +34,7 @@ const read = (rel) => readFileSync(path.join(app, rel), "utf8");
 const { check, done } = checker();
 
 const Nav = (await import("../components/Nav.tsx")).default;
+const BAND_RULES = await import("../lib/band-rules.ts");
 const { default: NavMenuButton, NAV_MENU_ID, navMenuClass } = await import("../components/NavMenuButton.tsx");
 
 const ALL = [
@@ -101,80 +102,63 @@ await check("closed and open classes of the menu box", () => {
   assert.ok(menuTokens.includes("max-md:hidden") && !menuTokens.includes("max-md:flex"), "no open class in the first render");
 });
 
-// ---------------------------------------------------------------- part 2: one list of links
+// ---------------------------------------------------------------- part 2: the links of the band (unit VW144 step a replaced the 7 tabs)
+// Unit VW144 step a (Q-A 3:191.5 rows S1 to S6, Q-A 3:192.2 "Both", Q-A 3:192.3 rows R1 to R3): the 7 text tabs are gone. The 6 Monitor items are the group "Monitor (this Mac only)" of the
+// Admin menu (an admin) or the menu of the Monitor button (a person with no Admin button on this Mac). "Human translation" is the Translator button. No page name stands in the band.
+// The cases of this part check what is left of the VW100 rules: one nav, one theme switch, the Menu button, the empty nav hidden on the phone. The new rules have their own test (vw144a-test.mjs).
 
-await check("monitor on: the 7 links in one list, in order, one nav, one theme switch", () => {
+await check("monitor on, signed out: no text link in the band, one Monitor menu button, one nav, one theme switch, one header", () => {
   const html = render("/");
-  const l = links(html);
-  assert.deepEqual(l.map((x) => x.href), ALL.map((x) => x[0]));
-  assert.deepEqual(l.map((x) => x.text), ALL.map((x) => x[1]));
+  assert.equal(links(html).length, 0, "the 7 tabs are gone");
   assert.equal((html.match(/<nav/g) ?? []).length, 1);
   assert.equal((html.match(/data-theme-switch/g) ?? []).length, 1);
-  assert.equal((html.match(/aria-label="Main tabs"/g) ?? []).length, 1);
-  assert.equal((html.match(/<a /g) ?? []).length, 7, "no second list for the phone");
+  assert.equal((html.match(/aria-label="Roles"/g) ?? []).length, 1);
+  assert.equal((html.match(/data-band-menu-button="monitor"/g) ?? []).length, 1, "the guard row: a person on this Mac with no Admin button keeps a way to the Monitor pages");
   assert.equal((html.match(/<header/g) ?? []).length, 1);
 });
 
-await check("the open tab per path: one link has aria-current, with bold text and the left bar class on the phone", () => {
-  const cases = [
-    ["/", "/"],
-    ["/monitor/phase-2", "/"],
-    ["/monitor/made-up-book", "/"],
-    ["/runs", "/runs"],
-    ["/runs/20000101T000000Z", "/runs"],
-    ["/books", "/books"],
-    ["/page/made-up-book/p001", "/books"],
-    ["/settings/run", "/settings/run"],
-    ["/json", "/json"],
-    ["/json/made-up", "/json"],
-    ["/translate", "/translate"],
-    ["/translate/made-up-book", "/translate"],
-  ];
-  for (const [p, href] of cases) {
-    const l = links(render(p));
-    const on = l.filter((x) => x["aria-current"] === "page");
-    assert.equal(on.length, 1, p);
-    assert.equal(on[0].href, href, p);
-    assert.ok(on[0].class.includes("font-semibold") && on[0].class.includes("border-band-ink"), p);
-    for (const x of l) assert.ok(x.class.includes("max-md:border-l-4"), `${p} ${x.href} left bar on the phone`);
-    for (const x of l.filter((y) => y !== on[0])) assert.ok(!x.class.includes("font-semibold") && x.class.includes("border-transparent"), `${p} ${x.href}`);
-  }
+await check("the 6 Monitor items are the old tabs of unit VW100 in the same order, and Human translation is no Monitor item", () => {
+  const R = BAND_RULES;
+  assert.deepEqual(R.MONITOR_ITEMS.map((x) => x.href), ALL.slice(0, 6).map((x) => x[0]));
+  assert.deepEqual(R.MONITOR_ITEMS.map((x) => x.label), ALL.slice(0, 6).map((x) => x[1]));
+  assert.deepEqual(ALL[6], ["/translate", "Human translation"], "the 7th old tab is now the Translator button");
+  assert.equal(R.roleButtonsFor({ signedIn: true, role: "translator", link: false })[1].href, "/translate");
 });
 
-await check("an unknown path marks no tab", () => {
-  assert.equal(links(render("/made-up")).filter((x) => x["aria-current"]).length, 0);
+await check("the Monitor button is open on the Monitor pages and on no other page", () => {
+  const open = ["/", "/monitor/phase-2", "/monitor/made-up-book", "/runs", "/runs/20000101T000000Z", "/books", "/page/made-up-book/p001", "/settings/run", "/json", "/json/made-up"];
+  const shut = ["/translate", "/translate/made-up-book", "/read", "/made-up"];
+  const state = (p) => attrs(render(p).match(/<button[^>]*data-band-menu-button="monitor"[^>]*>/)[0])["aria-current"];
+  for (const p of open) assert.equal(state(p), "page", p);
+  for (const p of shut) assert.equal(state(p), undefined, p);
 });
 
-await check("monitor off: only the Human translation link, the name stays", () => {
+await check("monitor off, signed out: no link, no Monitor button, no Monitor words, the Menu button stays", () => {
   const html = render("/translate", false);
-  const l = links(html);
-  assert.deepEqual(l.map((x) => x.href), ["/translate"]);
+  assert.equal(links(html).length, 0);
   assert.ok(buttonTag(html).includes("data-menu-button"));
-  assert.equal(htmlText(render("/translate", false)).includes("Monitor dashboard"), false);
+  assert.equal(html.includes("data-band-menu-button"), false);
+  assert.equal(htmlText(html).includes("Monitor dashboard"), false);
 });
 
-await check("site name per path (the same text as before VW100)", () => {
-  const name = (p) => htmlText(render(p).match(/<header[\s\S]*?<\/div>/)[0]).trim();
-  assert.match(name("/"), /^agent-translation-monitor/);
-  assert.match(name("/runs"), /^agent-translation-monitor/);
-  assert.match(name("/translate"), /^human-translation-view/);
-  assert.match(name("/translate/made-up-book"), /^human-translation-view/);
-  assert.match(name("/read"), /^Kendo books/);
-  assert.match(name("/admin"), /^Kendo books/);
-});
-
-await check("reader pages: no tabs, the name Kendo books, the button Menu, the theme switch in the menu, the empty nav hidden on the phone", () => {
-  for (const p of ["/read", "/read/made-up-book", "/admin", "/admin/readers", "/sign-in", "/sign-up"]) {
+await check("no site name in the band on any path (unit VW144 row R1: the page name is removed)", () => {
+  for (const p of ["/", "/runs", "/translate", "/translate/made-up-book", "/read", "/admin"]) {
     for (const monitor of [true, false]) {
-      const html = render(p, monitor);
-      assert.equal(links(html).length, 0, `${p} links`);
-      assert.ok(htmlText(html).includes("Kendo books"), p);
-      assert.ok(buttonTag(html).includes("data-menu-button"), `${p} button`);
-      assert.ok(idx(html, "data-theme-switch") > idx(html, 'id="top-menu"'), `${p} theme switch in the menu`);
-      assert.match(html.match(/<nav[^>]*>/)[0], /max-md:hidden/, `${p} empty nav hidden on the phone`);
+      const t = htmlText(render(p, monitor));
+      for (const w of ["agent-translation-monitor", "human-translation-view", "Kendo books"]) assert.ok(!t.includes(w), `${p} ${w}`);
     }
   }
-  assert.ok(!/max-md:hidden/.test(render("/").match(/<nav[^>]*>/)[0]), "a nav with links shows in the open menu");
+});
+
+await check("signed out with the switch off: the roles nav is empty and hidden on the phone, the Menu button and the theme switch stay in the menu", () => {
+  for (const p of ["/read", "/read/made-up-book", "/admin", "/admin/readers", "/sign-in", "/sign-up"]) {
+    const html = render(p, false);
+    assert.equal(links(html).length, 0, `${p} links`);
+    assert.ok(buttonTag(html).includes("data-menu-button"), `${p} button`);
+    assert.ok(idx(html, "data-theme-switch") > idx(html, 'id="top-menu"'), `${p} theme switch in the menu`);
+    assert.match(html.match(/<nav[^>]*>/)[0], /max-md:hidden/, `${p} empty nav hidden on the phone`);
+  }
+  assert.ok(!/max-md:hidden/.test(render("/read", true).match(/<nav[^>]*>/)[0]), "a nav with the Monitor button shows in the open menu");
 });
 
 await check("the theme switch: 5 themes in the menu, the pressed one follows the prop", () => {
@@ -186,45 +170,42 @@ await check("the theme switch: 5 themes in the menu, the pressed one follows the
   for (const t of ["Light", "High-contrast dark", "Sepia", "Solarized light", "Solarized dark"]) assert.ok(sw.includes(`>${t}<`), t);
 });
 
-// ---------------------------------------------------------------- part 3: the desktop form stays (VW92 rule)
+// ---------------------------------------------------------------- part 3: the desktop form (VW92 rule)
 
-await check("desktop classes stay as at 3f64bb1: header, name, nav, links, and the wrappers that turn into display: contents from 768 px", () => {
+await check("desktop classes of the band (unit VW144 step a): header, nav, buttons, and the wrappers that turn into display: contents from 768 px", () => {
   const html = render("/");
   const header = attrs(html.match(/<header[^>]*>/)[0]);
-  assert.equal(header.class, "border-b border-line bg-band text-band-ink px-6 flex flex-wrap md:flex-nowrap items-end gap-x-8");
+  assert.equal(header.class, "border-b border-line bg-band text-band-ink px-6 py-2 flex flex-wrap md:flex-nowrap items-center gap-x-4");
   assert.ok("data-top-band" in header);
-  assert.ok(html.includes('<div class="py-3 font-semibold tracking-tight">agent-translation-monitor</div>'));
   const navTag = attrs(html.match(/<nav[^>]*>/)[0]);
-  for (const c of ["flex", "flex-wrap", "md:flex-nowrap", "gap-1"]) assert.ok(navTag.class.split(" ").includes(c), `nav ${c}`);
-  for (const x of links(html)) {
-    assert.ok(x.class.startsWith("px-4 py-3 text-sm border-b-2 -mb-px "), x.href);
-    assert.ok(/^px-4 py-3 text-sm border-b-2 -mb-px max-md:border-l-4 (border-band-ink font-semibold text-band-ink|border-transparent text-band-ink hover:border-band-ink)$/.test(x.class), x.href);
-  }
-  // The two new wrappers and the theme switch box have md:contents, so that they make no box from 768 px up.
+  for (const c of ["flex", "flex-wrap", "items-center", "gap-2"]) assert.ok(navTag.class.split(" ").includes(c), `nav ${c}`);
+  // The two wrappers have md:contents, so that they make no box from 768 px up. The right group has no md:contents: it is a flex item that moves to the right edge (md:ml-auto).
   const wrappers = [...html.matchAll(/<div[^>]*class="([^"]*md:contents[^"]*)"/g)].map((m) => m[1]);
-  assert.equal(wrappers.length, 3, "row of name and button, menu box, theme switch box");
+  assert.equal(wrappers.length, 2, "row of the Menu button, menu box");
   for (const w of wrappers) assert.ok(w.split(" ").includes("md:contents"), w);
+  assert.match(html, /data-band-right[^>]*>/);
+  assert.match(attrs(html.match(/<div[^>]*data-band-right[^>]*>/)[0]).class, /md:ml-auto/);
   // Every phone-only class has the max-md: prefix, and the button has md:hidden, so no new class changes the desktop.
-  const src = read("components/Nav.tsx") + read("components/NavMenuButton.tsx");
+  const src = ["components/Nav.tsx", "components/NavMenuButton.tsx", "components/BandRoles.tsx", "components/BandMenu.tsx", "components/BandUser.tsx"].map(read).join("\n");
   assert.ok(!/(?<![:\w-])(basis-full|flex-col|pb-2|border-l-4)\b/.test(src.replace(/\/\/.*$/gm, "")), "a phone class without max-md:");
 });
 
-await check("one list: Nav.tsx has one TABS list and one map over it; the new component has no link", () => {
+await check("one list: Nav.tsx has no tab list and no link. The new component has no link. The rules hold the items once", () => {
   const n = read("components/Nav.tsx");
-  assert.equal((n.match(/const TABS = \[/g) ?? []).length, 1);
-  assert.equal((n.match(/tabs\.map\(/g) ?? []).length, 1);
-  assert.equal((n.match(/<Link/g) ?? []).length, 1);
+  const code = n.replace(/\/\/.*$/gm, "");
+  assert.ok(!/const TABS|tabs\.map\(|<Link/.test(code), "no tab list in Nav.tsx");
   assert.ok(!/<Link|<a /.test(read("components/NavMenuButton.tsx")));
-  // The tests of other units read these lines of Nav.tsx.
-  assert.match(n, /href: "\/json", label: "JSON viewer", monitor: true/);
-  assert.match(n, /href: "\/settings\/run", label: "Run settings", monitor: true/);
+  const rules = read("lib/band-rules.ts");
+  assert.match(rules, /\{ href: "\/json", label: "JSON viewer" \}/);
+  assert.match(rules, /\{ href: "\/settings\/run", label: "Run settings" \}/);
+  assert.equal((rules.match(/export const MONITOR_ITEMS/g) ?? []).length, 1);
   assert.ok(n.includes("bg-band text-band-ink"));
 });
 
 await check("the menu closes: a link click, Escape, and a new path (the source holds each rule once)", () => {
   const n = read("components/Nav.tsx");
   assert.ok(n.includes("const open = openPath === path;"), "a new path closes the menu");
-  assert.ok(n.includes("onClick={() => setOpenPath(null)}"), "a link click closes it");
+  assert.ok(n.includes("onNavigate={() => setOpenPath(null)}"), "a link click closes it (the role buttons call onNavigate)");
   assert.ok(n.includes('e.key !== "Escape"') && n.includes("setOpenPath(null);"), "Escape closes it");
   assert.ok(n.includes("buttonRef.current?.focus()"), "focus returns to the button");
   assert.ok(n.includes("setOpenPath(open ? null : path)"), "a second tap closes it");

@@ -407,93 +407,100 @@ await check("loader: no call reads any collection except users, reader_progress,
 
 const linksOf = (html) => [...html.matchAll(/<a\s([^>]*)>(.*?)<\/a>/g)].map((m) => ({ href: (/href="([^"]*)"/.exec(m[1])?.[1] ?? "").replaceAll("&amp;", "&"), attrs: m[1], text: htmlText(m[2]).trim() }));
 
-await check("Reader bar: the name is a link to /profile for every role, and the old links stay", () => {
+// Unit VW144 step a (Q-A 3:191.5 rows S2 and S3, Q-A 3:192.3 rows R1 and R2): the name, the role links and Sign out moved from the two bars into the top band. The 6 cases below check the new places.
+const BANDR = await import("../lib/band-rules.ts");
+const { UserMenuItems } = await import("../components/BandUser.tsx");
+const asInfo = (role, extra = {}) => ({ signedIn: true, role, name: "Made Up", email: "person@example.com", approved: true, link: false, ...extra });
+
+await check("Reader bar: no name, no role link and no Sign out for any role (they sit in the top band). The reading links stay", () => {
   for (const role of ["reader", "translator", "admin"]) {
     const html = h(ReaderBar, { name: "Made Up", email: "person@example.com", role, approved: true });
     const l = linksOf(html);
-    const me = l.find((x) => x.attrs.includes("data-profile-link"));
-    assert.ok(me, role);
-    assert.equal(me.href, "/profile");
-    assert.equal(me.text, "Made Up");
-    assert.match(htmlText(html), new RegExp(`Made Up \\(${role}\\)`));
-    assert.ok(l.some((x) => x.href === "/read" && x.text === "All books"));
-    assert.equal(l.some((x) => x.href === "/translate"), role !== "reader", role);
-    assert.equal(l.filter((x) => x.attrs.includes("data-admin-link")).length, role === "admin" ? 4 : 0, role); // unit VW118 added the link "Visual issues" (3 admin links), unit VW120 added "Links" (4)
+    assert.equal(l.some((x) => x.attrs.includes("data-profile-link")), false, role);
+    assert.equal(l.filter((x) => x.attrs.includes("data-admin-link")).length, 0, role);
+    assert.ok(l.some((x) => x.href === "/read" && x.text === "All books"), role);
+    assert.ok(l.some((x) => x.href === "/search") && l.some((x) => x.href === "/dictionary"), role);
+    assert.equal(l.some((x) => x.href === "/translate"), false, role);
+    assert.ok(!/Sign out|Made Up|person@example.com/.test(htmlText(html)), role);
   }
-  const noName = h(ReaderBar, { name: "", email: "person@example.com", role: "reader", approved: false });
-  assert.equal(linksOf(noName).find((x) => x.attrs.includes("data-profile-link")).text, "person@example.com");
-  assert.match(htmlText(noName), /waits for approval/);
 });
 
-await check("Reader bar on /profile: the name is the current page and All books is a link", () => {
+await check("name menu: Profile links to /profile for every role, the line holds the full address and the role, a reader that waits says so, Sign out is a button", () => {
+  for (const role of ["reader", "translator", "admin"]) {
+    const html = h(UserMenuItems, { info: asInfo(role) });
+    const me = linksOf(html).find((x) => x.attrs.includes("data-profile-link"));
+    assert.equal(me.href, "/profile", role);
+    assert.equal(me.text, "Profile", role);
+    assert.match(htmlText(html), new RegExp(`person@example\\.com \\(${role}\\)`));
+    assert.match(html, /<button[^>]*data-sign-out[^>]*>Sign out</);
+  }
+  assert.match(htmlText(h(UserMenuItems, { info: asInfo("reader", { approved: false }) })), /waits for approval/);
+  assert.equal(BANDR.nameLabel({ name: "Made Up", email: "person@example.com" }), "person");
+});
+
+await check("name button on /profile: it is the current page (aria-current page), on another page it is not. All books of the Reader bar is a link on /profile", () => {
+  const on = (p) => {
+    at(p);
+    return h(Nav, { monitor: false, theme: "light", info: asInfo("reader") });
+  };
+  assert.match(on("/profile").match(/<button[^>]*data-band-menu-button="user"[^>]*>/)[0], /aria-current="page"/);
+  assert.ok(!/aria-current/.test(on("/read").match(/<button[^>]*data-band-menu-button="user"[^>]*>/)[0]));
   const html = h(ReaderBar, { name: "Made Up", email: "person@example.com", role: "reader", approved: true, onProfile: true });
-  const l = linksOf(html);
-  assert.ok(l.find((x) => x.attrs.includes("data-profile-link")).attrs.includes('aria-current="page"'));
-  assert.ok(l.find((x) => x.text === "All books").attrs.includes("text-accent"));
-  const other = h(ReaderBar, { name: "Made Up", email: "person@example.com", role: "reader", approved: true });
-  assert.ok(!linksOf(other).find((x) => x.attrs.includes("data-profile-link")).attrs.includes("aria-current"));
+  assert.ok(linksOf(html).find((x) => x.text === "All books").attrs.includes("text-accent"));
 });
 
-await check("translator bar (Q-A 3:61.2): Read for every staff role, Readers and Human versions for an admin only, the name links to /profile", () => {
+await check("translator bar (unit VW144): nothing without a book link, and only All books with it. Read, Readers, Human versions, Visual issues, Links, the name and Sign out are in the top band", () => {
   for (const role of ["translator", "admin"]) {
-    const html = h(HtvBar, { name: "Made Up", email: "person@example.com", role });
-    const l = linksOf(html);
-    assert.ok(l.some((x) => x.href === "/read" && x.text === "Read"), role);
-    const admin = l.filter((x) => x.attrs.includes("data-admin-link"));
-    assert.deepEqual(admin.map((x) => [x.href, x.text]), role === "admin" ? [["/admin/readers", "Readers"], ["/admin/versions", "Human versions"], ["/admin/issues", "Visual issues"], ["/admin/links", "Links"]] : [], role); // unit VW118 added "Visual issues", unit VW120 added "Links"
-    const me = l.find((x) => x.attrs.includes("data-profile-link"));
-    assert.equal(me.href, "/profile");
-    assert.equal(me.text, "Made Up");
-    assert.match(htmlText(html), new RegExp(`Signed in as Made Up \\(${role}\\)`));
-    assert.match(html, /Sign out/);
+    assert.equal(h(HtvBar, { name: "Made Up", email: "person@example.com", role }), "", role);
+    const book = h(HtvBar, { name: "Made Up", email: "person@example.com", role, backHref: "/translate" });
+    assert.deepEqual(linksOf(book).map((x) => [x.href, x.text]), [["/translate", "All books"]], role);
+    assert.ok(!/Sign out|Signed in as|Made Up/.test(htmlText(book)), role);
   }
-  const book = h(HtvBar, { name: "Made Up", email: "person@example.com", role: "admin", backHref: "/translate" });
-  assert.equal(linksOf(book)[0].text, "All books", "the old link to the book list stays first");
-  assert.equal(linksOf(book)[0].href, "/translate");
+  const adminMenu = BANDR.adminMenuGroups(false).flatMap((g) => g.items.map((i) => [i.href, i.label]));
+  assert.deepEqual(adminMenu.slice(1), [["/admin/readers", "Readers"], ["/admin/versions", "Human versions"], ["/admin/issues", "Visual issues"], ["/admin/links", "Links"]]);
 });
 
-await check("translator bar: the same link set as the Reader bar for the same role (the two bars agree)", () => {
-  const set = (html) => new Set(linksOf(html).filter((x) => x.attrs.includes("data-admin-link") || x.attrs.includes("data-profile-link")).map((x) => x.href));
+await check("the two bars agree: neither draws an admin link or a profile link any more", () => {
+  const set = (html) => linksOf(html).filter((x) => x.attrs.includes("data-admin-link") || x.attrs.includes("data-profile-link")).map((x) => x.href);
   for (const role of ["translator", "admin"]) {
-    const a = set(h(ReaderBar, { name: "n", email: "e@example.com", role, approved: true }));
-    const b = set(h(HtvBar, { name: "n", email: "e@example.com", role }));
-    assert.deepEqual([...a].sort(), [...b].sort(), role);
+    assert.deepEqual(set(h(ReaderBar, { name: "n", email: "e@example.com", role, approved: true })), [], role);
+    assert.deepEqual(set(h(HtvBar, { name: "n", email: "e@example.com", role, backHref: "/translate" })), [], role);
   }
 });
 
-const bandOf = (path, monitor) => {
+const bandOf = (path, monitor, info = undefined) => {
   at(path);
-  const html = h(Nav, { monitor, theme: "light" });
-  const nameText = htmlText(/<div class="py-3[^"]*">(.*?)<\/div>/.exec(html)?.[1] ?? "");
-  return { html, name: nameText.trim(), tabs: linksOf(html).map((x) => x.text).filter(Boolean) };
+  const html = h(Nav, { monitor, theme: "light", info });
+  return { html, text: htmlText(html), tabs: linksOf(html).map((x) => x.text).filter(Boolean) };
 };
 
-await check("top band, monitor off (the public site): the 404 page and /profile show Kendo books and no monitor tab", () => {
-  for (const p of ["/runs", "/no-such-page", "/books", "/profile", "/read", "/sign-in"]) {
+await check("top band, monitor off (the public site): no page name, no tab and no Monitor words on every path", () => {
+  for (const p of ["/runs", "/no-such-page", "/books", "/profile", "/read", "/sign-in", "/translate", "/translate/sign-in"]) {
     const b = bandOf(p, false);
-    assert.equal(b.name, "Kendo books", p);
-    assert.ok(!/agent-translation-monitor/.test(b.html), p);
+    for (const w of ["Kendo books", "human-translation-view", "agent-translation-monitor"]) assert.ok(!b.text.includes(w), `${p} ${w}`);
+    assert.ok(!/data-band-menu-button="monitor"/.test(b.html), p);
     assert.deepEqual(b.tabs, [], p);
   }
 });
 
-await check("top band, monitor off: the human-translation-view keeps its name and its one tab", () => {
-  const b = bandOf("/translate", false);
-  assert.equal(b.name, "human-translation-view");
-  assert.deepEqual(b.tabs, ["Human translation"]);
-  assert.equal(bandOf("/translate/sign-in", false).name, "human-translation-view");
+await check("top band, role buttons (unit VW144): a translator sees Reader and Translator, the Translator button is open on /translate and /translate/sign-in has no role button", () => {
+  const b = bandOf("/translate", false, asInfo("translator"));
+  assert.deepEqual(b.tabs, ["Reader", "Translator"]);
+  assert.match(b.html, /<a[^>]*data-role-button="translator"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*data-role-button="translator"/);
+  assert.deepEqual(bandOf("/translate/sign-in", false, asInfo("translator")).tabs, []);
 });
 
-await check("top band, monitor on (this Mac): the monitor screens and their 404 page keep the monitor look, and /profile has the reader look", () => {
-  for (const p of ["/", "/runs", "/books", "/no-such-page", "/json"]) {
+await check("top band, monitor on (this Mac): a person with no Admin button gets the Monitor button. It is open on the monitor screens and their 404 page, and /profile has the reader look", () => {
+  const cur = (html) => /<button[^>]*data-band-menu-button="monitor"[^>]*aria-current="page"|<button[^>]*aria-current="page"[^>]*data-band-menu-button="monitor"/.test(html);
+  for (const p of ["/", "/runs", "/books", "/json"]) {
     const b = bandOf(p, true);
-    assert.equal(b.name, "agent-translation-monitor", p);
-    assert.deepEqual(b.tabs, ["Monitor dashboard", "Lists", "Books", "Run settings", "JSON viewer", "Issues", "Human translation"], p); // VW121: the tab Issues
+    assert.ok(b.html.includes('data-band-menu-button="monitor"'), p);
+    assert.ok(cur(b.html), p);
+    assert.deepEqual(b.tabs, [], p);
   }
-  assert.equal(bandOf("/translate", true).name, "human-translation-view");
-  const prof = bandOf("/profile", true);
-  assert.equal(prof.name, "Kendo books");
-  assert.deepEqual(prof.tabs, []);
+  assert.ok(!cur(bandOf("/no-such-page", true).html), "an unknown path is no Monitor page");
+  assert.ok(!cur(bandOf("/profile", true).html), "/profile has the reader look");
+  assert.ok(!cur(bandOf("/translate", true).html));
 });
 
 await check("Continue reading list: title, resume page, and an Open link, in the order of the rows", () => {

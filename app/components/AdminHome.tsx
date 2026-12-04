@@ -1,0 +1,44 @@
+import Link from "next/link";
+import { ADMIN_CARD_TEXT, ADMIN_ITEMS, MONITOR_ITEMS, type MenuItem } from "@/lib/band-rules";
+
+// Unit VW144 step a (plan item P73, Q-A 3:192.2 "Both": the Admin button opens a menu and its first line "Admin home" opens a page with a card per item).
+// The cards are the same items as the Admin menu (lib/band-rules.ts), so the menu and the page cannot differ. The group Monitor shows on this Mac only (`monitor`).
+const MONITOR_TEXT: Record<string, string> = {
+  "/": "The Translator runs of the books on this Mac.",
+  "/runs": "The lists of the runs.",
+  "/books": "The books and their details.",
+  "/settings/run": "The Run settings of the books.",
+  "/json": "The JSON viewer.",
+  "/monitor/issues": "The visual issues that were saved on this Mac.",
+};
+
+function Cards({ items, text }: { items: readonly MenuItem[]; text: Record<string, string> }) {
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {items.map((i) => (
+        <li key={i.href}>
+          <Link href={i.href} data-admin-card className="block h-full rounded border border-line bg-white p-4 hover:underline">
+            <span className="block text-lg font-semibold">{i.label}</span>
+            <span className="mt-1 block text-sm text-muted">{text[i.href] ?? ""}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function AdminHome({ monitor }: { monitor: boolean }) {
+  return (
+    <div>
+      <h1 className="mb-4 text-2xl font-semibold">Admin</h1>
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Admin</h2>
+      <Cards items={ADMIN_ITEMS} text={ADMIN_CARD_TEXT} />
+      {monitor ? (
+        <>
+          <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted">Monitor (this Mac only)</h2>
+          <Cards items={MONITOR_ITEMS} text={MONITOR_TEXT} />
+        </>
+      ) : null}
+    </div>
+  );
+}

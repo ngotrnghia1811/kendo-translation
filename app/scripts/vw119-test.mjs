@@ -698,32 +698,31 @@ await check("band colors: the text on the band has a contrast of 4.5 to 1 or mor
   for (const [view, [bg, fg]] of Object.entries(classes)) assert.ok(ratio(fg, bg) >= 4.5, `${view}: ${ratio(fg, bg).toFixed(2)}`);
 });
 
-await check("bars (rows 1 and 4): both bars draw the select inside the provider only for an admin, and nothing for the others; the bar links follow the role", () => {
+await check("bars (rows 1 and 4): unit VW144 moved the select View as and the role links into the top band. The bars draw none. The band draws the select only for an admin, and its buttons follow the role", async () => {
   const reader = (state, role) => withState(state, h(ReaderBar, { name: "Made Up", email: "m@example.test", role, approved: true }));
-  const htv = (state, role) => withState(state, h(HtvBar, { name: "Made Up", email: "m@example.test", role }));
+  const htv = (state, role) => withState(state, h(HtvBar, { name: "Made Up", email: "m@example.test", role, backHref: "/translate" }));
   for (const [bar, name] of [[reader, "reader bar"], [htv, "translator bar"]]) {
-    assert.match(bar({ admin: true, view: null, monitor: false }, "admin"), /data-view-as-select/, name);
-    assert.match(bar({ admin: true, view: "reader", monitor: false }, "reader"), /data-view-as-select/, name + " in the reader view");
-    assert.doesNotMatch(bar({ admin: false, view: null, monitor: false }, "translator"), /data-view-as/, name);
-    assert.doesNotMatch(bar({ admin: false, view: null, monitor: false }, "reader"), /data-view-as/, name);
+    for (const [state, role] of [[{ admin: true, view: null, monitor: false }, "admin"], [{ admin: true, view: "reader", monitor: false }, "reader"], [{ admin: false, view: null, monitor: false }, "translator"]]) {
+      assert.doesNotMatch(bar(state, role), /data-view-as/, name + " " + role);
+      assert.doesNotMatch(bar(state, role), /data-admin-link/, name + " " + role);
+    }
   }
-  // The links are drawn from the role that the page gives. In the reader view the page gives role reader.
-  const asReader = reader({ admin: true, view: "reader", monitor: false }, "reader");
-  assert.doesNotMatch(asReader, /data-admin-link/);
-  assert.doesNotMatch(asReader, /Human translation/);
-  const asTranslator = reader({ admin: true, view: "translator", monitor: false }, "translator");
-  assert.doesNotMatch(asTranslator, /data-admin-link/);
-  assert.match(asTranslator, /Human translation/);
-  const asAdmin = reader({ admin: true, view: null, monitor: false }, "admin");
-  assert.equal([...asAdmin.matchAll(/data-admin-link/g)].length, 4); // unit VW120 added the link Links
-  const htvTranslator = htv({ admin: true, view: "translator", monitor: false }, "translator");
-  assert.doesNotMatch(htvTranslator, /data-admin-link/);
-  assert.match(htvTranslator, /data-read-link/);
+  const Nav = (await import("../components/Nav.tsx")).default;
+  const band = (state, role) => withState(state, h(Nav, { monitor: false, theme: "light", info: { signedIn: true, role, name: "Made Up", email: "m@example.test", approved: true, link: false } }));
+  assert.match(band({ admin: true, view: null, monitor: false }, "admin"), /data-view-as-select/);
+  assert.match(band({ admin: true, view: "reader", monitor: false }, "reader"), /data-view-as-select/, "an admin in a view keeps the select to go back");
+  assert.doesNotMatch(band({ admin: false, view: null, monitor: false }, "translator"), /data-view-as/);
+  assert.doesNotMatch(band({ admin: false, view: null, monitor: false }, "reader"), /data-view-as/);
+  // The buttons are drawn from the role that the page gives. In the reader view the page gives role reader.
+  const keys = (html) => [...html.matchAll(/data-role-button="(\w+)"|data-band-menu-button="admin"/g)].map((m) => m[1] ?? "admin");
+  assert.deepEqual(keys(band({ admin: true, view: "reader", monitor: false }, "reader")), ["reader"]);
+  assert.deepEqual(keys(band({ admin: true, view: "translator", monitor: false }, "translator")), ["reader", "translator"]);
+  assert.deepEqual(keys(band({ admin: true, view: null, monitor: false }, "admin")), ["reader", "translator", "admin"]);
 });
 
 await check("sources: the layout reads the flags without a token, wraps the page in the provider, draws the band above the top band, and keeps the VW118 lines", () => {
   const src = noComments(read("app/layout.tsx"));
-  assert.ok(/const viewPending = viewInfo\(\)/.test(src));
+  assert.ok(/const viewPending = bandData\(\)/.test(src)); // unit VW144 step a: one session read for the View as flags and the band
   // Unit VW121 (Q-A 3:112.2 rows 1 and 2): the two VW118 lines became the flags of issueToolFlags(monitor); the role gate canReportIssues stays in lib/visual-issues.ts (tested above).
   assert.ok(/const issueTool = await issueToolFlags\(monitor\)/.test(src), "the VW121 line");
   assert.ok(/\{issueTool\.show \? <VisualIssueTool theme=\{theme\} local=\{issueTool\.local\} \/> : null\}/.test(src), "the VW121 line");

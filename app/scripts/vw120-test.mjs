@@ -973,13 +973,18 @@ await check("row 9: the bar of a link visitor shows 'View-only link' and no name
   const adminLink = bar({ role: "admin", linkVisitor: true });
   assert.ok(!adminLink.includes("/admin/"), "a link visitor never gets an admin link, whatever the role says");
   const real = bar({});
-  assert.ok(htmlText(real).includes("Sign out"));
-  assert.ok(real.includes('href="/profile"'));
-  assert.ok(htmlText(real).includes("Made Up Reader"));
+  // Unit VW144 step a: the name, Sign out and the admin links left the bar. The top band holds them (vw144a-test.mjs and vw105-test.mjs check the band).
+  assert.ok(!htmlText(real).includes("Sign out"));
+  assert.ok(!real.includes('href="/profile"'));
+  assert.ok(!htmlText(real).includes("Made Up Reader"));
   assert.ok(!real.includes("data-link-visitor"));
   const admin = bar({ role: "admin" });
-  assert.ok(admin.includes('href="/admin/links"'), "the admin has the link Links");
-  assert.ok(htmlText(admin).includes("Links"));
+  assert.ok(!admin.includes('href="/admin/links"'), "the link Links is a line of the Admin menu now");
+  const R = await import("../lib/band-rules.ts");
+  assert.ok(R.ADMIN_ITEMS.some((i) => i.href === "/admin/links" && i.label === "Links"), "the Admin menu has the link Links");
+  const N = (await import("../components/Nav.tsx")).default;
+  const bandHtml = renderToStaticMarkup(h(N, { monitor: false, theme: "light", info: { ...R.BAND_SIGNED_OUT, link: true } }));
+  assert.ok(bandHtml.includes('data-role-button="reader"') && !bandHtml.includes("data-band-menu-button"), "a link visitor has the Reader button only, no name button, no Admin button");
 });
 
 await check("the page of a dead link: the text 'This link no longer works.', the link 'Create an account' to /sign-up, and robots noindex (also in the metadata)", async () => {

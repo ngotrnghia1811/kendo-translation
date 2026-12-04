@@ -405,8 +405,8 @@ await check("4.3 row 1: the button shows only on the book screen online, for can
   assert.ok(src.includes("{!offline && canSaveOffline({ approved: user.approved, linkVisitor }) ? <OfflineSave slug={index.slug} /> : null}"));
   assert.equal(src.match(/<OfflineSave /g).length, 1);
 });
-await check("4.4 sign-out: ReaderBar and HtvBar remove the copies before the logout call", () => {
-  for (const f of ["components/ReaderBar.tsx", "components/HtvBar.tsx"]) {
+await check("4.4 sign-out: the name menu of the top band (BandUser, unit VW144) removes the copies before the logout call", () => {
+  for (const f of ["components/BandUser.tsx"]) {
     const src = read(f);
     const a = src.indexOf("await clearOfflineCopies()");
     const b = src.indexOf('fetch("/api/htv/logout"');

@@ -135,7 +135,7 @@ await check("row b: from 1280 px (Tailwind xl) the group does not wrap and does 
 
 await check("row b: the Nav bar file is unchanged in its class lists (the VW100 test pins them), the phone menu button stays", () => {
   const nav = read("components/Nav.tsx");
-  assert.ok(nav.includes('"border-b border-line bg-band text-band-ink px-6 flex flex-wrap md:flex-nowrap items-end gap-x-8"'));
+  assert.ok(nav.includes('"border-b border-line bg-band text-band-ink px-6 py-2 flex flex-wrap md:flex-nowrap items-center gap-x-4"')); // unit VW144 step a: the band holds buttons, not tabs (the VW100 test pins the same string)
   assert.ok(read("components/NavMenuButton.tsx").includes("md:hidden"));
 });
 

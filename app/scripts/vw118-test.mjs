@@ -832,10 +832,8 @@ await check("sources: the admin page and the links (row 7): requireAdmin, the re
   const page = noComments(read("app/admin/issues/page.tsx"));
   assert.ok(/requireAdmin\("\/admin\/issues"\)/.test(page));
   assert.ok(/bookTitlesOf\(s\.token, bookSlugsOf\(/.test(page));
-  for (const f of ["components/ReaderBar.tsx", "components/HtvBar.tsx"]) {
-    const s = read(f);
-    assert.ok(/href="\/admin\/issues"[^>]*data-admin-link/.test(s), f);
-  }
+  // Unit VW144 step a: the admin links left the two bars. They are the lines of the Admin menu of the top band (lib/band-rules.ts) and the cards of /admin.
+  assert.ok(/\{ href: "\/admin\/issues", label: "Visual issues" \}/.test(read("lib/band-rules.ts")), "the Admin menu names the list of the visual issues");
 });
 
 await check("sources: no new file writes a secret, an e-mail address, or a real host (made-up example.test only)", () => {
