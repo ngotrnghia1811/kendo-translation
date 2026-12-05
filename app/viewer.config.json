@@ -1,3 +1,4 @@
 {
-  "translatorDataDir": "/Users/nghiango-mbp/git_repo/git_upload/reimplementation-folder/kendo-translation-translator/data"
+  "translatorDataDir": "/Users/nghiango-mbp/git_repo/git_upload/reimplementation-folder/kendo-translation-translator/data",
+  "allowedDataRoots": ["/Volumes/NghiaHDD2T/kendo-translation-data"]
 }

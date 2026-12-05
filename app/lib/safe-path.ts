@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { dataRoot, peekConfig } from "./config";
 import { cachedRealBase, storeRealBase } from "./scan-cache";
+import { isInsideRoots, loadRealRoots, peekRealRoots } from "./allowed-roots";
 
 /** Thrown when a requested path leaves the Translator data folder. */
 export class PathError extends Error {
@@ -16,6 +17,8 @@ export class PathError extends Error {
  * Round 44 answer 13 (Q-A l142): "Server-side file reads only inside that folder: reject paths that leave it."
  * Resolve a path that is relative to the data folder. Reject absolute paths, NUL bytes,
  * "../" escapes, and symbolic links that point outside the folder.
+ * One exception (Q-A 3:6.1, owner pick: Viewer fix, then switch again): a link may lead into a folder that the owner names
+ * in the key allowedDataRoots of viewer.config.json (lib/allowed-roots.ts). Every other link is refused.
  */
 export async function resolveInside(rel: string, root?: string): Promise<string> {
   // Unit VW140 (Q-A 3:179.1 part A): the cached config gives the folder with no await. Without a cache hit, dataRoot() reads and checks the config.
@@ -40,7 +43,9 @@ export async function resolveInside(rel: string, root?: string): Promise<string>
     try {
       const real = await fs.realpath(probe);
       if (real !== realBase && !real.startsWith(realBase + path.sep)) {
-        throw new PathError("Link leaves the data folder: " + rel);
+        // Unit VW146: the real roots come from a cache with no await. Only a cold cache awaits (loadRealRoots).
+        const roots = peekRealRoots() ?? (await loadRealRoots());
+        if (!isInsideRoots(real, roots)) throw new PathError("Link leaves the data folder: " + rel);
       }
       break;
     } catch (e) {

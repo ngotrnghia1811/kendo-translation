@@ -505,7 +505,8 @@ await check("the global panel files are reused, not changed: settings-run, setti
     "lib/settings-schema.ts": "8ad07b654a9b2c1265d87d386f065f5cde3b4ed3d1b43234810f4e03a01fc995",
     "lib/settings-json.ts": "87a8f7b4b0b06e29a320e524a6806fb62bfdb1e389b53763b9265aebbfc13199",
     // unit VW140 (Q-A 3:179.1 part A): safe-path.ts changed on purpose. It reads the cached config and keeps the real path of the data folder 5 seconds. Base sha256 was f3fd638eefe3d3a31e137d947bac4ce05ccb4c4d10b682e7a625010bcfbcd696.
-    "lib/safe-path.ts": "43c3769ee11f12c2d7479e24dfc736084fe910efc3e536d2208cd9fb6cc66389",
+    // unit VW146 (Q-A 3:6.1): safe-path.ts changed on purpose. It accepts a link whose real path is inside a folder of the key allowedDataRoots. Previous sha256 was 43c3769ee11f12c2d7479e24dfc736084fe910efc3e536d2208cd9fb6cc66389.
+    "lib/safe-path.ts": "d3c1f6c5ad575f3a99f42d2bdb172645e8830a2996a43800c782452a81a46f33",
   };
   for (const [k, want] of Object.entries(BASE)) assert.equal(sha256(k), want, k);
   const src = read("components/BookSettingsForm.tsx").replace(/\/\/.*$/gm, "");

@@ -32,6 +32,11 @@ export interface ViewerConfig {
    * Default true. The deployed app sets it to false.
    */
   monitor: boolean;
+  /**
+   * Unit VW146 (Q-A 3:6.1, owner pick: "Viewer fix, then switch again"): absolute folders outside translatorDataDir where a link below the data folder may lead
+   * (for example pilot-run on the external disk). Default: none. See lib/allowed-roots.ts and lib/safe-path.ts.
+   */
+  allowedDataRoots: readonly string[];
 }
 
 export const DEFAULT_POCKETBASE_URL = "http://127.0.0.1:8090";
@@ -81,6 +86,23 @@ function checkPocketbaseUrl(value: string, where: string): string {
     throw new Error(`${where} uses plain http for ${u.hostname}. Plain http works for 127.0.0.1, localhost, and [::1] only. Use https://.`);
   }
   return value.replace(/\/+$/, "");
+}
+
+/** Unit VW146: the key allowedDataRoots is a list of absolute folder paths. A missing key gives an empty list. The disk root "/" is refused. */
+function parseAllowedDataRoots(value: unknown): readonly string[] {
+  if (value === undefined) return [];
+  const where = "viewer.config.json: the key allowedDataRoots";
+  if (!Array.isArray(value)) throw new Error(`${where} must be a list of absolute folder paths.`);
+  return Object.freeze(
+    value.map((entry: unknown) => {
+      if (typeof entry !== "string" || !entry.trim() || !path.isAbsolute(entry)) {
+        throw new Error(`${where} must hold absolute folder paths. Each entry must be a non-empty string that starts with /.`);
+      }
+      const dir = path.resolve(/* turbopackIgnore: true */ entry);
+      if (dir === path.parse(dir).root) throw new Error(`${where} must not name the root of the disk.`);
+      return dir;
+    }),
+  );
 }
 
 /** Read the config file. Return null when the file does not exist. Other read errors pass through as before. */
@@ -165,7 +187,8 @@ async function loadConfigUncached(file: string): Promise<ViewerConfig> {
   const translatorConfigDir = cfg.translatorConfigDir
     ? path.resolve(/* turbopackIgnore: true */ cfg.translatorConfigDir)
     : translatorDataDir ? path.join(path.dirname(translatorDataDir), "config") : "";
-  return { translatorDataDir, translatorConfigDir, runSource, pocketbaseUrl, monitor };
+  const allowedDataRoots = parseAllowedDataRoots(cfg.allowedDataRoots);
+  return { translatorDataDir, translatorConfigDir, runSource, pocketbaseUrl, monitor, allowedDataRoots };
 }
 
 export async function dataRoot(): Promise<string> {
