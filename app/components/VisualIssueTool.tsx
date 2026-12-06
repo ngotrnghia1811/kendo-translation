@@ -76,6 +76,7 @@ export default function VisualIssueTool({ theme, local = false }: { theme: Theme
 
   return (
     <>
+      {/* Unit VW149 (Q-A 3:19.1 RV4): keep the report button above the phone Reader bottom bar. */}
       {step === "idle" ? (
         <button
           type="button"
@@ -87,7 +88,7 @@ export default function VisualIssueTool({ theme, local = false }: { theme: Theme
             setNotice("");
             setStep("select");
           }}
-          className="fixed bottom-4 right-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border-2 border-background bg-tab-on text-tab-on-ink shadow-lg outline-offset-2 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground"
+          className="fixed bottom-4 right-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border-2 border-background bg-tab-on text-tab-on-ink shadow-lg outline-offset-2 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground max-md:[body:has([data-bottom-bar])_&]:bottom-[4.75rem]"
         >
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 8V5a1 1 0 0 1 1-1h3" />

@@ -96,7 +96,7 @@ export default function OfflineReader() {
         <p role="status" className="mb-3 rounded border border-line bg-white px-3 py-2 text-sm font-semibold" data-offline-band>
           {OFFLINE_WORDS.band(pstDate(copy.savedAt))}
         </p>
-        <ReaderBar name={copy.user.name} email={copy.user.email} role={copy.user.role} approved={copy.user.approved} backHref={at !== null ? `/read/${encodeURIComponent(copy.slug)}` : undefined} />
+        <ReaderBar name={copy.user.name} email={copy.user.email} role={copy.user.role} approved={copy.user.approved} backHref={at !== null ? `/read/${encodeURIComponent(copy.slug)}` : undefined} onBook={at === null} />
         <ReaderBook key={copy.slug} index={copy.index} initialPages={st.pages} user={copy.user} bookmarks={[]} settings={{ ...copy.settings, panelSeen: true }} view={st.view} at={at} theme={st.theme} note={st.note} offline />
       </>
     );
@@ -106,7 +106,7 @@ export default function OfflineReader() {
   const what = st.route?.kind === "search" ? "Search" : st.route?.kind === "dictionary" ? "Dictionary" : "";
   return (
     <>
-      {first ? <ReaderBar name={first.user.name} email={first.user.email} role={first.user.role} approved={first.user.approved} onSearch={st.route?.kind === "search"} onDictionary={st.route?.kind === "dictionary"} /> : null}
+      {first ? <ReaderBar name={first.user.name} email={first.user.email} role={first.user.role} approved={first.user.approved} onSearch={st.route?.kind === "search"} onDictionary={st.route?.kind === "dictionary"} onBook={st.route?.kind !== "search" && st.route?.kind !== "dictionary"} /> : null}
       {what ? <OfflineNote what={what} /> : null}
       {st.note ? (
         <p role="status" className="mb-3 rounded border border-line bg-white px-3 py-2 text-sm" data-offline-no-copy>

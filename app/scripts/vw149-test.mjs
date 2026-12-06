@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { fileURLToPath } from "node:url";
+import { compile } from "@tailwindcss/node";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { checker, htmlText, installAppHooks } from "./vw-test-kit.mjs";
+
+const app = fileURLToPath(new URL("../", import.meta.url));
+const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+installAppHooks(app);
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === "next/headers") {
+      return { url: "data:text/javascript,export async function cookies() { return new Map() }", shortCircuit: true };
+    }
+    return next(specifier, context);
+  },
+});
+
+const { readerCloseAction, SETTINGS_OPENERS } = await import("../lib/settings-close.ts");
+const { SEARCH_WORDS } = await import("../lib/search-core.ts");
+const { default: ReaderBar } = await import("../components/ReaderBar.tsx");
+const { default: LinkEndedPage } = await import("../app/link-ended/page.tsx");
+const book = read("components/ReaderBook.tsx");
+const toolbar = book.slice(book.indexOf("data-toolbar-top"), book.indexOf("{boxNote"));
+const bottom = book.slice(book.indexOf("data-bottom-bar"), book.indexOf("{sheet ?"));
+const { check, done } = checker();
+const state = { firstVisit: false, showSettings: false, showList: false, focus: false };
+const press = (over, key = "Escape") => readerCloseAction({ ...state, ...over }, { key });
+const pointer = (over, target) => readerCloseAction({ ...state, ...over }, { target });
+
+await check("RV1 Escape closes Settings before the list or focus", () => {
+  assert.equal(press({ showSettings: true, showList: true, focus: true }), "settings");
+});
+await check("RV1 Escape gives first visit priority", () => {
+  assert.equal(press({ firstVisit: true, showSettings: true, showList: true, focus: true }), "firstVisit");
+});
+await check("RV1 Escape closes the list before it leaves focus mode", () => {
+  assert.equal(press({ showList: true, focus: true }), "list");
+  assert.equal(press({ focus: true }), "focus");
+  assert.equal(press({}), null);
+  assert.equal(press({ showSettings: true }, "Enter"), null);
+});
+await check("RV1 outside press only closes ordinary Settings", () => {
+  assert.equal(pointer({ showSettings: true }, "outside"), "settings");
+  assert.equal(pointer({ showList: true, focus: true }, "outside"), null);
+  assert.equal(pointer({ showSettings: true, firstVisit: true }, "outside"), null);
+});
+await check("RV1 presses on the opener or inside Settings do not close it", () => {
+  assert.equal(pointer({ showSettings: true }, "opener"), null);
+  assert.equal(pointer({ showSettings: true }, "dialog"), null);
+});
+await check("RV1 ReaderBook uses the helper for Escape and restores focus to the visible opener", () => {
+  assert.match(book, /readerCloseAction\(state, \{ key: e\.key \}\)/);
+  assert.match(book, /if \(action === null\) return;\s+if \(firstVisit\) closeFirstVisit\(\);/);
+  assert.match(book, /action === "settings"\) \{\s+setShowSettings\(false\);\s+Array\.from\(document\.querySelectorAll<HTMLButtonElement>\(SETTINGS_OPENERS\)\)\s+\.find\(\(button\) => button\.getClientRects\(\)\.length > 0\)\?\.focus\(\)/);
+});
+await check("RV1 ReaderBook uses pointerdown and exempts the dialog and both toggle buttons", () => {
+  assert.equal(SETTINGS_OPENERS, "[data-settings-open], [data-phone-settings-open]");
+  assert.match(book, /closest\("\[data-reader-settings\]"\) \? "dialog" : e.target.closest\(SETTINGS_OPENERS\) \? "opener" : "outside"/);
+  assert.match(book, /readerCloseAction\(state, \{ target \}\) === "settings"\) setShowSettings\(false\)/);
+  assert.match(book, /const watchOutside = settingsVisible && !firstVisit;/);
+  assert.match(book, /if \(watchOutside\) document\.addEventListener\("pointerdown", outside\)/);
+  assert.match(book, /if \(watchOutside\) document\.removeEventListener\("pointerdown", outside\)/);
+  assert.match(bottom, /onClick=\{toggleSettings\} data-phone-settings-open[^>]*>\s*Aa\s*<\/button>/);
+});
+
+const toolbarMarks = ["data-page-prev", "data-page-next", "data-bookmark-toggle", "data-settings-open"];
+for (const mark of toolbarMarks) {
+  await check(`RV2 toolbar keeps ${mark} but hides it on phones`, () => {
+    assert.match(toolbar, new RegExp(`${mark}[^\n]*className="[^"\n]*\\bmax-md:hidden\\b`));
+  });
+}
+await check("RV2 page number input stays in the phone-hidden form", () => {
+  assert.match(toolbar, /<form onSubmit=\{goBox\} className="[^"]*\bmax-md:hidden\b[^"]*">\s*<input[^\n]*data-page-box[^\n]*\/>\s*<\/form>/);
+});
+await check("RV2 View, Image, Components, Search and Focus stay on phones", () => {
+  const view = toolbar.slice(toolbar.indexOf("data-view-tools"), toolbar.indexOf("ml-auto"));
+  assert.match(view, /<ToolSeg label="View"/);
+  assert.match(view, /<ToolToggle label="Image"/);
+  assert.match(view, /data-components-open/);
+  assert.doesNotMatch(view, /max-md:hidden/);
+  for (const mark of ["data-book-search-open", "data-focus-enter"]) {
+    const line = toolbar.split("\n").find((l) => l.includes(mark));
+    assert.ok(line, mark);
+    assert.doesNotMatch(line, /max-md:hidden/);
+  }
+});
+await check("RV2 Focus has a 44 px minimum on phones only", () => {
+  assert.match(toolbar, /data-focus-enter[^\n]*className="[^"\n]*min-h-\[44px\][^"\n]*md:min-h-0/);
+});
+await check("RV2 bottom bar keeps its six controls and the desktop Settings marker stays unique", () => {
+  for (const mark of ["data-sheet-open", '>\n          Pages', 'aria-label="Previous page"', "data-bottom-page", 'aria-label="Next page"', '"Marked" : "Mark"', 'data-phone-settings-open', '>\n          Aa']) assert.ok(bottom.includes(mark), mark);
+  assert.doesNotMatch(bottom, /max-md:hidden/);
+  assert.equal((book.match(/data-settings-open/g) ?? []).length, 1);
+});
+await check("RV3 toolbar uses Search in book and keeps the old attributes", () => {
+  assert.equal(SEARCH_WORDS.bookOpen, "Search in book");
+  assert.match(toolbar, /aria-expanded=\{showBookSearch\} data-book-search-open title="Search in this book \(press \/\)" className="min-h-\[44px\][^"]*md:min-h-0">\s*\{SEARCH_WORDS\.bookOpen\}\s*<\/button>/);
+});
+await check("RV4 issue button keeps its default position and lifts only on a phone with the bottom bar", async () => {
+  const issue = read("components/VisualIssueTool.tsx");
+  const classes = /data-visual-issue-icon[\s\S]*?className="([^"]+)"/.exec(issue)?.[1]?.split(" ") ?? [];
+  assert.ok(classes.includes("bottom-4") && classes.includes("right-4"));
+  const lift = classes.find((c) => c.endsWith(":bottom-[4.75rem]"));
+  assert.equal(lift, "max-md:[body:has([data-bottom-bar])_&]:bottom-[4.75rem]");
+  const css = await compile(read("app/globals.css"), { base: app, onDependency() {} });
+  const built = css.build(["bottom-4", "right-4", "max-md:hidden", lift]);
+  assert.match(built, /\.bottom-4 \{\s*bottom: calc\(var\(--spacing\) \* 4\);/);
+  const phone = /@media \(width < 48rem\) \{([\s\S]*?)\n  \}/.exec(built)?.[1] ?? "";
+  assert.match(phone, /body:has\(\[data-bottom-bar\]\) \.[^\n]+ \{\s*bottom: 4\.75rem;/);
+  assert.match(phone, /\.max-md\\:hidden \{\s*display: none;/);
+});
+
+const bar = (props) => renderToStaticMarkup(h(ReaderBar, props));
+const oldAll = '<a class="font-semibold" href="/read">All books</a>';
+const linkAll = '<a class="text-accent underline" href="/read">All books</a>';
+const baseBar = `<div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-2 text-sm" data-reader-bar="true"><nav aria-label="Reader links" class="flex flex-wrap items-center gap-x-4 gap-y-1">${oldAll}<a class="text-accent underline" data-search-link="true" href="/search">Search</a><a class="text-accent underline" data-dictionary-link="true" href="/dictionary">Dictionary</a></nav></div>`;
+await check("RV5 Reader bar without props keeps the old HTML byte for byte", () => {
+  assert.equal(bar(), baseBar);
+});
+await check("RV5 onBook makes All books an underlined link without aria-current", () => {
+  assert.equal(bar({ onBook: true }), baseBar.replace(oldAll, linkAll));
+});
+await check("RV5 Reader bar keeps the existing Search, Dictionary, profile and Book page markup", () => {
+  const asLink = baseBar.replace(oldAll, linkAll);
+  assert.equal(bar({ onProfile: true }), asLink);
+  for (const [prop, mark] of [["onSearch", "search"], ["onDictionary", "dictionary"]]) {
+    assert.equal(bar({ [prop]: true }), asLink.replace(`class="text-accent underline" data-${mark}-link`, `class="font-semibold" aria-current="page" data-${mark}-link`));
+  }
+  assert.equal(bar({ backHref: "/read/made_up_book" }), asLink.replace(linkAll, `${linkAll}<a class="text-accent underline" href="/read/made_up_book">Book page</a>`));
+});
+await check("RV5 Book screen and offline routes set the Book flag in the approved cases", () => {
+  assert.match(read("app/read/[slug]/page.tsx"), /<ReaderBar[^\n]*\bonBook\s*\/>/);
+  const offline = read("components/OfflineReader.tsx");
+  assert.match(offline, /<ReaderBar name=\{copy\.user\.name\}[^\n]*onBook=\{at === null\}/);
+  assert.match(offline, /<ReaderBar name=\{first\.user\.name\}[^\n]*onBook=\{st\.route\?\.kind !== "search" && st\.route\?\.kind !== "dictionary"\}/);
+  for (const name of ["app/read/page.tsx", "app/search/page.tsx", "app/dictionary/page.tsx", "app/profile/page.tsx"]) {
+    assert.doesNotMatch(read(name), /onBook=/);
+  }
+});
+await check("RV6 phone Reader links are vertically centered and at least 44 px high", () => {
+  assert.match(read("app/globals.css"), /@media \(width < 48rem\) \{\s*\[data-reader-bar\] > nav > a \{\s*display: inline-flex;\s*align-items: center;\s*min-height: 44px;/);
+});
+await check("RV7 the ended link page keeps its heading and sign-up link and adds Sign in", async () => {
+  const html = renderToStaticMarkup(await LinkEndedPage());
+  assert.match(html, /<h1 class="mb-3 text-2xl font-semibold">This link no longer works\.<\/h1>/);
+  const links = /<p class="flex flex-wrap gap-x-4 text-sm">(.*?)<\/p>/.exec(html)?.[1];
+  assert.ok(links, "both links need a visible gap");
+  assert.ok(links.includes('<a class="text-accent underline" data-link-ended-signup="true" href="/sign-up">Create an account</a>'));
+  assert.ok(links.includes('<a class="text-accent underline" data-link-ended-signin="true" href="/sign-in">Sign in</a>'));
+  assert.equal(htmlText(html).trim(), "This link no longer works. Create an account Sign in");
+});
+await check("Words in new comments and labels follow the writing rules", () => {
+  const names = ["app/globals.css", "components/ReaderBook.tsx", "components/ReaderBar.tsx", "components/VisualIssueTool.tsx", "lib/view-link.ts", "lib/settings-close.ts"];
+  const comments = names.flatMap((name) => read(name).split("\n").filter((line) => line.includes("Unit VW149")));
+  const links = renderToStaticMarkup(h(ReaderBar, { backHref: "/read/test" }));
+  assert.match(links, /href="\/search">Search<\/a>/);
+  assert.doesNotMatch([...comments, SEARCH_WORDS.bookOpen, "Sign in"].join("\n"), /[\u2014;]|\b\w+(?:n['’]t|['’](?:m|re|ve|ll|d|s))\b/i);
+});
+
+done();

@@ -27,6 +27,8 @@ export const LINK_MIN_AGE_SECONDS = 60;
 /** The band text (Q-A 3:107.5 row 4). The words `LINK_BAND_ACTION` are a link to /sign-up. */
 export const LINK_BAND_BEFORE = "This is a view-only page. Please sign up to save your place and bookmarks: ";
 export const LINK_BAND_ACTION = "Create an account";
+/** Unit VW149 (Q-A 3:19.2 RV7): give returning readers a Sign in link. */
+export const LINK_ENDED_SIGNIN = "Sign in";
 export const LINK_BAND_TEXT = `${LINK_BAND_BEFORE}${LINK_BAND_ACTION}.`;
 /** The bar of a link visitor shows this text instead of a name (Q-A 3:107.5 row 9). */
 export const LINK_BAR_TEXT = "View-only link";

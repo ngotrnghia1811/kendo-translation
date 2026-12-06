@@ -10,11 +10,12 @@ import { LINK_BAR_TEXT } from "@/lib/view-link";
 // Unit VW120 (Q-A 3:107.5 row 9): for a visitor of a view-only link (`linkVisitor`) the bar shows "View-only link" at the right: no profile link, no Sign out.
 // Unit VW124 (Q-A 3:117.4 row 1): the link "Search" (to /search) sits in the bar of every reader page, also for a visitor of a view-only link. `onSearch` marks the search page.
 // Unit VW126 (Q-A 3:116.8 "a kendo dict web page (for all roles)"): the link "Dictionary" (to /dictionary) sits next to "Search" for every role. `onDictionary` marks the dictionary page.
-export default function ReaderBar({ backHref, onProfile = false, onSearch = false, onDictionary = false, linkVisitor = false }: { name?: string; email?: string; role?: Role; approved?: boolean; backHref?: string; onProfile?: boolean; onSearch?: boolean; onDictionary?: boolean; linkVisitor?: boolean }) {
+// Unit VW149 (Q-A 3:19.2 RV5): onBook keeps All books a link on the Book screen and on the offline copy list.
+export default function ReaderBar({ backHref, onBook = false, onProfile = false, onSearch = false, onDictionary = false, linkVisitor = false }: { name?: string; email?: string; role?: Role; approved?: boolean; backHref?: string; onBook?: boolean; onProfile?: boolean; onSearch?: boolean; onDictionary?: boolean; linkVisitor?: boolean }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-2 text-sm" data-reader-bar>
       <nav aria-label="Reader links" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Link href="/read" className={backHref || onProfile || onSearch || onDictionary ? "text-accent underline" : "font-semibold"}>
+        <Link href="/read" className={backHref || onBook || onProfile || onSearch || onDictionary ? "text-accent underline" : "font-semibold"}>
           All books
         </Link>
         {backHref ? (

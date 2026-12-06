@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* Unit VW149 (Q-A 3:19.2 RV6): keep the Reader bar links at least 44 px high on a phone. */
+@media (width < 48rem) {
+  [data-reader-bar] > nav > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
 /* Round 44 answer 13 (Q-A l142) and user quality bar 2026-10-25 13:56: "optimized UI UX experience, in terms of clarity and intuitiveness".
    Warm paper background, dark ink, no external fonts (no network at run time). */
 :root {

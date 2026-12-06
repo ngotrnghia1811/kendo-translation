@@ -15,6 +15,7 @@ import ReaderSettingsPanel from "./ReaderSettingsPanel";
 import { parsePageNumber } from "@/lib/htv-format";
 import { markNavigating } from "@/lib/loading-rule";
 import { NEXT_TITLE, PREVIOUS_TITLE, pageKeyDirection } from "@/lib/page-move";
+import { readerCloseAction, SETTINGS_OPENERS } from "@/lib/settings-close";
 import { LAYOUT_DEFAULTS, LAYOUT_KEYS, type ComponentId, type ReaderSettings, type ThemeName } from "@/lib/htv-settings";
 import { pad, readHref, type ReaderView } from "@/lib/reader-links";
 import { componentRows, effectiveSettings, moveGroups, pageHas, pageRows, resolveLayout, toggled, workHas, workKind, type Drawn, type EffectiveSettings } from "@/lib/reader-layout";
@@ -223,18 +224,36 @@ export default function ReaderBook({
     save({ panelSeen: true });
   }, [save]);
 
-  // Esc closes the first-visit panel first, then the component list. Else Esc leaves focus mode (round 62 answer 8). With several open, each Esc closes one.
+  // Unit VW149 (Q-A 3:19.1 RV1): Esc closes the first-visit panel, Settings, or the component list, in that order.
+  // Else Esc leaves focus mode (round 62 answer 8). With several open, each Esc closes one.
+  const settingsVisible = showSettings && at !== null && user.approved && !s.focus;
   useEffect(() => {
-    if (!s.focus && !firstVisit && !showList) return;
+    if (!s.focus && !firstVisit && !settingsVisible && !showList) return;
+    const state = { firstVisit, showSettings: settingsVisible, showList, focus: s.focus };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      const action = readerCloseAction(state, { key: e.key });
+      if (action === null) return;
       if (firstVisit) closeFirstVisit();
-      else if (showList) setShowList(false);
-      else save({ focus: false });
+      else if (action === "settings") {
+        setShowSettings(false);
+        Array.from(document.querySelectorAll<HTMLButtonElement>(SETTINGS_OPENERS))
+          .find((button) => button.getClientRects().length > 0)?.focus();
+      } else if (action === "list") setShowList(false);
+      else if (action === "focus") save({ focus: false });
     };
+    const outside = (e: PointerEvent) => {
+      if (!(e.target instanceof Element)) return;
+      const target = e.target.closest("[data-reader-settings]") ? "dialog" : e.target.closest(SETTINGS_OPENERS) ? "opener" : "outside";
+      if (readerCloseAction(state, { target }) === "settings") setShowSettings(false);
+    };
+    const watchOutside = settingsVisible && !firstVisit;
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [s.focus, firstVisit, showList, closeFirstVisit, save]);
+    if (watchOutside) document.addEventListener("pointerdown", outside);
+    return () => {
+      window.removeEventListener("keydown", key);
+      if (watchOutside) document.removeEventListener("pointerdown", outside);
+    };
+  }, [s.focus, firstVisit, settingsVisible, showList, closeFirstVisit, save]);
 
   // Arrow keys in the page view (unit RC5): the same address as the links Previous and Next, so the same place save runs (the effect below).
   // The keys do nothing while the settings panel, the first-visit panel, or the term pop-up is open. Scroll view keeps the arrow keys of the browser.
@@ -620,36 +639,37 @@ export default function ReaderBook({
                 Components
               </button>
             </div>
+            {/* Unit VW149 (Q-A 3:19.1 RV2 and RV3): hide repeated phone controls and name the book search. */}
             <span className="ml-auto flex flex-wrap items-center gap-2">
               {s.view === "page" ? (
                 <>
                   {prev ? (
-                    <Link href={prev} data-page-prev title={PREVIOUS_TITLE} className="rounded border border-line px-2 py-1 text-sm">
+                    <Link href={prev} data-page-prev title={PREVIOUS_TITLE} className="rounded border border-line px-2 py-1 text-sm max-md:hidden">
                       ‹ Previous
                     </Link>
                   ) : null}
-                  <form onSubmit={goBox} className="flex items-center gap-1">
+                  <form onSubmit={goBox} className="flex items-center gap-1 max-md:hidden">
                     <input value={box} onChange={(e) => setBox(e.target.value)} placeholder={`${at} of ${index.pages}`} aria-label="Page number" inputMode="numeric" data-page-box className="w-24 rounded border border-line bg-white px-1.5 py-1 text-sm placeholder:text-muted" />
                   </form>
                   {next ? (
-                    <Link href={next} data-page-next title={NEXT_TITLE} className="rounded border border-line px-2 py-1 text-sm">
+                    <Link href={next} data-page-next title={NEXT_TITLE} className="rounded border border-line px-2 py-1 text-sm max-md:hidden">
                       Next ›
                     </Link>
                   ) : null}
                 </>
               ) : null}
               <button type="button" onClick={() => setShowBookSearch((v) => !v)} aria-expanded={showBookSearch} data-book-search-open title="Search in this book (press /)" className="min-h-[44px] rounded border border-line px-2 py-1 text-sm md:min-h-0">
-                {SEARCH_WORDS.title}
+                {SEARCH_WORDS.bookOpen}
               </button>
               {linkVisitor ? null : (
-                <button type="button" onClick={() => void toggleBookmark()} aria-pressed={Boolean(marked)} data-bookmark-toggle className="rounded border border-line px-2 py-1 text-sm">
+                <button type="button" onClick={() => void toggleBookmark()} aria-pressed={Boolean(marked)} data-bookmark-toggle className="rounded border border-line px-2 py-1 text-sm max-md:hidden">
                   {marked ? "Remove bookmark" : "Bookmark"}
                 </button>
               )}
-              <button type="button" onClick={() => save({ focus: true })} data-focus-enter className="rounded border border-line px-2 py-1 text-sm">
+              <button type="button" onClick={() => save({ focus: true })} data-focus-enter className="min-h-[44px] rounded border border-line px-2 py-1 text-sm md:min-h-0">
                 Focus
               </button>
-              <button type="button" onClick={toggleSettings} aria-expanded={showSettings || firstVisit} data-settings-open className="rounded border border-line px-2 py-1 text-sm">
+              <button type="button" onClick={toggleSettings} aria-expanded={showSettings || firstVisit} data-settings-open className="rounded border border-line px-2 py-1 text-sm max-md:hidden">
                 Settings
               </button>
             </span>
@@ -695,7 +715,7 @@ export default function ReaderBook({
             {marked ? "Marked" : "Mark"}
           </button>
         )}
-        <button type="button" onClick={toggleSettings} className="min-h-[44px] rounded border border-line px-3 text-sm">
+        <button type="button" onClick={toggleSettings} data-phone-settings-open className="min-h-[44px] rounded border border-line px-3 text-sm">
           Aa
         </button>
       </div>

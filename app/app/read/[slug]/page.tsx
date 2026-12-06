@@ -56,7 +56,7 @@ export default async function ReadBook({ params, searchParams }: { params: Promi
     <>
       {/* Unit VW131 (Q-A 3:134.3 rows 1 and 6): a visitor of a view-only link or a reader who waits keeps no offline copy on this device. */}
       <OfflineGuard clear={mustClearOffline({ signedIn: true, approved: s.user.approved, linkVisitor: s.link === true })} />
-      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} linkVisitor={s.link === true} backHref={at !== null && s.user.approved ? `/read/${encodeURIComponent(slug)}` : undefined} />
+      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} linkVisitor={s.link === true} backHref={at !== null && s.user.approved ? `/read/${encodeURIComponent(slug)}` : undefined} onBook />
       <ReaderBook
         key={slug}
         index={index}
