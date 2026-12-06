@@ -65,7 +65,7 @@ Unit TF84 (round 85 answer 20): the check "Run view shows Paused since HH:MM" re
 
 ## Configuration
 
-The file `viewer.config.json` in the app folder holds the settings. It has five keys, `translatorDataDir`, `pocketbaseUrl`, `runSource`, `monitor`, and `allowedDataRoots`. The last four are optional (see the sections Human-translation-view and Deploy settings (round 58) at the end).
+The file `viewer.config.json` in the app folder holds the settings. It has six keys, `translatorDataDir`, `pocketbaseUrl`, `runSource`, `monitor`, `allowedDataRoots`, and `blogPreviewDir`. The last five are optional (see the sections Human-translation-view and Deploy settings (round 58) at the end).
 
 ```json
 {
@@ -78,6 +78,7 @@ The file `viewer.config.json` in the app folder holds the settings. It has five 
 - Change the path if the Translator worktree is in another place.
 - To use another settings file, set the environment variable `VIEWER_CONFIG` to the path of that file.
 - `allowedDataRoots` (optional, unit VW146, Q-A 3:6.1) is a list of absolute folders outside `translatorDataDir`, for example `"allowedDataRoots": ["/Volumes/NghiaHDD2T/kendo-translation-data"]`. A link below the data folder may lead into one of them (`pilot-run` on the external disk). Every other link that leaves the data folder is refused. No key means no exception.
+- `blogPreviewDir` (optional, unit VW148, Q-A 3:16.4) is the absolute path of the MAC-RAG blog folder that `/admin/blog` reads when the Monitor switch is on and an admin signs in. The route serves 10 named files only. No key means the page shows a red message and no frame.
 
 ## Screens
 
