@@ -961,7 +961,7 @@ await check("part B rows 1 and 4: the book screen has the box, the reading view 
   const book = noComments(read("components/ReaderBook.tsx"));
   assert.ok(book.includes('<BookSearch slug={index.slug} view={s.view} mode="screen" />'));
   assert.ok(book.includes('mode="reading"') && book.includes("data-book-search-open"));
-  assert.ok(book.includes("blocked={showSettings || showList || firstVisit || picked !== null || sheet}"));
+  assert.ok(book.includes("blocked={bandOpen || showList || firstVisit || picked !== null || sheet}"));
   assert.ok(book.includes("<SearchMark at={at} view={s.view} />"));
   const bs = noComments(read("components/BookSearch.tsx"));
   assert.ok(bs.includes('e.key !== "/"') && bs.includes("INPUT|TEXTAREA|SELECT") && bs.includes("isContentEditable"));

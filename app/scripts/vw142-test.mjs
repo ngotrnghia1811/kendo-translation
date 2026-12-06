@@ -257,7 +257,7 @@ await check("clearAnchor removes the 5 properties", () => {
 // ---------------------------------------------------------------- part 3: source pins
 const hook = src("components/useAnchorPlace.ts");
 const list = src("components/ReaderComponentList.tsx");
-const settings = src("components/ReaderSettingsPanel.tsx");
+const settings = src("components/BandSettings.tsx");
 const book = src("components/ReaderBook.tsx");
 const code = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l)).join("\n");
 
@@ -270,20 +270,20 @@ await check("Components pop-up: ref, hook with [data-components-open], off in th
   // the hook call comes before the early return of the embedded mode (rules of hooks)
   assert.ok(c.indexOf("useAnchorPlace(") < c.indexOf("if (embedded)"));
 });
-await check("Settings pop-up: ref, hook with [data-settings-open], off in the first-visit mode, constants kept", () => {
+await check("Settings pop-up: ref, hook with the band opener, and first-visit placement stays separate", () => {
   const c = code(settings);
-  assert.ok(c.includes('useAnchorPlace(dialog, "[data-settings-open]", !firstVisit)'));
-  assert.ok(/ref=\{dialog\}/.test(c));
-  assert.ok(c.includes('export const SETTINGS_SIDE = "md:right-4"'));
-  assert.ok(c.includes('export const FIRST_VISIT_SIDE = "md:left-4"'));
-  const start = c.indexOf("export default function ReaderSettingsPanel");
+  assert.ok(c.includes('useAnchorPlace(panel, "[data-band-settings-open]", open?.source === "band")'));
+  assert.ok(/ref=\{panel\}/.test(c));
+  assert.ok(c.includes("md:fixed md:right-4 md:top-14 md:w-72"));
+  assert.ok(src("components/ReaderSettingsPanel.tsx").includes('export const FIRST_VISIT_SIDE = "md:left-4"'));
+  const start = c.indexOf("export default function BandSettings");
   assert.ok(start > 0);
-  assert.ok(c.indexOf("useAnchorPlace(dialog", start) > start && c.indexOf("useAnchorPlace(dialog", start) < c.indexOf("return (", start));
+  assert.ok(c.indexOf("useAnchorPlace(panel", start) > start && c.indexOf("useAnchorPlace(panel", start) < c.indexOf("return (", start));
 });
-await check("each selector matches exactly one button in ReaderBook", () => {
+await check("each anchor selector matches one button in its owner component", () => {
   const c = code(book);
   assert.equal((c.match(/data-components-open/g) || []).length, 1);
-  assert.equal((c.match(/data-settings-open/g) || []).length, 1);
+  assert.equal((settings.match(/<button[^>]*data-band-settings-open/g) || []).length, 1);
 });
 await check("the hook: layout effect, resize, scroll (capture), ResizeObserver, cleanup removes the place", () => {
   const c = code(hook);
@@ -297,7 +297,7 @@ await check("the hook: layout effect, resize, scroll (capture), ResizeObserver, 
   assert.ok(c.includes("clearAnchor(el)"));
   assert.ok(!/useState/.test(c), "the hook sets no React state");
 });
-await check("only the 2 pop-ups import the hook; the book search, the fact mark and the page sheet are not changed", () => {
+await check("the Components and band Settings pop-ups import the hook, not the book search or page sheet", () => {
   for (const f of ["components/ReaderBook.tsx", "components/BookSearch.tsx", "components/ReaderPageView.tsx"]) assert.ok(!src(f).includes("useAnchorPlace"), f);
   assert.ok(list.includes('from "./useAnchorPlace"'));
   assert.ok(settings.includes('from "./useAnchorPlace"'));

@@ -143,46 +143,46 @@ await check("row b: the Nav bar file is unchanged in its class lists (the VW100 
 
 const P = await import("../components/ReaderSettingsPanel.tsx");
 const Y = await import("../lib/reader-layout.ts");
-const panelHtml = (firstVisit) =>
-  renderToStaticMarkup(h(P.default, { s: Y.effectiveSettings({}, "page"), theme: "light", onChange() {}, onTheme() {}, onClose() {}, firstVisit, images: true }));
+const panelHtml = () =>
+  renderToStaticMarkup(h(P.default, { s: Y.effectiveSettings({}, "page"), theme: "light", onChange() {}, onTheme() {}, onClose() {}, images: true }));
 const classOf = (html) => (html.match(/<div role="dialog"[^>]*class="([^"]*)"/) ?? [])[1].split(" ");
 
-await check("row c: the first-visit box sits at the left edge from 768 px, the box from the cog keeps the right edge", () => {
-  const first = classOf(panelHtml(true));
-  const cog = classOf(panelHtml(false));
+await check("row c: the first-visit box sits at the left edge from 768 px, the band pop-up keeps its own place", () => {
+  const first = classOf(panelHtml());
+  const band = read("components/BandSettings.tsx");
   assert.ok(first.includes("md:left-4") && !first.includes("md:right-4"), "first visit: left edge");
-  assert.ok(cog.includes("md:right-4") && !cog.includes("md:left-4"), "cog box: right edge as before");
+  assert.match(band, /md:fixed md:right-4 md:top-14 md:w-72/);
   assert.equal(P.FIRST_VISIT_SIDE, "md:left-4");
-  assert.equal(P.SETTINGS_SIDE, "md:right-4");
-  // Same size and place from the top in both modes: width 320 px, top 80 px, up to 85 percent of the screen high on a wide screen.
-  for (const c of [first, cog]) for (const k of ["md:w-80", "md:top-20", "md:max-h-[85vh]", "fixed", "z-50", "md:inset-x-auto", "md:bottom-auto"]) assert.ok(c.includes(k), k);
+  assert.equal(P.SETTINGS_SIDE, undefined);
+  // The first-visit box keeps its size and place from the top on a wide screen.
+  for (const k of ["md:w-80", "md:top-20", "md:max-h-[85vh]", "fixed", "z-50", "md:inset-x-auto", "md:bottom-auto"]) assert.ok(first.includes(k), k);
 });
 
 await check("row c: the phone sheet is as before (bottom, full width, up to 50 percent high in the first visit, else 85 percent)", () => {
-  const first = classOf(panelHtml(true));
-  const cog = classOf(panelHtml(false));
-  for (const c of [first, cog]) for (const k of ["inset-x-0", "bottom-0", "rounded-t"]) assert.ok(c.includes(k), k);
+  const first = classOf(panelHtml());
+  const band = read("components/BandSettings.tsx");
+  for (const k of ["inset-x-0", "bottom-0", "rounded-t"]) assert.ok(first.includes(k), k);
   assert.ok(first.includes("max-h-[50vh]") && !first.includes("max-h-[85vh]"));
-  assert.ok(cog.includes("max-h-[85vh]") && !cog.includes("max-h-[50vh]"));
+  assert.match(band, /fixed inset-x-0 bottom-0 max-h-\[85vh\] overflow-auto rounded-t md:hidden/);
   // Every new side class is from md up, so the phone layout does not change.
   assert.ok(!first.some((c) => /(^|:)(left|right)-4$/.test(c) && !c.startsWith("md:")));
 });
 
 await check("row c: owner rules stay. The first-visit box has Start reading, no Close button, the marker attributes and the same text", () => {
-  const first = panelHtml(true);
+  const first = panelHtml();
   assert.ok(/data-first-visit/.test(first) && /data-reader-settings/.test(first) && /data-start-reading/.test(first));
   assert.ok(/Start reading/.test(first) && !/data-settings-close/.test(first));
   assert.ok(/Use the Image button in the bar above the text to show or hide the page image\./.test(first));
-  const cog = panelHtml(false);
-  assert.ok(!/data-first-visit/.test(cog) && /data-settings-close/.test(cog) && !/data-start-reading/.test(cog));
+  const band = read("components/BandSettings.tsx");
+  assert.ok(!/data-first-visit|data-start-reading/.test(band) && /data-band-settings-close/.test(band));
 });
 
-await check("row c: ReaderBook still shows and closes the box by the old rules (round 68 answer 5, round 69 answer 13). The file is not changed by this unit", () => {
+await check("row c: ReaderBook keeps the first-visit gate and closes the panel on Escape or Start reading", () => {
   const src = read("components/ReaderBook.tsx");
   assert.ok(src.includes("const firstVisit = at !== null && user.approved && !panelSeen && !linkVisitor;")); // unit VW120: a link visitor never sees the panel
-  assert.ok(src.includes("onClose={firstVisit ? closeFirstVisit : () => setShowSettings(false)}"));
+  assert.ok(src.includes("onClose={closeFirstVisit}"));
   assert.ok(src.includes("save({ panelSeen: true });"));
-  assert.ok(/if \(firstVisit\) closeFirstVisit\(\);/.test(src), "Esc closes the first-visit box first");
+  assert.ok(/if \(action === "firstVisit"\) closeFirstVisit\(\);/.test(src), "Esc closes the first-visit box first");
   assert.ok(!/FIRST_VISIT_SIDE|SETTINGS_SIDE|md:left-4/.test(src), "the placement lives in ReaderSettingsPanel only");
 });
 

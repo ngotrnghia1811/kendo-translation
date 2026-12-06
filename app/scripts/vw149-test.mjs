@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const { readerCloseAction, SETTINGS_OPENERS } = await import("../lib/settings-close.ts");
+const { readerCloseAction, COMPONENTS_OPENER } = await import("../lib/settings-close.ts");
 const { SEARCH_WORDS } = await import("../lib/search-core.ts");
 const { default: ReaderBar } = await import("../components/ReaderBar.tsx");
 const { default: LinkEndedPage } = await import("../app/link-ended/page.tsx");
@@ -27,47 +27,47 @@ const book = read("components/ReaderBook.tsx");
 const toolbar = book.slice(book.indexOf("data-toolbar-top"), book.indexOf("{boxNote"));
 const bottom = book.slice(book.indexOf("data-bottom-bar"), book.indexOf("{sheet ?"));
 const { check, done } = checker();
-const state = { firstVisit: false, showSettings: false, showList: false, focus: false };
+const state = { firstVisit: false, bandOpen: false, showList: false, focus: false };
 const press = (over, key = "Escape") => readerCloseAction({ ...state, ...over }, { key });
 const pointer = (over, target) => readerCloseAction({ ...state, ...over }, { target });
 
-await check("RV1 Escape closes Settings before the list or focus", () => {
-  assert.equal(press({ showSettings: true, showList: true, focus: true }), "settings");
+await check("RV1 the Reader leaves Escape to the band while Settings is open", () => {
+  assert.equal(press({ bandOpen: true, showList: true, focus: true }), null);
 });
 await check("RV1 Escape gives first visit priority", () => {
-  assert.equal(press({ firstVisit: true, showSettings: true, showList: true, focus: true }), "firstVisit");
+  assert.equal(press({ firstVisit: true, bandOpen: true, showList: true, focus: true }), "firstVisit");
 });
 await check("RV1 Escape closes the list before it leaves focus mode", () => {
   assert.equal(press({ showList: true, focus: true }), "list");
   assert.equal(press({ focus: true }), "focus");
   assert.equal(press({}), null);
-  assert.equal(press({ showSettings: true }, "Enter"), null);
+  assert.equal(press({ bandOpen: true }, "Enter"), null);
 });
-await check("RV1 outside press closes ordinary Settings and VW144B adds the same rule to the Components list", () => {
-  assert.equal(pointer({ showSettings: true }, "outside"), "settings");
+await check("RV1 outside press closes Components unless the band owns the press or first visit is open", () => {
+  assert.equal(pointer({ bandOpen: true, showList: true }, "outside"), null);
   assert.equal(pointer({ showList: true, focus: true }, "outside"), "list");
-  assert.equal(pointer({ showSettings: true, firstVisit: true }, "outside"), null);
+  assert.equal(pointer({ showList: true, firstVisit: true }, "outside"), null);
 });
-await check("RV1 presses on the opener or inside Settings do not close it", () => {
-  assert.equal(pointer({ showSettings: true }, "opener"), null);
-  assert.equal(pointer({ showSettings: true }, "dialog"), null);
+await check("RV1 presses on the opener or inside Components do not close it", () => {
+  assert.equal(pointer({ showList: true }, "listOpener"), null);
+  assert.equal(pointer({ showList: true }, "listDialog"), null);
 });
-await check("RV1 ReaderBook uses the helper for Escape and restores focus to the visible opener", () => {
-  assert.match(book, /readerCloseAction\(state, \{ key: e\.key \}\)/);
-  assert.match(book, /if \(action === null\) return;\s+if \(firstVisit\) closeFirstVisit\(\);/);
-  assert.match(book, /action === "settings"\) \{\s+setShowSettings\(false\);\s+Array\.from\(document\.querySelectorAll<HTMLButtonElement>\(SETTINGS_OPENERS\)\)\s+\.find\(\(button\) => button\.getClientRects\(\)\.length > 0\)\?\.focus\(\)/);
+await check("RV1 ReaderBook uses the helper and the band restores focus to its opener", () => {
+  assert.match(book, /readerCloseAction\(state\(\), \{ key: e\.key \}\)/);
+  assert.match(book, /if \(action === "firstVisit"\) closeFirstVisit\(\);\s+else if \(action === "list"\) setShowList\(false\);/);
+  assert.match(read("components/BandSettings.tsx"), /closeSettingsPopup\(\);\s+open.opener.focus\(\)/);
 });
-await check("RV1 ReaderBook uses pointerdown and exempts the dialog and both toggle buttons", () => {
-  assert.equal(SETTINGS_OPENERS, "[data-settings-open], [data-phone-settings-open]");
-  assert.match(book, /closest\("\[data-reader-settings\]"\) \? "dialog"\s+: e.target.closest\(SETTINGS_OPENERS\) \? "opener"/);
-  assert.match(book, /const action = readerCloseAction\(state, \{ target \}\);\s+if \(action === "settings"\) setShowSettings\(false\)/);
-  assert.match(book, /const watchOutside = \(settingsVisible \|\| showList\) && !firstVisit;/);
+await check("RV1 ReaderBook uses pointerdown and exempts the Components dialog and opener", () => {
+  assert.equal(COMPONENTS_OPENER, "[data-components-open]");
+  assert.match(book, /closest\("\[data-components-list\]"\) \? "listDialog"\s+: e.target.closest\(COMPONENTS_OPENER\) \? "listOpener"/);
+  assert.match(book, /const action = readerCloseAction\(state\(\), \{ target \}\);\s+if \(action === "list"\) setShowList\(false\)/);
+  assert.match(book, /const watchOutside = showList && !firstVisit;/);
   assert.match(book, /if \(watchOutside\) document\.addEventListener\("pointerdown", outside\)/);
   assert.match(book, /if \(watchOutside\) document\.removeEventListener\("pointerdown", outside\)/);
-  assert.match(bottom, /onClick=\{toggleSettings\} data-phone-settings-open[^>]*>\s*Aa\s*<\/button>/);
+  assert.match(bottom, /toggleSettingsPopup\(path, "phone", e.currentTarget\)\} data-phone-settings-open[^>]*>\s*Aa\s*<\/button>/);
 });
 
-const toolbarMarks = ["data-page-prev", "data-page-next", "data-bookmark-toggle", "data-settings-open"];
+const toolbarMarks = ["data-page-prev", "data-page-next", "data-bookmark-toggle"];
 for (const mark of toolbarMarks) {
   await check(`RV2 toolbar keeps ${mark} but hides it on phones`, () => {
     assert.match(toolbar, new RegExp(`${mark}[^\n]*className="[^"\n]*\\bmax-md:hidden\\b`));
@@ -91,10 +91,10 @@ await check("RV2 View, Image, Components, Search and Focus stay on phones", () =
 await check("RV2 Focus has a 44 px minimum on phones only", () => {
   assert.match(toolbar, /data-focus-enter[^\n]*className="[^"\n]*min-h-\[44px\][^"\n]*md:min-h-0/);
 });
-await check("RV2 bottom bar keeps its six controls and the desktop Settings marker stays unique", () => {
+await check("RV2 bottom bar keeps its six controls and the toolbar loses Settings", () => {
   for (const mark of ["data-sheet-open", '>\n          Pages', 'aria-label="Previous page"', "data-bottom-page", 'aria-label="Next page"', '"Marked" : "Mark"', 'data-phone-settings-open', '>\n          Aa']) assert.ok(bottom.includes(mark), mark);
   assert.doesNotMatch(bottom, /max-md:hidden/);
-  assert.equal((book.match(/data-settings-open/g) ?? []).length, 1);
+  assert.doesNotMatch(book, /data-settings-open/);
 });
 await check("RV3 toolbar uses Search in book and keeps the old attributes", () => {
   assert.equal(SEARCH_WORDS.bookOpen, "Search in book");

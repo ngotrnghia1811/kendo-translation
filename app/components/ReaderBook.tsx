@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import BookSearch from "./BookSearch"; // unit VW124 (Q-A 3:117.5)
 import SearchMark from "./SearchMark"; // unit VW124 (Q-A 3:117.4 row 3, Q-A 3:117.5 row 4)
 import { SEARCH_WORDS } from "@/lib/search-core"; // unit VW124
@@ -15,7 +15,8 @@ import ReaderSettingsPanel from "./ReaderSettingsPanel";
 import { parsePageNumber } from "@/lib/htv-format";
 import { markNavigating } from "@/lib/loading-rule";
 import { NEXT_TITLE, PREVIOUS_TITLE, pageKeyDirection } from "@/lib/page-move";
-import { COMPONENTS_OPENER, readerCloseAction, SETTINGS_OPENERS } from "@/lib/settings-close";
+import { COMPONENTS_OPENER, readerCloseAction } from "@/lib/settings-close";
+import { clearReadingSettings, closeSettingsPopup, getSettingsPopup, noSettings, setReadingSettings, subscribeSettings, toggleSettingsPopup } from "@/lib/reading-settings-store";
 import { LAYOUT_DEFAULTS, LAYOUT_KEYS, type ComponentId, type ReaderSettings, type ThemeName } from "@/lib/htv-settings";
 import { pad, readHref, type ReaderView } from "@/lib/reader-links";
 import { componentRows, effectiveSettings, moveGroups, pageHas, pageRows, resolveLayout, toggled, workHas, workKind, type Drawn, type EffectiveSettings } from "@/lib/reader-layout";
@@ -34,7 +35,7 @@ import { canSeeEnglish } from "@/lib/image-mode"; // unit VW139 (Q-A 3:172.3): o
  * A reader who waits for approval sees the metadata block and the line "Your account waits for approval by an admin." and no page list, no text.
  * Settings (view, fonts, size, line height, width, focus, index, and the panel layout) are kept in the account (PUT /api/read/settings).
  * Unit RC4 (round 68 answer 5, round 69 answer 13): an account without reader.panelSeen sees the settings panel once, on the first text screen.
- * The button "Start reading" or the Esc key closes it and saves the mark. A change of a setting and the cog do not close it. VISION-viewer 15.23.6.
+ * Unit VW144 step c (Q-A 3:25.3): Escape and Start reading close the first-visit panel and save the mark.
  * Unit RC5 (round 72): in the page view, an arrow key opens the previous or the next page (constant PAGE_KEYS).
  * Unit RT73b (round 73c answer 4, VISION-viewer 15.26.6): the controls Text and "English text: Agent | Human" are gone. The button Components opens the component list
  * (ReaderComponentList). The page draws one panel for each checked component that has data (ReaderPageView, ReaderPanels). The buttons Image (a book) and
@@ -130,6 +131,8 @@ export default function ReaderBook({
   offline?: boolean;
 }) {
   const router = useRouter();
+  const path = usePathname() ?? "/";
+  const settingsOwner = useId();
   // Unit VW120 (Q-A 3:106.5 row 4: "no bookmarks, no reading progress ... The server refuses every change"): a link visitor sends no write at all.
   // The server would answer 401 anyway (a link visitor has no token). This keeps the browser quiet: no request and no error line. The theme call stays: it sets a cookie only.
   const write = useCallback(
@@ -140,7 +143,8 @@ export default function ReaderBook({
   const [theme, setTheme] = useState<ThemeName>(initialTheme);
   const [loaded, setLoaded] = useState<Record<number, ReaderPageData>>({});
   const [picked, setPicked] = useState<PickedTerm | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  const settingsPopup = useSyncExternalStore(subscribeSettings, getSettingsPopup, noSettings);
+  const bandOpen = settingsPopup?.path === path;
   const [showList, setShowList] = useState(false);
   const [panelSeen, setPanelSeen] = useState(Boolean(settings.panelSeen));
   const [sheet, setSheet] = useState(false);
@@ -198,14 +202,20 @@ export default function ReaderBook({
     void write("PUT", "/api/read/settings", { ...(Object.keys(rest).length ? { reader: rest } : {}), clear: LAYOUT_KEYS });
   }
 
-  function changeView(v: ReaderView) {
+  const changeView = useCallback((v: ReaderView) => {
     if (v === s.view) return;
     save({ view: v });
     // Unit VW120 (Q-A 3:106.5 row 4: "The theme and the view are kept only in that browser."): a link visitor has no account, so the view goes into a cookie of the browser.
     if (linkVisitor) document.cookie = `${LINK_VIEW_COOKIE}=${v}; path=/; max-age=31536000; samesite=lax`;
     markNavigating();
     router.push(readHref(index.slug, v, at ?? currentN ?? index.textPages[0] ?? 1, index.digits));
-  }
+  }, [s.view, save, linkVisitor, router, index.slug, at, currentN, index.textPages, index.digits]);
+
+  const changeTextSettings = useCallback((p: ReaderSettings) => {
+    const { view, ...rest } = p;
+    if (Object.keys(rest).length) save(rest);
+    if (view) changeView(view);
+  }, [save, changeView]);
 
   function changeTheme(t: ThemeName) {
     if (t === theme) return;
@@ -220,51 +230,51 @@ export default function ReaderBook({
   const firstVisit = at !== null && user.approved && !panelSeen && !linkVisitor;
   const closeFirstVisit = useCallback(() => {
     setPanelSeen(true);
-    setShowSettings(false);
     save({ panelSeen: true });
   }, [save]);
 
-  // Unit VW149 (Q-A 3:19.1 RV1): Esc closes the first-visit panel, Settings, or the component list, in that order.
-  // Else Esc leaves focus mode (round 62 answer 8). With several open, each Esc closes one.
-  const settingsVisible = showSettings && at !== null && user.approved && !s.focus;
+  const closeComponents = useCallback(() => setShowList(false), []);
+  useLayoutEffect(() => () => clearReadingSettings(settingsOwner), [settingsOwner]);
+  useLayoutEffect(() => {
+    // Unit VW144 step c (Q-A 3:25.4): view-only link visitors keep Reading for the open page.
+    setReadingSettings({ owner: settingsOwner, path, at, view: initialView, approved: user.approved, firstVisit, s, onChange: changeTextSettings, onOpen: closeComponents });
+  }, [settingsOwner, path, at, initialView, user.approved, firstVisit, s, changeTextSettings, closeComponents]);
+
+  // Unit VW144 step c: the band owns its pop-up. The Reader still owns Components and exits focus mode.
   useEffect(() => {
-    if (!s.focus && !firstVisit && !settingsVisible && !showList) return;
-    const state = { firstVisit, showSettings: settingsVisible, showList, focus: s.focus };
+    if (!s.focus && !firstVisit && !showList) return;
+    const state = () => ({ firstVisit, bandOpen: getSettingsPopup()?.path === path, showList, focus: s.focus });
     const key = (e: KeyboardEvent) => {
-      const action = readerCloseAction(state, { key: e.key });
+      if (e.defaultPrevented) return;
+      const action = readerCloseAction(state(), { key: e.key });
       if (action === null) return;
-      if (firstVisit) closeFirstVisit();
-      else if (action === "settings") {
-        setShowSettings(false);
-        Array.from(document.querySelectorAll<HTMLButtonElement>(SETTINGS_OPENERS))
-          .find((button) => button.getClientRects().length > 0)?.focus();
-      } else if (action === "list") setShowList(false);
+      e.preventDefault();
+      e.stopPropagation();
+      if (action === "firstVisit") closeFirstVisit();
+      else if (action === "list") setShowList(false);
       else if (action === "focus") save({ focus: false });
     };
     const outside = (e: PointerEvent) => {
       if (!(e.target instanceof Element)) return;
-      const target = e.target.closest("[data-reader-settings]") ? "dialog"
-        : e.target.closest(SETTINGS_OPENERS) ? "opener"
-        : e.target.closest("[data-components-list]") ? "listDialog"
+      const target = e.target.closest("[data-components-list]") ? "listDialog"
         : e.target.closest(COMPONENTS_OPENER) ? "listOpener" : "outside";
-      const action = readerCloseAction(state, { target });
-      if (action === "settings") setShowSettings(false);
-      else if (action === "list") setShowList(false);
+      const action = readerCloseAction(state(), { target });
+      if (action === "list") setShowList(false);
     };
-    const watchOutside = (settingsVisible || showList) && !firstVisit;
-    window.addEventListener("keydown", key);
+    const watchOutside = showList && !firstVisit;
+    window.addEventListener("keydown", key, true);
     if (watchOutside) document.addEventListener("pointerdown", outside);
     return () => {
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", key, true);
       if (watchOutside) document.removeEventListener("pointerdown", outside);
     };
-  }, [s.focus, firstVisit, settingsVisible, showList, closeFirstVisit, save]);
+  }, [s.focus, firstVisit, showList, path, closeFirstVisit, save]);
 
   // Arrow keys in the page view (unit RC5): the same address as the links Previous and Next, so the same place save runs (the effect below).
   // The keys do nothing while the settings panel, the first-visit panel, or the term pop-up is open. Scroll view keeps the arrow keys of the browser.
   useEffect(() => {
     if (at === null || !user.approved || s.view !== "page") return;
-    if (showSettings || showList || firstVisit || picked) return;
+    if (bandOpen || showList || firstVisit || picked) return;
     const key = (e: KeyboardEvent) => {
       const direction = pageKeyDirection(e);
       if (!direction) return;
@@ -276,7 +286,7 @@ export default function ReaderBook({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [at, user.approved, s.view, showSettings, showList, firstVisit, picked, index.pages, index.slug, index.digits, router]);
+  }, [at, user.approved, s.view, bandOpen, showList, firstVisit, picked, index.pages, index.slug, index.digits, router]);
 
   // Page view: save the place at each page.
   useEffect(() => {
@@ -428,10 +438,6 @@ export default function ReaderBook({
   const componentList = (embedded: boolean) => (
     <ReaderComponentList model={listModel} embedded={embedded} onToggle={toggleComponent} onPair={() => save({ pair: !s.pair })} onTerms={() => save({ terms: !s.terms })} onReset={resetLayout} onClose={() => setShowList(false)} />
   );
-  const toggleSettings = () => {
-    setShowList(false);
-    setShowSettings((v) => !v);
-  };
   const onPick = useCallback((p: PickedTerm) => setPicked(p), []);
   const entryOf = (id: string) => {
     for (const p of Object.values(pages)) if (p.terms[id]) return p.terms[id];
@@ -541,22 +547,17 @@ export default function ReaderBook({
   );
   const popup = picked ? <TermPopup picked={picked} entry={entryOf(picked.mark.entryId)} onClose={() => setPicked(null)} hideCheck /> : null;
 
-  const settingsPanel = (
+  const settingsPanel = firstVisit ? (
     <ReaderSettingsPanel
       s={s}
       theme={theme}
-      onChange={(p) => {
-        const { view, ...rest } = p;
-        if (Object.keys(rest).length) save(rest);
-        if (view) changeView(view);
-      }}
+      onChange={changeTextSettings}
       onTheme={changeTheme}
-      onClose={firstVisit ? closeFirstVisit : () => setShowSettings(false)}
-      firstVisit={firstVisit}
+      onClose={closeFirstVisit}
       images={index.images}
       componentList={componentList(true)}
     />
-  );
+  ) : null;
 
   if (s.focus) {
     return (
@@ -566,7 +567,7 @@ export default function ReaderBook({
         </Suspense>
         {content}
         {popup}
-        {firstVisit ? settingsPanel : null}
+        {settingsPanel}
         <button type="button" onClick={() => save({ focus: false })} data-focus-leave className="fixed bottom-4 right-4 z-50 min-h-[44px] rounded border border-line bg-white px-3 text-sm shadow">
           Leave focus mode (Esc)
         </button>
@@ -634,7 +635,7 @@ export default function ReaderBook({
               <button
                 type="button"
                 onClick={() => {
-                  setShowSettings(false);
+                  closeSettingsPopup();
                   setShowList((v) => !v);
                 }}
                 aria-expanded={showList}
@@ -674,9 +675,6 @@ export default function ReaderBook({
               <button type="button" onClick={() => save({ focus: true })} data-focus-enter className="min-h-[44px] rounded border border-line px-2 py-1 text-sm md:min-h-0">
                 Focus
               </button>
-              <button type="button" onClick={toggleSettings} aria-expanded={showSettings || firstVisit} data-settings-open className="rounded border border-line px-2 py-1 text-sm max-md:hidden">
-                Settings
-              </button>
             </span>
           </div>
           {boxNote ? <p role="alert" className="mb-2 text-xs text-red-700">{boxNote}</p> : null}
@@ -686,7 +684,7 @@ export default function ReaderBook({
             view={s.view}
             mode="reading"
             open={showBookSearch}
-            blocked={showSettings || showList || firstVisit || picked !== null || sheet}
+            blocked={bandOpen || showList || firstVisit || picked !== null || sheet}
             onOpen={() => setShowBookSearch(true)}
             onClose={() => setShowBookSearch(false)}
           />}
@@ -720,7 +718,7 @@ export default function ReaderBook({
             {marked ? "Marked" : "Mark"}
           </button>
         )}
-        <button type="button" onClick={toggleSettings} data-phone-settings-open className="min-h-[44px] rounded border border-line px-3 text-sm">
+        <button type="button" onClick={(e) => toggleSettingsPopup(path, "phone", e.currentTarget)} data-phone-settings-open aria-haspopup="dialog" aria-expanded={bandOpen && settingsPopup.source === "phone"} disabled={firstVisit} className="min-h-[44px] rounded border border-line px-3 text-sm">
           Aa
         </button>
       </div>
@@ -735,7 +733,7 @@ export default function ReaderBook({
           {sideIndex(true, () => setSheet(false))}
         </div>
       ) : null}
-      {showSettings || firstVisit ? settingsPanel : null}
+      {settingsPanel}
       {showList && !firstVisit ? componentList(false) : null}
       {popup}
     </div>

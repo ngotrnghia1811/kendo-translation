@@ -1006,7 +1006,7 @@ await check("row 4: the reading screen of a link visitor has no Bookmark button,
   const link = screen({ linkVisitor: true });
   assert.ok(!link.includes("data-bookmark-toggle") && !link.includes("data-bookmarks"), "no bookmark control");
   assert.ok(!htmlText(link).includes("Bookmark") && !/>Mark</.test(link) && !/>Marked</.test(link));
-  assert.ok(link.includes("data-settings-open"), "the settings button stays (the change lasts for the open page)");
+  assert.ok(!link.includes("data-settings-open") && link.includes('data-toolbar="View:scroll"') && /<button(?=[^>]*data-phone-settings-open)(?![^>]*\bdisabled\b)[^>]*>Aa<\/button>/.test(link)); // Unit VW144 step c (Q-A 3:25.4): the change lasts for the open page.
   assert.ok(link.includes("data-focus-enter"));
   const real = screen({});
   assert.ok(real.includes("data-bookmark-toggle") && real.includes("data-bookmarks"));

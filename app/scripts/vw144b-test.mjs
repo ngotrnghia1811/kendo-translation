@@ -56,7 +56,7 @@ for (const [label, info] of Object.entries({
 }
 
 await check("B2 uses the VW142 hook and stays in flow on a phone", () => {
-  assert.ok(band.includes('useAnchorPlace(panel, "[data-band-settings-open]", open)'));
+  assert.ok(band.includes('useAnchorPlace(panel, "[data-band-settings-open]", open?.source === "band")'));
   assert.match(band, /md:fixed[^"\n]*md:w-72 max-md:mt-1/);
   assert.match(band, /className="relative max-md:w-full"/);
 });
@@ -87,7 +87,7 @@ await check("B4 five theme buttons, one pressed mark, and phone tap height", () 
 await check("B4 the band keeps theme state and one PUT call", () => {
   assert.ok(!nav.includes("ThemeSwitch"));
   assert.match(band, /useThemeSwitch\(initial\)/);
-  assert.match(band, /<BandSettingsPanel panel=\{panel\} theme=\{theme\} onPick=\{pick\} onClose=\{close\}/);
+  assert.match(band, /<BandSettingsPanel panel=\{panel\} theme=\{theme\} onPick=\{pick\} onClose=/);
   assert.match(theme, /useState<ThemeName>\(initial\)/);
   assert.match(theme, /addEventListener\(THEME_EVENT, on\)/);
   assert.match(theme, /onClick=\{\(\) => onPick\(o.value\)\}/);
@@ -102,36 +102,36 @@ await check("B4 the band keeps theme state and one PUT call", () => {
 
 await check("B5 route scope, toggle, Escape capture, outside press, Close and focus", () => {
   assert.match(band, /const path = usePathname\(\) \?\? "\/"/);
-  assert.match(band, /const open = openPath === path/);
-  assert.match(band, /onClick=\{\(\) => setOpenPath\(open \? null : path\)\}/);
+  assert.match(band, /const open = request\?\.path === path \? request : null/);
+  assert.match(band, /onClick=\{\(e\) => toggleSettingsPopup\(path, "band", e.currentTarget\)\}/);
   assert.match(band, /window.addEventListener\("keydown", onKey, true\)/);
   assert.match(band, /if \(e\.key !== "Escape"\) return;\s+e\.preventDefault\(\);\s+e\.stopPropagation\(\);\s+close\(\)/);
   assert.match(band, /document.addEventListener\("pointerdown", onDown\)/);
-  assert.match(band, /panel\.current\?\.contains\(target\) \|\| button\.current\?\.contains\(target\)\) return/);
-  assert.match(band, /const close = \(\) => \{\s+setOpenPath\(null\);\s+button\.current\?\.focus\(\)/);
+  assert.match(band, /panel\.current\?\.contains\(target\) \|\| open.opener.contains\(target\)\) return/);
+  assert.match(band, /const close = \(\) => \{\s+closeSettingsPopup\(\);\s+open.opener.focus\(\)/);
   assert.match(renderToStaticMarkup(h(BandSettingsPanel, { theme: "light" })), /<button[^>]*data-band-settings-close[^>]*>Close<\/button>/);
   assert.match(band, /data-band-settings-close onClick=\{onClose\}/);
 });
 
-await check("B6 the Reader bar, panel and toolbar button stay byte for byte identical", () => {
+await check("B6 the ReaderBar file stays identical and step c replaces the old toolbar opener", () => {
   assert.equal(hash(read("components/ReaderBar.tsx")), "0f1c367b153a758091586cd0f769ff85a453ba4eeabebd77f4a74ca59b97309d");
-  assert.equal(hash(read("components/ReaderSettingsPanel.tsx")), "e3c9974256fa0474153ca899332d8d052fc105679d0e679d8144f5aaca0cabfb");
-  assert.equal(hash(book.match(/<button[^>]*data-settings-open[^>]*>[^<]*<\/button>/)[0]), "8c7963f6e332b91e4d2efe51cbc4292b25b94b813f1d95fc075e9a757f3f5fa9");
-  for (const attr of ["data-settings-open", "data-phone-settings-open"]) assert.equal(book.split(attr).length, 2);
+  assert.equal(hash(read("components/ReaderSettingsPanel.tsx")), "ea73dd1369d5cca238cb95ce7a5ca5eaa66d8249a8e1072d54e1e6bb3d1400f7");
+  assert.doesNotMatch(book, /<button[^>]*data-settings-open[^>]*>[^<]*<\/button>/);
+  assert.equal(book.split("data-phone-settings-open").length, 2);
 });
 
-const state = { firstVisit: false, showSettings: false, showList: false, focus: false };
+const state = { firstVisit: false, bandOpen: false, showList: false, focus: false };
 await check("E1 outside press closes Components but not inside, on its button or during first visit", () => {
   for (const [target, action] of [["outside", "list"], ["listOpener", null], ["listDialog", null]]) {
     assert.equal(readerCloseAction({ ...state, showList: true, focus: true }, { target }), action);
     assert.equal(readerCloseAction({ ...state, showList: true, firstVisit: true }, { target }), null);
   }
   assert.equal(readerCloseAction(state, { target: "outside" }), null);
-  assert.equal(readerCloseAction({ ...state, showSettings: true }, { target: "listOpener" }), "settings");
+  assert.equal(readerCloseAction({ ...state, bandOpen: true, showList: true }, { target: "outside" }), null);
 });
 
-await check("E1 Escape order and first-visit visibility stay unchanged", () => {
-  const order = [["firstVisit", "firstVisit"], ["showSettings", "settings"], ["showList", "list"], ["focus", "focus"]];
+await check("E1 Escape closes first visit before the band, Components or focus", () => {
+  const order = [["firstVisit", "firstVisit"], ["bandOpen", null], ["showList", "list"], ["focus", "focus"]];
   const open = Object.fromEntries(order.map(([key]) => [key, true]));
   for (const [key, action] of order) {
     assert.equal(readerCloseAction(open, { key: "Escape" }), action);
@@ -141,8 +141,8 @@ await check("E1 Escape order and first-visit visibility stay unchanged", () => {
   assert.match(book, /closest\("\[data-components-list\]"\) \? "listDialog"/);
   assert.equal(COMPONENTS_OPENER, "[data-components-open]");
   assert.match(book, /closest\(COMPONENTS_OPENER\) \? "listOpener"/);
-  assert.match(book, /const watchOutside = \(settingsVisible \|\| showList\) && !firstVisit/);
-  assert.match(book, /if \(action === "settings"\) setShowSettings\(false\);\s+else if \(action === "list"\) setShowList\(false\)/);
+  assert.match(book, /const watchOutside = showList && !firstVisit/);
+  assert.match(book, /const action = readerCloseAction\(state\(\), \{ target \}\);\s+if \(action === "list"\) setShowList\(false\)/);
 });
 
 await check("new comments and visible words use plain English", () => {
