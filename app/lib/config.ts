@@ -37,6 +37,7 @@ export interface ViewerConfig {
    * (for example pilot-run on the external disk). Default: none. See lib/allowed-roots.ts and lib/safe-path.ts.
    */
   allowedDataRoots: readonly string[];
+  blogPreviewDir?: string | null;
 }
 
 export const DEFAULT_POCKETBASE_URL = "http://127.0.0.1:8090";
@@ -103,6 +104,18 @@ function parseAllowedDataRoots(value: unknown): readonly string[] {
       return dir;
     }),
   );
+}
+
+/** Unit VW148 (Q-A 3:16.4): the blog folder is an optional absolute path. */
+function parseBlogPreviewDir(value: unknown): string | null {
+  if (value === undefined) return null;
+  const where = "viewer.config.json: the key blogPreviewDir";
+  if (typeof value !== "string" || !value.trim() || value.includes("\0") || !path.isAbsolute(value)) {
+    throw new Error(`${where} must be a non-empty absolute folder path.`);
+  }
+  const dir = path.resolve(/* turbopackIgnore: true */ value);
+  if (dir === path.parse(dir).root) throw new Error(`${where} must not name the root of the disk.`);
+  return dir;
 }
 
 /** Read the config file. Return null when the file does not exist. Other read errors pass through as before. */
@@ -188,7 +201,7 @@ async function loadConfigUncached(file: string): Promise<ViewerConfig> {
     ? path.resolve(/* turbopackIgnore: true */ cfg.translatorConfigDir)
     : translatorDataDir ? path.join(path.dirname(translatorDataDir), "config") : "";
   const allowedDataRoots = parseAllowedDataRoots(cfg.allowedDataRoots);
-  return { translatorDataDir, translatorConfigDir, runSource, pocketbaseUrl, monitor, allowedDataRoots };
+  return { translatorDataDir, translatorConfigDir, runSource, pocketbaseUrl, monitor, allowedDataRoots, blogPreviewDir: parseBlogPreviewDir(cfg.blogPreviewDir) };
 }
 
 export async function dataRoot(): Promise<string> {

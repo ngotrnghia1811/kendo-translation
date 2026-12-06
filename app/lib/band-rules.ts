@@ -83,6 +83,9 @@ export const MONITOR_ITEMS: readonly MenuItem[] = [
   { href: "/monitor/issues", label: "Issues" },
 ];
 
+// Unit VW148 (Q-A 3:16.2): the blog preview needs Admin and the Monitor switch.
+export const BLOG_ITEM = { href: "/admin/blog", label: "Blog preview" };
+
 /** Which menu line is the open page. The 6 Monitor lines keep the open-tab rule of Nav.tsx at 61b6200 (unit VW100/VW121): the Monitor dashboard is open on /monitor/<book> but not on /monitor/issues. */
 export function itemOpen(path: string, href: string): boolean {
   switch (href) {
@@ -111,7 +114,7 @@ export function adminMenuGroups(monitor: boolean): MenuGroup[] {
     { title: null, items: [{ ...ADMIN_HOME }] },
     { title: "Admin", items: ADMIN_ITEMS.map((i) => ({ ...i })) },
   ];
-  if (monitor) g.push({ title: "Monitor (this Mac only)", items: MONITOR_ITEMS.map((i) => ({ ...i })) });
+  if (monitor) g.push({ title: "Monitor (this Mac only)", items: [...MONITOR_ITEMS, BLOG_ITEM].map((i) => ({ ...i })) });
   return g;
 }
 
