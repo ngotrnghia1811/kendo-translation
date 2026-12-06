@@ -3167,7 +3167,7 @@ print(json.dumps(out))`;
   // The VISION rule, computed in a second, independent way: one group at a time.
   const reference = R.GROUPS.flatMap((g) => {
     const inG = gen.filter((x) => x.group === g);
-    return g === "Not started" ? [...inG].sort((x, y) => (x.slug < y.slug ? -1 : 1)) : [...inG].sort((x, y) => (y.eventEpoch ?? -Infinity) - (x.eventEpoch ?? -Infinity) || (x.slug < y.slug ? -1 : 1));
+    return g === "Not started" || g === "Running" ? [...inG].sort((x, y) => (x.slug < y.slug ? -1 : 1)) : [...inG].sort((x, y) => (y.eventEpoch ?? -Infinity) - (x.eventEpoch ?? -Infinity) || (x.slug < y.slug ? -1 : 1));
   });
   let seed = 7;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -3177,7 +3177,7 @@ print(json.dumps(out))`;
     for (let i = sh.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [sh[i], sh[j]] = [sh[j], sh[i]]; }
     outs.add(R.sortRows(sh).map((x) => x.slug).join(","));
   }
-  check("Row order, VISION rule: the groups in GROUPS order, the newest event first inside a group (no time last, slug breaks a tie), Not started by slug, the same output for 200 random input orders", outs.size === 1 && [...outs][0] === reference.map((x) => x.slug).join(","), `${outs.size} different outputs`);
+  check("Row order, VISION and VW147: Running by book name (equal names here), Not started by slug, other groups by newest event (no time last, slug breaks a tie), same order for 200 input orders", outs.size === 1 && [...outs][0] === reference.map((x) => x.slug).join(","), `${outs.size} different outputs`);
   const before = gen.map((x) => x.slug).join(",");
   R.sortRows(gen);
   check("Row order: sortRows keeps the input array as it is, groupRows lists every row once, and an unknown group sorts after the known groups", gen.map((x) => x.slug).join(",") === before && R.groupRows(gen).reduce((n, g) => n + g.rows.length, 0) === gen.length && O.orderRows([{ slug: "a", group: "Zzz", eventEpoch: 1 }, { slug: "b", group: "Not started", eventEpoch: null }], R.GROUPS).map((x) => x.slug).join(",") === "b,a");

@@ -25,6 +25,7 @@ import { plainTitle, rowsByKey, WEB_ARTICLE } from "./htv-titles";
 import { loadPhase2Articles } from "./phase2-articles-load";
 // Unit VW135 R4 (Q-A 3:164.3): one line for each try of the failed call of an error line. New file, so the dev server has no old instance of it.
 import { readTries } from "./book-tries";
+import { readRunTimes } from "./run-times-load";
 import { readCriticCount } from "./book-critic-count"; // unit VW135 R3 (D2 count, Q-A 3:165.4)
 
 /**
@@ -317,6 +318,9 @@ export async function loadMonitor(nowMs: number = Date.now()): Promise<MonitorDa
     const row = buildRow(facts, now);
     await checkErrorFile(root, row);
     row.tries = await readTries(root, row.errorFile); // unit VW135 R4: null when the row has no failed file or the file has no attempts
+    if (facts.status && row.key !== "not-started" && row.key !== "unreadable") {
+      row.runTimes = await readRunTimes(root, slug, facts.status, row.key);
+    }
     rows.push(row);
   }
   // Unit VW91 (round 91), Q-A 3:4.6: the live Phase 2 row. A status.json of the phase 2 store counts as a run record, so the text "No run found" does not show above it [unit default VW91].

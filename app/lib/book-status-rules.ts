@@ -13,6 +13,7 @@
 import { parseUtcIso, pstClock, pstDateTime, pstStamp, relativeTime, runIdText } from "./pst";
 import { clearOffReason } from "./clear-mark-rule";
 import { orderRows } from "./row-order";
+import type { RunTimes } from "./run-times";
 import type { Phase2View } from "./phase2-row"; // type only (unit VW91): erased at run time, so there is no import cycle
 import type { Phase2ArticlesView } from "./phase2-articles"; // type only (unit VW94)
 // Unit VW93 (Q-A 3:15.2): tokens, not USD. lib/tokens-sum.ts has no import, so there is no import cycle.
@@ -217,6 +218,7 @@ export interface MonitorRow {
   models: ModelLine[] | null;
   /** Unit VW135 R4: one line for each try of the failed call of the error line. The server fills it (lib/book-tries.ts). Null when there is none. */
   tries: string[] | null;
+  runTimes?: RunTimes | null;
   /** Unit VW135 R3: a Completed book whose last error is a failed critic call of an accepted page. The red error line goes away and this sentence shows. */
   criticNote: string | null;
   eventEpoch: number | null;

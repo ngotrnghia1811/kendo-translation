@@ -6,11 +6,15 @@
 // The fix: compare the group first, then apply the VISION rule inside the group. That is a strict total order, so the result does not depend on the input order or on the sort algorithm.
 // The file holds no import from book-status-rules.ts (no cycle). The dev server on port 3000 keeps old module instances, so book-status-rules.ts gets no new export (unit VW77a lesson).
 
-/** The three fields of a row that the order needs. A MonitorRow fits. */
+// Unit VW147 (Q-A 3:16.6): "+ also stop the running books from shuffling around".
+// The owner picked "Book name A to Z" for Running because its event time changes at each update.
+
+/** The fields of a row that the order needs. A MonitorRow fits. */
 export interface OrderRow {
   slug: string;
   group: string;
   eventEpoch: number | null;
+  title?: string;
 }
 
 // The time of a row. A missing time or a value that is not a finite number goes last [unit default TF85]. NaN would break the order.
@@ -24,7 +28,8 @@ function bySlug(a: OrderRow, b: OrderRow): number {
 
 /**
  * Compare two rows (VISION 15.24.4.1, line 3916). Order: the group (its index in `groups`), then inside the group:
- * Not started by slug, every other group by the newest event first (a row with no time last), then by slug as the tie breaker.
+ * Running by book name. Not started by slug. Other groups by newest event first, with missing times last.
+ * The slug breaks a tie in each group.
  * A group that is not in `groups` goes after all known groups, ordered by its name [unit default TF85].
  */
 export function compareRows(a: OrderRow, b: OrderRow, groups: readonly string[]): number {
@@ -35,6 +40,15 @@ export function compareRows(a: OrderRow, b: OrderRow, groups: readonly string[])
   if (ra !== rb) return ra < rb ? -1 : 1;
   if (a.group !== b.group) return a.group < b.group ? -1 : 1;
   if (a.group === "Not started") return bySlug(a, b);
+  if (a.group === "Running") {
+    const nameA = a.title || a.slug;
+    const nameB = b.title || b.slug;
+    const lowerA = nameA.toLowerCase();
+    const lowerB = nameB.toLowerCase();
+    if (lowerA !== lowerB) return lowerA < lowerB ? -1 : 1;
+    if (nameA !== nameB) return nameA < nameB ? -1 : 1;
+    return bySlug(a, b);
+  }
   const x = timeOf(a);
   const y = timeOf(b);
   if (x !== y) return x > y ? -1 : 1;

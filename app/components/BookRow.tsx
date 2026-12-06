@@ -8,6 +8,7 @@ import { HlCount, HlDuration, HlText, HlTitle } from "./HlSpan";
 import StateLabel from "./StateLabel";
 import RowButtons from "./RowButtons";
 import { jsonViewHref } from "@/lib/json-view";
+import { runTimesTitle } from "@/lib/run-times";
 
 // Unit VW77a (round 80), VISION-viewer 15.24.4.3: a row has two lines. Line 1 holds the facts in fixed columns, line 2 holds one sentence in words.
 // A third line shows only when an error text exists. It is red, it names the page and the box, and it is never cut.
@@ -64,7 +65,7 @@ export default function BookRow({ row, now, onChanged }: { row: MonitorRow; now:
                 </div>
               ) : null}
             </div>
-            <div className="flex w-52 items-center gap-2 text-sm" data-col="progress">
+            <div className="flex w-52 items-center gap-2 text-sm" data-col="progress" title={row.runTimes ? runTimesTitle(row.runTimes, now, row.key) : undefined} data-run-times={row.runTimes ? "true" : undefined}>
               {row.pagesTotal && row.pagesDone !== null ? (
                 <div role="progressbar" aria-label={`Pages done of ${row.slug}`} aria-valuemin={0} aria-valuemax={row.pagesTotal} aria-valuenow={row.pagesDone} aria-valuetext={progressText(row)} className="h-2 w-16 shrink-0 overflow-hidden rounded bg-bar-wait">
                   <div className="h-2 bg-bar-ok" style={{ width: `${pct}%` }} />
