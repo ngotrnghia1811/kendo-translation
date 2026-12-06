@@ -919,7 +919,7 @@ async function htvTest() {
     r = await bd.req("/translate/sign-in");
     check("Theme: an unknown cookie value gives light", htmlTheme(r.body) === "light", htmlTheme(r.body));
     r = await anon.req("/translate/sign-in");
-    check("Theme: the top bar has the switch with the labels Light and High-contrast dark", /data-theme-switch/.test(r.body) && /Light/.test(htvText(r.body)) && /High-contrast dark/.test(htvText(r.body)));
+    check("Theme: the top band has Settings, without the theme buttons in the closed pop-up", /data-band-settings-open/.test(r.body) && !/data-theme-switch/.test(r.body));
     const sw = new Client("switch");
     r = await sw.req("/api/theme", { method: "PUT", json: { theme: "dark" } });
     const themeCookie = r.setCookies.find((x) => x.startsWith("theme=")) ?? "";
@@ -1361,7 +1361,7 @@ async function deployTest() {
   const dkc = new Client("dark");
   dkc.jar.set("theme", "dark");
   r = await dkc.req("/translate/sign-in");
-  check("Deploy: the cookie theme=dark gives data-theme=\"dark\" with the monitor off", r.status === 200 && /<html[^>]*data-theme="dark"/.test(r.body) && /data-theme-switch/.test(r.body), `status ${r.status}`);
+  check("Deploy: the cookie theme=dark gives data-theme=\"dark\" with the monitor off", r.status === 200 && /<html[^>]*data-theme="dark"/.test(r.body) && /data-band-settings-open/.test(r.body), `status ${r.status}`);
   r = await dkc.req("/api/theme", { method: "PUT", json: { theme: "light" } });
   check("Deploy: PUT /api/theme works with the monitor off (200)", r.status === 200 && r.json?.theme === "light", `status ${r.status}`);
   r = await anon.req("/api/htv/version?pageId=" + P + "&version=1");

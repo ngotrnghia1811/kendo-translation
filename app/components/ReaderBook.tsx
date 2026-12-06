@@ -15,7 +15,7 @@ import ReaderSettingsPanel from "./ReaderSettingsPanel";
 import { parsePageNumber } from "@/lib/htv-format";
 import { markNavigating } from "@/lib/loading-rule";
 import { NEXT_TITLE, PREVIOUS_TITLE, pageKeyDirection } from "@/lib/page-move";
-import { readerCloseAction, SETTINGS_OPENERS } from "@/lib/settings-close";
+import { COMPONENTS_OPENER, readerCloseAction, SETTINGS_OPENERS } from "@/lib/settings-close";
 import { LAYOUT_DEFAULTS, LAYOUT_KEYS, type ComponentId, type ReaderSettings, type ThemeName } from "@/lib/htv-settings";
 import { pad, readHref, type ReaderView } from "@/lib/reader-links";
 import { componentRows, effectiveSettings, moveGroups, pageHas, pageRows, resolveLayout, toggled, workHas, workKind, type Drawn, type EffectiveSettings } from "@/lib/reader-layout";
@@ -243,10 +243,15 @@ export default function ReaderBook({
     };
     const outside = (e: PointerEvent) => {
       if (!(e.target instanceof Element)) return;
-      const target = e.target.closest("[data-reader-settings]") ? "dialog" : e.target.closest(SETTINGS_OPENERS) ? "opener" : "outside";
-      if (readerCloseAction(state, { target }) === "settings") setShowSettings(false);
+      const target = e.target.closest("[data-reader-settings]") ? "dialog"
+        : e.target.closest(SETTINGS_OPENERS) ? "opener"
+        : e.target.closest("[data-components-list]") ? "listDialog"
+        : e.target.closest(COMPONENTS_OPENER) ? "listOpener" : "outside";
+      const action = readerCloseAction(state, { target });
+      if (action === "settings") setShowSettings(false);
+      else if (action === "list") setShowList(false);
     };
-    const watchOutside = settingsVisible && !firstVisit;
+    const watchOutside = (settingsVisible || showList) && !firstVisit;
     window.addEventListener("keydown", key);
     if (watchOutside) document.addEventListener("pointerdown", outside);
     return () => {

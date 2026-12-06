@@ -43,9 +43,9 @@ await check("RV1 Escape closes the list before it leaves focus mode", () => {
   assert.equal(press({}), null);
   assert.equal(press({ showSettings: true }, "Enter"), null);
 });
-await check("RV1 outside press only closes ordinary Settings", () => {
+await check("RV1 outside press closes ordinary Settings and VW144B adds the same rule to the Components list", () => {
   assert.equal(pointer({ showSettings: true }, "outside"), "settings");
-  assert.equal(pointer({ showList: true, focus: true }, "outside"), null);
+  assert.equal(pointer({ showList: true, focus: true }, "outside"), "list");
   assert.equal(pointer({ showSettings: true, firstVisit: true }, "outside"), null);
 });
 await check("RV1 presses on the opener or inside Settings do not close it", () => {
@@ -59,9 +59,9 @@ await check("RV1 ReaderBook uses the helper for Escape and restores focus to the
 });
 await check("RV1 ReaderBook uses pointerdown and exempts the dialog and both toggle buttons", () => {
   assert.equal(SETTINGS_OPENERS, "[data-settings-open], [data-phone-settings-open]");
-  assert.match(book, /closest\("\[data-reader-settings\]"\) \? "dialog" : e.target.closest\(SETTINGS_OPENERS\) \? "opener" : "outside"/);
-  assert.match(book, /readerCloseAction\(state, \{ target \}\) === "settings"\) setShowSettings\(false\)/);
-  assert.match(book, /const watchOutside = settingsVisible && !firstVisit;/);
+  assert.match(book, /closest\("\[data-reader-settings\]"\) \? "dialog"\s+: e.target.closest\(SETTINGS_OPENERS\) \? "opener"/);
+  assert.match(book, /const action = readerCloseAction\(state, \{ target \}\);\s+if \(action === "settings"\) setShowSettings\(false\)/);
+  assert.match(book, /const watchOutside = \(settingsVisible \|\| showList\) && !firstVisit;/);
   assert.match(book, /if \(watchOutside\) document\.addEventListener\("pointerdown", outside\)/);
   assert.match(book, /if \(watchOutside\) document\.removeEventListener\("pointerdown", outside\)/);
   assert.match(bottom, /onClick=\{toggleSettings\} data-phone-settings-open[^>]*>\s*Aa\s*<\/button>/);

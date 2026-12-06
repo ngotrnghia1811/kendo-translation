@@ -123,14 +123,14 @@ await check("row b: the theme choice keeps the 5 themes and their names, one pre
   assert.ok(buttons.every((b) => /type="button"/.test(b)), "plain buttons: Tab and Enter work as before");
 });
 
-await check("row b: from 1280 px (Tailwind xl) the group does not wrap and does not shrink. Below 1280 px it wraps as before", () => {
+await check("row b: the theme buttons wrap in the Settings pop-up at all widths", () => {
   const html = renderToStaticMarkup(h(T.default, { theme: "light" }));
   const cls = (html.match(/<div role="group"[^>]*class="([^"]*)"/) ?? [])[1].split(" ");
-  for (const c of ["xl:flex-nowrap", "xl:shrink-0"]) assert.ok(cls.includes(c), c);
-  for (const c of ["flex", "flex-wrap", "ml-auto", "overflow-hidden"]) assert.ok(cls.includes(c), `old class ${c} stays: ${c}`);
-  // Every new class is from xl up, so no width below 1280 px changes (the phone menu at 390 px and the wrap at 768 to 1279 px stay).
-  const added = cls.filter((c) => /shrink-0|flex-nowrap/.test(c));
-  assert.ok(added.every((c) => c.startsWith("xl:")), added.join(" "));
+  for (const c of ["xl:flex-nowrap", "xl:shrink-0"]) assert.ok(!cls.includes(c), c);
+  for (const c of ["flex", "flex-wrap"]) assert.ok(cls.includes(c), c);
+  // Unit VW144 step b (Q-A 3:195.2 row B4): the pop-up has a fixed width on desktop.
+  const old = cls.filter((c) => /shrink-0|flex-nowrap/.test(c));
+  assert.deepEqual(old, []);
 });
 
 await check("row b: the Nav bar file is unchanged in its class lists (the VW100 test pins them), the phone menu button stays", () => {

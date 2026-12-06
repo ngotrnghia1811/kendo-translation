@@ -82,15 +82,15 @@ await check("the Menu button, open: aria-expanded true and a cross icon; closed:
   assert.match(open, /aria-expanded:bg-band-ink aria-expanded:text-band/);
 });
 
-await check("the menu box: the id of aria-controls exists once, holds the nav and the theme switch, and comes after the button", () => {
+await check("the menu box: the id of aria-controls exists once, holds the nav and Settings, and comes after the button", () => {
   const html = render("/");
   assert.equal((html.match(/id="top-menu"/g) ?? []).length, 1);
   const m = idx(html, 'id="top-menu"');
   const b = idx(html, "data-menu-button");
   assert.ok(b > 0 && m > b, "the menu follows the button, so Tab goes from the button into the links");
   assert.ok(idx(html, "<nav") > m, "the nav is inside the menu box");
-  assert.ok(idx(html, "data-theme-switch") > idx(html, "</nav>"), "the theme switch follows the links inside the menu box");
-  assert.ok(html.indexOf("</header>") > idx(html, "data-theme-switch"));
+  assert.ok(idx(html, "data-band-settings-open") > idx(html, "</nav>"), "Settings follows the links inside the menu box");
+  assert.ok(html.indexOf("</header>") > idx(html, "data-band-settings-open"));
 });
 
 await check("closed and open classes of the menu box", () => {
@@ -105,13 +105,13 @@ await check("closed and open classes of the menu box", () => {
 // ---------------------------------------------------------------- part 2: the links of the band (unit VW144 step a replaced the 7 tabs)
 // Unit VW144 step a (Q-A 3:191.5 rows S1 to S6, Q-A 3:192.2 "Both", Q-A 3:192.3 rows R1 to R3): the 7 text tabs are gone. The 6 Monitor items are the group "Monitor (this Mac only)" of the
 // Admin menu (an admin) or the menu of the Monitor button (a person with no Admin button on this Mac). "Human translation" is the Translator button. No page name stands in the band.
-// The cases of this part check what is left of the VW100 rules: one nav, one theme switch, the Menu button, the empty nav hidden on the phone. The new rules have their own test (vw144a-test.mjs).
+// The cases of this part check what is left of the VW100 rules: one nav, one Settings button, the Menu button, and the empty nav hidden on the phone.
 
-await check("monitor on, signed out: no text link in the band, one Monitor menu button, one nav, one theme switch, one header", () => {
+await check("monitor on, signed out: no text link in the band, one Monitor menu button, one nav, one Settings button, one header", () => {
   const html = render("/");
   assert.equal(links(html).length, 0, "the 7 tabs are gone");
   assert.equal((html.match(/<nav/g) ?? []).length, 1);
-  assert.equal((html.match(/data-theme-switch/g) ?? []).length, 1);
+  assert.equal((html.match(/data-band-settings-open/g) ?? []).length, 1);
   assert.equal((html.match(/aria-label="Roles"/g) ?? []).length, 1);
   assert.equal((html.match(/data-band-menu-button="monitor"/g) ?? []).length, 1, "the guard row: a person on this Mac with no Admin button keeps a way to the Monitor pages");
   assert.equal((html.match(/<header/g) ?? []).length, 1);
@@ -150,24 +150,24 @@ await check("no site name in the band on any path (unit VW144 row R1: the page n
   }
 });
 
-await check("signed out with the switch off: the roles nav is empty and hidden on the phone, the Menu button and the theme switch stay in the menu", () => {
+await check("signed out with the switch off: the roles nav is empty and hidden on the phone, and Settings stays in the menu", () => {
   for (const p of ["/read", "/read/made-up-book", "/admin", "/admin/readers", "/sign-in", "/sign-up"]) {
     const html = render(p, false);
     assert.equal(links(html).length, 0, `${p} links`);
     assert.ok(buttonTag(html).includes("data-menu-button"), `${p} button`);
-    assert.ok(idx(html, "data-theme-switch") > idx(html, 'id="top-menu"'), `${p} theme switch in the menu`);
+    assert.ok(idx(html, "data-band-settings-open") > idx(html, 'id="top-menu"'), `${p} Settings in the menu`);
     assert.match(html.match(/<nav[^>]*>/)[0], /max-md:hidden/, `${p} empty nav hidden on the phone`);
   }
   assert.ok(!/max-md:hidden/.test(render("/read", true).match(/<nav[^>]*>/)[0]), "a nav with the Monitor button shows in the open menu");
 });
 
-await check("the theme switch: 5 themes in the menu, the pressed one follows the prop", () => {
+await check("the theme buttons are no longer in the closed band", () => {
   const html = render("/", true, "sepia");
-  const sw = html.slice(idx(html, "data-theme-switch"));
-  assert.equal((sw.match(/<button/g) ?? []).length, 5);
-  assert.equal((sw.match(/aria-pressed="true"/g) ?? []).length, 1);
-  assert.match(sw, /aria-pressed="true"[^>]*>Sepia</);
-  for (const t of ["Light", "High-contrast dark", "Sepia", "Solarized light", "Solarized dark"]) assert.ok(sw.includes(`>${t}<`), t);
+  assert.ok(html.includes("data-band-settings-open"));
+  assert.ok(!html.includes("data-band-settings-panel"));
+  assert.ok(!html.includes("data-theme-switch"));
+  assert.ok(!html.includes('aria-pressed="true"'));
+  for (const t of ["Light", "High-contrast dark", "Sepia", "Solarized light", "Solarized dark"]) assert.ok(!html.includes(`>${t}<`), t);
 });
 
 // ---------------------------------------------------------------- part 3: the desktop form (VW92 rule)

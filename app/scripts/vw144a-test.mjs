@@ -224,9 +224,9 @@ await check("View as: shows for an admin (context admin true) and not for others
   assert.deepEqual(roleOrder(view), ["reader"], "in the view as reader the band shows the Reader button only");
 });
 
-await check("the 5 theme buttons stay in the band in step a (they move into the Settings popup in step b)", () => {
+await check("step b replaces the theme buttons in the band with Settings", () => {
   const html = render("/read", person("reader"), false);
-  assert.ok(html.toLowerCase().includes("theme"), "the theme switch is drawn");
+  assert.ok(html.includes("data-band-settings-open") && !html.includes("data-theme-switch"));
 });
 
 await check("the band keeps the phone form of unit VW100: the Menu button and the menu id hold the role buttons", () => {
