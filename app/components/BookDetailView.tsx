@@ -153,7 +153,7 @@ function ListFold({ list, open }: { list: DetailList; open: boolean }) {
 // Unit VW130 (Q-A 3:133.2 note "add the vector-map button in http://localhost:3000/monitor/left_foot_full"): `vectorMapHref` is the address of the vector map of this book.
 // The page sets it only when the book has at least one stored prompt version. The link has the look of the link "Details" of the book rows on the Monitor dashboard.
 // Unit VW133 (Q-A 3:143.2, 3:144.4 row 2): `reviewHref` is the address of the review report of this book. The page sets it only when review/report.md exists. The button looks like the vector map button.
-export default function BookDetailView({ initial, settings = null, vectorMapHref = null, reviewHref = null }: { initial: BookDetail; settings?: React.ReactNode; vectorMapHref?: string | null; reviewHref?: string | null }) {
+export default function BookDetailView({ initial, settings = null, vectorMapHref = null, reviewHref = null, showIssues = false, issuesTab = null, stepsPage = null }: { initial: BookDetail; settings?: React.ReactNode; vectorMapHref?: string | null; reviewHref?: string | null; showIssues?: boolean; issuesTab?: React.ReactNode; stepsPage?: string | null }) {
   const slug = initial.row.slug;
   const { data, refresh, failures } = useLive<BookDetail>(`/api/monitor/books/${encodeURIComponent(slug)}`, initial, () => true);
   // The clock of the page. The relative times update every 30 s with no request (VISION 15.24.4.6).
@@ -308,7 +308,7 @@ export default function BookDetailView({ initial, settings = null, vectorMapHref
 
       {/* Unit VW99 (Q-A 3:27.3, D1 of Q-A 3:28.3): tabs "Pages | Steps | Training monitor", "Pages" first. The header and the last error belong
           to the whole book and stay above the tabs. The step tree and the training monitor load only in their open tab. */}
-      <Tabs label="Parts of the Details view" idBase="book" tabs={DETAIL_TABS} fallback={DETAIL_DEFAULT_TAB}>
+      <Tabs label="Parts of the Details view" idBase="book" tabs={showIssues ? DETAIL_TABS : DETAIL_TABS.filter((tab) => tab.key !== "issues")} fallback={DETAIL_DEFAULT_TAB} serverTab={showIssues ? "issues" : undefined}>
         {(open) => (
           <>
             {open === "pages" ? (
@@ -452,12 +452,13 @@ export default function BookDetailView({ initial, settings = null, vectorMapHref
                   <Section part="book-watch" title="Steps, training monitor, frozen boxes, overflow">
                     <BookRunWatch watch={data.watch} title={data.row.title && data.row.title !== data.row.slug ? data.row.title : null} />
                   </Section>
-                  <StepView initial={null} list={null} book={slug} />
+                  <StepView initial={null} list={null} book={slug} initialPage={stepsPage} />
                 </>
               ) : (
                 <p data-no-book-run className="text-sm text-muted">{NO_BOOK_RUN_STEPS_TEXT}</p>
               )
             ) : null}
+            {open === "issues" ? <Fragment key="book-issues">{issuesTab}</Fragment> : null}
             {open === "training" ? (
               <>
                 {data.watch?.monitorStamp ? (

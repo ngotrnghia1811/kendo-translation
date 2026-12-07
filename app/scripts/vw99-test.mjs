@@ -62,7 +62,7 @@ await check("D1: the first tab of each screen", () => {
   for (const k of ["stopped", "failure", "completed", "not-started", "unexpected", "unreadable", null, undefined]) assert.equal(T.dashboardDefaultTab(k), "books", String(k));
   assert.equal(T.DETAIL_DEFAULT_TAB, "pages");
   assert.equal(keys(T.DASHBOARD_TABS), "phase2,books");
-  assert.equal(keys(T.DETAIL_TABS), "pages,steps,training");
+  assert.equal(keys(T.DETAIL_TABS), "pages,steps,training,issues");
   assert.deepEqual(T.DASHBOARD_TABS.map((t) => t.label), ["Phase 2 run", "Books"]);
 });
 
@@ -241,11 +241,11 @@ await check("sources: the Monitor dashboard and the Details view use the tabs wi
   assert.ok(md.includes("<Phase2Row view={data.phase2} now={now} articles={data.phase2Articles} />"));
   assert.ok(md.includes('useLive<MonitorData>("/api/monitor/books", initial, () => true)'));
   const bd = read("components/BookDetailView.tsx");
-  assert.ok(bd.includes("tabs={DETAIL_TABS} fallback={DETAIL_DEFAULT_TAB}"));
+  assert.ok(bd.includes('tabs={showIssues ? DETAIL_TABS : DETAIL_TABS.filter((tab) => tab.key !== "issues")} fallback={DETAIL_DEFAULT_TAB}'));
   assert.ok(bd.indexOf('part="last-error"') < bd.indexOf("<Tabs "), "the last error stays above the tabs");
   assert.ok(bd.indexOf('{open === "steps" ?') < bd.indexOf('<Section part="book-watch"'));
   assert.ok(bd.includes('<TrainingMonitor stamp={data.watch.monitorStamp} book={slug} />'));
-  assert.ok(bd.includes("<StepView initial={null} list={null} book={slug} />"));
+  assert.ok(bd.includes("<StepView initial={null} list={null} book={slug} initialPage={stepsPage} />"));
 });
 
 // ---------------------------------------------------------------- part 4: colors (D3)

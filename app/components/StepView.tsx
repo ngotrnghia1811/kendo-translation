@@ -37,14 +37,18 @@ export default function StepView({
   showUpdates = false,
   showTree = true,
   book = null,
+  initialPage = null,
 }: {
   initial: StepSummary | null;
   list: string | null;
   showUpdates?: boolean;
   showTree?: boolean;
   book?: string | null;
+  initialPage?: string | null;
 }) {
-  const [choices, setChoices] = useState<Choices>({});
+  const [choices, setChoices] = useState<Choices>(() => initialPage ? { [`page:${initialPage}`]: true } : {});
+  const tree = useRef<HTMLDivElement>(null);
+  const jumped = useRef(false);
   const setChoice = useCallback((key: string, open: boolean) => setChoices((c) => ({ ...c, [key]: open })), []);
   // The open pages go into the query, so the next answer carries their steps. The running page carries them always.
   const openPages = Object.keys(choices)
@@ -59,6 +63,13 @@ export default function StepView({
   const url = qs ? `/api/monitor/phase-2?${qs}` : "/api/monitor/phase-2";
   const { data, refresh, live } = useLive<StepSummary>(url, initial ?? (book ? { ...EMPTY, runLabel: "book run" } : EMPTY), () => true);
   const [loaded, setLoaded] = useState(initial !== null);
+  useEffect(() => {
+    if (!initialPage || !loaded || jumped.current) return;
+    const target = tree.current?.querySelector(`[data-step-page="${CSS.escape(initialPage)}"]`);
+    if (!target) return;
+    jumped.current = true;
+    target.scrollIntoView({ block: "nearest" });
+  }, [initialPage, loaded, data.pages]);
   const first = useRef(true);
   useEffect(() => {
     // The first paint of the step view has its data from the server. Later, a new set of open pages loads at once.
@@ -73,7 +84,7 @@ export default function StepView({
   return (
     <MonitorStampProvider stamp={list ?? data.lists[data.lists.length - 1]?.stamp ?? null}>
       <RunStoreQueryProvider query={storeQuery({ book, list })}>
-        <div data-step-view>
+        <div data-step-view ref={tree}>
           <div className="mb-2">
             <LiveBadge live={live} />
           </div>

@@ -33,11 +33,13 @@ type Props<K extends string> = {
   tabs: Tab<K>[];
   /** The tab that opens when the address names no tab (D1). */
   fallback: K;
+  /** A panel that reads server data on entry. Use a normal link, with no prefetch. */
+  serverTab?: K;
   /** The content of the open tab. */
   children: (open: K) => ReactNode;
 };
 
-export function Tabs<K extends string>({ label, idBase, tabs, fallback, children }: Props<K>) {
+export function Tabs<K extends string>({ label, idBase, tabs, fallback, serverTab, children }: Props<K>) {
   const open = useOpenTab(tabs, fallback);
   const pathname = usePathname();
   const params = useSearchParams();
@@ -89,7 +91,7 @@ export function Tabs<K extends string>({ label, idBase, tabs, fallback, children
               aria-controls={`${idBase}-panel`}
               tabIndex={on ? 0 : -1}
               data-tab={t.key}
-              onClick={(e) => go(e, href)}
+              onClick={serverTab !== undefined && (t.key === serverTab || open === serverTab) ? undefined : (e) => go(e, href)}
               onKeyDown={(e) => onKey(e, i)}
               className={
                 "inline-flex min-h-[44px] items-center rounded border-2 px-3 py-1 text-sm no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-0 md:py-1.5 " +

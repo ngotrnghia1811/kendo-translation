@@ -13,6 +13,10 @@ import { bookHasPromptVersions } from "@/lib/vector-map-load"; // unit VW130
 import { vectorMapBookHref } from "@/lib/vector-map-rules"; // unit VW130
 import { bookHasReviewReport } from "@/lib/review-load"; // unit VW133
 import { reviewHref } from "@/lib/review-rules"; // unit VW133
+import IssuesTab from "@/components/IssuesTab";
+import { canSeeBookIssues } from "@/lib/issues-access";
+import { loadBookIssues } from "@/lib/issues-load";
+import { issueStepsPage } from "@/lib/issues-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return d ? { title: `Details of ${d.row.title === d.row.slug ? d.row.slug : `${d.row.title} (${d.row.slug})`}` } : {};
 }
 
-export default async function BookDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function BookDetailPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams?: Promise<{ tab?: string | string[]; open?: string | string[] }> }) {
   await requireMonitor();
   const { slug } = await params;
   if (!isSafeSegment(slug)) notFound();
@@ -42,12 +46,18 @@ export default async function BookDetailPage({ params }: { params: Promise<{ slu
   const hasMap = await dataRoot().then((root) => bookHasPromptVersions(root, slug)).catch(() => false);
   // Unit VW133 (Q-A 3:143.2, 3:144.4 row 2): the button "Review report" shows only when review/report.md exists in the book folder. A read problem hides the button.
   const hasReview = await dataRoot().then((root) => bookHasReviewReport(root, slug)).catch(() => false);
+  const query = await searchParams;
+  const showIssues = await canSeeBookIssues();
+  const issues = showIssues && query?.tab === "issues" ? await loadBookIssues(slug).catch(() => null) : null;
   return (
     <BookDetailView
       initial={detail}
       settings={settings ? <BookSettingsForm slug={slug} title={named ? detail.row.title : null} initialText={stringifySettingsJson(settings)} /> : null}
       vectorMapHref={hasMap ? vectorMapBookHref(slug) : null}
       reviewHref={hasReview ? reviewHref(slug) : null}
+      showIssues={showIssues}
+      issuesTab={showIssues && query?.tab === "issues" ? <IssuesTab slug={slug} issues={issues} /> : null}
+      stepsPage={issueStepsPage(slug, query?.open)}
     />
   );
 }

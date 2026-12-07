@@ -6,7 +6,7 @@ export type Tab<K extends string = string> = { key: K; label: string };
 
 export type RunTabKey = "pages" | "steps" | "updates" | "training" | "chain";
 export type DashboardTabKey = "phase2" | "books";
-export type DetailTabKey = "pages" | "steps" | "training";
+export type DetailTabKey = "pages" | "steps" | "training" | "issues";
 
 const RUN_TABS: Tab<RunTabKey>[] = [
   { key: "pages", label: "Pages" },
@@ -25,6 +25,7 @@ export const DETAIL_TABS: Tab<DetailTabKey>[] = [
   { key: "pages", label: "Pages" },
   { key: "steps", label: "Steps" },
   { key: "training", label: "Training monitor" },
+  { key: "issues", label: "Issues" },
 ];
 
 /** The facts of a list that decide its tabs. */
