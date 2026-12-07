@@ -30,13 +30,13 @@ function Summary({ f, known, to }: { f: Fold; known: boolean; to: DashTarget }) 
         </span>
       ) : null}
       {f.titleJa ? (
-        <span lang="ja" className="font-ja text-sm text-muted">
+        <span lang="ja" className="font-ja text-sm text-muted" data-fold-facts>
           {f.titleJa}
         </span>
       ) : null}
-      {text ? <span className="text-sm text-muted">{text}</span> : null}
+      {text ? <span className="text-sm text-muted" data-fold-facts>{text}</span> : null}
       {progress ? (
-        <span className="text-sm text-muted" data-fold-progress>
+        <span className="text-sm text-muted" data-fold-progress data-fold-facts>
           {progress}
         </span>
       ) : null}
@@ -68,7 +68,7 @@ function FoldView({ f, approved, known, openId, to }: { f: Fold; approved: boole
     // Unit VW77e: the fold of a book (f.toc) loads its table of contents when it opens. The row of the book shows above the rows (the head, as in a year fold).
     const head = f.toc && f.head ? (
       <ul className="mb-2 grid gap-2">
-        <WorkItem r={f.head} approved={approved} compact={false} to={to} />
+          <WorkItem r={f.head} approved={approved} compact={false} to={to} chapterNote={f.note} partTitleJa={f.titleJa !== f.head.work.titleJa ? f.titleJa : undefined} />
       </ul>
     ) : undefined;
     return (

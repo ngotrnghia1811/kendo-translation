@@ -293,7 +293,7 @@ await check("ToC: the fold line counts the agent pages of the book (2 of 30 page
 });
 await check("ToC: the head row of the fold is the /translate work row of the book", () => {
   assert.match(rowHtml(html, "made_toc_book"), /href="\/translate\/made_toc_book"/);
-  assert.match(rowHtml(html, "made_toc_book"), /data-book-meta="true">Toc Author · 1999 · 30 pages</);
+  assert.match(rowHtml(html, "made_toc_book"), /data-book-meta="true">Toc Author · 1999 · 30 pages · 3 chapters</);
 });
 await check("ToC: a closed ToC fold sends no rows, and its no-script link opens /translate?open=toc-<book>", () => {
   assert.doesNotMatch(html, /data-toc-row=/);

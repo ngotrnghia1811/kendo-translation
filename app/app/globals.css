@@ -565,6 +565,32 @@ button.border-line:not(.bg-accent):not([aria-pressed]):not([role="tab"]) {
   }
 }
 
+/* VW151: the open book supplies one background for its summary, card, and chapter rows. */
+:where(main) details[open][data-fold-book] {
+  background-color: var(--open-deep);
+  color: var(--foreground);
+}
+:where(main) details[open][data-fold-book] > summary,
+:where(main) details[open][data-fold-book] > [data-fold-body] > ul > [data-book] {
+  background-color: transparent;
+}
+:where(main) details[open][data-fold-book] > summary > [data-fold-facts] {
+  display: none;
+}
+:where(main) details[open][data-fold-book] > [data-fold-body] > [role="alert"] {
+  color: var(--hl-bad);
+}
+@media print {
+  :where(main) details[open][data-fold-book] {
+    --open-deep: #ffffff;
+    --foreground: #1f1d1a;
+    --muted: #6b665d;
+    --accent: #7a1f1f;
+    --title: #7a1f1f;
+    --hl-bad: #991b1b;
+  }
+}
+
 /* Unit VW115 (Q-A 3:94.2 row 6): the Loading pop-up. One small box at the top center with the text "Loading…" and a turning circle.
    It stays invisible for the first 0.15 s (animation-delay, set in components/LoadingPopup.tsx from LOADING_DELAY_MS), so a fast move shows nothing.
    It never takes a click. Colors come from the theme variables: the text is --foreground on --background (7 to 1 or more in all 5 themes). */

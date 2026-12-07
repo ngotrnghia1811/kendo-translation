@@ -33,13 +33,13 @@ function textLink(r: WorkRow, approved: boolean): { href: string; label: string;
   return null;
 }
 
-export function WorkItem({ r, approved, compact, to = "read" }: { r: WorkRow; approved: boolean; compact: boolean; to?: DashTarget }) {
+export function WorkItem({ r, approved, compact, to = "read", chapterNote, partTitleJa }: { r: WorkRow; approved: boolean; compact: boolean; to?: DashTarget; chapterNote?: string; partTitleJa?: string }) {
   // Unit VW112 (Q-A 3:78.4 row 2): the human translation view /translate draws its own work row with the same fold tree.
-  if (to === "translate") return <TranslateWork r={r} compact={compact} />;
+  if (to === "translate") return <TranslateWork r={r} compact={compact} chapterNote={chapterNote} partTitleJa={partTitleJa} />;
   const w = r.work;
   const title = w.titleEn || w.titleJa || `Web article ${w.slug}`;
   const link = textLink(r, approved);
-  const facts = [w.author, w.kind === "web-article" ? w.webDate : w.year, w.kind === "web-article" ? "" : r.pages ? `${r.pages} pages` : ""].filter(Boolean).join(" · ");
+  const facts = [w.author, w.kind === "web-article" ? w.webDate : w.year, w.kind === "web-article" ? "" : r.pages ? `${r.pages} pages` : "", chapterNote].filter(Boolean).join(" · ");
   return (
     <li data-book={w.slug} data-kind={w.kind} className={compact ? "border-b border-line/60 py-2" : "rounded border border-line bg-white p-3"}>
       <p className={compact ? "font-medium leading-snug" : "text-base font-semibold leading-snug"}>
@@ -51,6 +51,7 @@ export function WorkItem({ r, approved, compact, to = "read" }: { r: WorkRow; ap
             {w.titleJa}
           </span>
         ) : null}
+        {partTitleJa ? <span lang="ja" className="font-ja ml-2 text-sm font-normal text-muted">{partTitleJa}</span> : null}
         <OfflineMark slug={w.slug} />
       </p>
       {facts ? <p className="text-sm text-muted">{facts}</p> : null}

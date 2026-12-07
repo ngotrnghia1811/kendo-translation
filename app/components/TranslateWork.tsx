@@ -11,12 +11,12 @@ import { agentLine, metadataLine, monitorText, translateHref } from "@/lib/trans
  * Lines: title, Japanese title, file name (equal titles only), metadata, "Agent translation: n of m pages", Monitor facts (files mode only).
  * No "use client" marker and no server code, so the month fold (a client component) draws it too.
  */
-export default function TranslateWork({ r, compact }: { r: WorkRow; compact: boolean }) {
+export default function TranslateWork({ r, compact, chapterNote, partTitleJa }: { r: WorkRow; compact: boolean; chapterNote?: string; partTitleJa?: string }) {
   const w = r.work;
   const names = bookNames(w.slug, w.titleEn, w.titleJa);
   const staff = w.staff;
   const opens = staff?.opens ?? false;
-  const meta = metadataLine(w, r.pages);
+  const meta = [metadataLine(w, r.pages), chapterNote].filter(Boolean).join(" · ");
   const titleClass = "inline-flex min-h-[44px] items-center md:min-h-0";
   const title = (
     <span lang={names.mainLang || undefined} className={names.mainLang ? "font-ja" : undefined}>
@@ -41,6 +41,7 @@ export default function TranslateWork({ r, compact }: { r: WorkRow; compact: boo
           {names.sub}
         </p>
       ) : null}
+      {partTitleJa ? <p lang="ja" className="font-ja text-xs text-muted">{partTitleJa}</p> : null}
       {staff?.showFile ? (
         <p className="text-xs text-muted" data-book-file>
           {w.slug}
