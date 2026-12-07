@@ -21,6 +21,7 @@ import { sumTokens, tokenCounts, type TokenCounts, type TokenSum } from "./token
 // Unit VW135 (Q-A 3:164.3 R2): the model lines of a Running row. lib/model-lines.ts has no import, so there is no import cycle.
 import { modelLines, type ModelLine } from "./model-lines";
 import { criticNoteText, type CriticCount } from "./critic-count"; // unit VW135 R3 (D2 count, Q-A 3:165.4)
+import { runningCriticNoteText } from "./critic-running-note"; // unit VW150 (Q-A 3:29.2 row 1)
 
 export const HEARTBEAT_S = 30; // store.py:31
 export const STALE_S = 120; // store.py:32. A heartbeat older than this means the process is gone.
@@ -671,6 +672,11 @@ function statusRow(f: BookFacts, st: StatusFile, now: number): MonitorRow {
       // Owner change of D2 (Q-A 3:165.4 "Change D2: add a count"): status.json keeps only the last error, so the count comes from history.jsonl (f.criticCount, lib/critic-count.ts).
       // [unit default VW135] With no count (no history file, or no proof in it) the sentence says "A critic call failed on ..." and gives no number.
       r.criticNote = criticNoteText(pageShort(le.page), asStr(le.box) ?? "", f.criticCount ?? null);
+    } else if ((key === "running" || key === "running-pause") && acceptedCriticError(le, st.fail_pages)) {
+      // Unit VW150 (Q-A 3:29.2 rows 1 and 2, dev reports 20261203-143304-b7143c and 20261205-194525-9256f9): a Running row whose last error is a failed critic call of a page
+      // that is not in fail_pages shows the grey sentence, no red line. The run went on, the page was accepted. Every other error keeps the red line (row 2).
+      // [unit default VW150] No count: status.json keeps only the last error and the loader reads history.jsonl for a Completed book only (book-status.ts).
+      r.criticNote = runningCriticNoteText(pageShort(le.page), asStr(le.box) ?? "");
     } else {
       r.error = errorLine(le.page, le.box, lt);
       r.errorCount = 1;

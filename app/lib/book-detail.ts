@@ -12,6 +12,7 @@ import { placeText } from "./book-run-rules";
 import { passCounts, readBookRuns } from "./book-runs";
 import { bookStore, bookWatch, showsWatch, watchListStamp } from "./run-store"; // unit VW85 (Q-A 3:26.3)
 import { loadOverflowRows } from "./run-store-load"; // unit VW85
+import { keptLastErrorText } from "./last-error-kept"; // unit VW150 (Q-A 3:29.2 row 2)
 import {
   critiqueRows,
   modelsText,
@@ -303,6 +304,11 @@ export async function loadBookDetail(slug: string, nowMs: number = Date.now()): 
 
   let lastError: LastError | null = null;
   if (row.error) lastError = { text: row.error, file: row.errorFile, epoch: parseUtcIso(rec(status?.last_error)?.utc) };
+  else if (row.criticNote && (row.key === "running" || row.key === "running-pause")) {
+    // Unit VW150 (Q-A 3:29.2 row 2): the Monitor row shows the grey sentence, but the box "Last error" of this page keeps the error as before.
+    const kept = keptLastErrorText(rec(status?.last_error));
+    if (kept) lastError = { text: kept, file: row.errorFile, epoch: parseUtcIso(rec(status?.last_error)?.utc) };
+  }
 
   const { lists, folders: listFolders } = await loadLists(slug);
   // The page folders of parts 6 and 7: the current run of a real book (page records), else the page rows of the lists.

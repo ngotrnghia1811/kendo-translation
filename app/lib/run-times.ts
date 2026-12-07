@@ -115,7 +115,8 @@ export function runTimesTitle(rt: RunTimes, now: number, key: LabelKey): string 
     }
     latest += ".";
   }
-  const range = rt.pagesThisRun && rt.firstPage && rt.lastPage ? ` (${rt.firstPage} to ${rt.lastPage})` : "";
+  // Unit VW147 tweak (Q-A 3:27.4 "Fix the hover text"): a run of one page shows "(p066)", not "(p066 to p066)".
+  const range = rt.pagesThisRun && rt.firstPage && rt.lastPage ? (rt.firstPage === rt.lastPage ? ` (${rt.firstPage})` : ` (${rt.firstPage} to ${rt.lastPage})`) : "";
   const total = rt.pagesDone === null || rt.pagesTotal === null ? "not known" : `${rt.pagesDone} of ${rt.pagesTotal}`;
   return [
     latest,
