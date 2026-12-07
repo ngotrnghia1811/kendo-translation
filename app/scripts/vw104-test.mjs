@@ -676,16 +676,16 @@ await check("migration file: the header cites the owner picks, VISION 15.26.9, t
 });
 
 // Unit VW118 added migration 1793300017. Unit VW120 added migration 1793300018: the folder holds 19 files, and the file of this unit is the third from last.
-// Unit VW126 added migration 1793300019 (the dictionary): the folder holds 20 files, so every position from the end moves by one.
-await check("folders: 20 migration files with unique timestamps (the file of this unit is the fourth from last), and the file names of the other 18 are not changed", () => {
+// Unit VW126 added migration 1793300019 (the dictionary). Unit VW152 added 1793300020 (the reader pins): the folder holds 21 files.
+await check("folders: 21 migration files with unique timestamps (the file of this unit is the fifth from last), and the file names of the other 20 are not changed", () => {
   const files = readdirSync(path.join(pbDir, "pb_migrations")).filter((f) => f.endsWith(".js")).sort();
-  assert.equal(files.length, 20); // unit VW126
-  assert.equal(files.at(-1), "1793300019_v2_dictionary.js"); // unit VW126
-  assert.equal(files.at(-2), "1793300018_v2_view_links.js");
-  assert.equal(files.at(-3), "1793300017_v2_visual_issues.js");
-  assert.equal(files.at(-4), MIG);
-  assert.equal(files.at(-5), "1793300015_v2_sign_up_address.js");
-  assert.equal(new Set(files.map((f) => f.split("_")[0])).size, 20);
+  assert.equal(files.length, 21); // unit VW152
+  assert.equal(files.at(-1), "1793300020_v2_reader_pins.js"); assert.equal(files.at(-2), "1793300019_v2_dictionary.js"); // unit VW152
+  assert.equal(files.at(-3), "1793300018_v2_view_links.js");
+  assert.equal(files.at(-4), "1793300017_v2_visual_issues.js");
+  assert.equal(files.at(-5), MIG);
+  assert.equal(files.at(-6), "1793300015_v2_sign_up_address.js");
+  assert.equal(new Set(files.map((f) => f.split("_")[0])).size, 21);
   assert.equal(files[0], "1793300000_v2_users_rules.js");
 });
 

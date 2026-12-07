@@ -11,7 +11,7 @@ import { agentLine, metadataLine, monitorText, translateHref } from "@/lib/trans
  * Lines: title, Japanese title, file name (equal titles only), metadata, "Agent translation: n of m pages", Monitor facts (files mode only).
  * No "use client" marker and no server code, so the month fold (a client component) draws it too.
  */
-export default function TranslateWork({ r, compact, chapterNote, partTitleJa }: { r: WorkRow; compact: boolean; chapterNote?: string; partTitleJa?: string }) {
+export default function TranslateWork({ r, compact, chapterNote, partTitleJa, pin }: { r: WorkRow; compact: boolean; chapterNote?: string; partTitleJa?: string; pin?: React.ReactNode }) {
   const w = r.work;
   const names = bookNames(w.slug, w.titleEn, w.titleJa);
   const staff = w.staff;
@@ -24,7 +24,8 @@ export default function TranslateWork({ r, compact, chapterNote, partTitleJa }: 
     </span>
   );
   return (
-    <li data-book={w.slug} data-kind={w.kind} data-translate-work className={compact ? "border-b border-line/60 py-2" : "rounded border border-line bg-white p-3"}>
+    <li data-book={w.slug} data-kind={w.kind} data-translate-work className={pin ? "relative min-h-[44px] border-b border-line/60 py-2 pe-14 [overflow-wrap:anywhere]" : compact ? "border-b border-line/60 py-2" : "rounded border border-line bg-white p-3"}>
+      {pin ? <span className="absolute inset-e-2 top-0.5">{pin}</span> : null}
       <p className={compact ? "font-medium leading-snug" : "text-base font-semibold leading-snug"}>
         {opens ? (
           <Link href={translateHref(w.slug)} title={names.hover || undefined} className={`${titleClass} text-accent underline`} data-book-link data-book-title>

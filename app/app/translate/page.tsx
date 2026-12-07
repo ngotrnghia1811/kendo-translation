@@ -9,6 +9,7 @@ import { agentFoldLine } from "@/lib/translate-dash";
 import { loadTranslateDashboard, translateTocRows } from "@/lib/translate-dash-load";
 import { Pane, PaneCog, PaneSettingsProvider } from "@/components/PaneSettings";
 import { loadPaneSettings, readTheme } from "@/lib/theme";
+import { loadBookPreferences } from "@/lib/reader-pins-pb";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,7 @@ export default async function TranslateList({ searchParams }: { searchParams: Pr
   }
   const dash = { ...full, folds: lazyMonths(folds, openId) };
   const t = dash.totals;
-  const panes = await loadPaneSettings(s.token, s.user.id);
+  const [panes, preferences] = await Promise.all([loadPaneSettings(s.token, s.user.id), !search && dash.folds.some((f) => f.id === "books") ? loadBookPreferences(s) : null]);
   return (
     <PaneSettingsProvider initial={panes} theme={await readTheme()}>
       <HtvBar name={s.user.name} email={s.user.email} role={s.user.role} />
@@ -80,7 +81,7 @@ export default async function TranslateList({ searchParams }: { searchParams: Pr
                 {monitorNote}
               </p>
             ) : null}
-            <ReaderList dash={dash} approved openId={openId} to="translate" />
+            <ReaderList dash={dash} approved openId={openId} to="translate" preferences={preferences} />
           </>
         )}
       </Pane>

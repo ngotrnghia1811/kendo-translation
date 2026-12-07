@@ -188,13 +188,13 @@ await check("pageLabelOf (Q-A 3:17.4): the book title, not the folder name, for 
 
 const migrationDir = path.resolve(app, "../data/scripts/pocketbase/pb_migrations");
 const migrationFile = path.join(migrationDir, "1793300017_v2_visual_issues.js");
-// Unit VW126 added migration 1793300019 (the dictionary), so the file of this unit is the third newest one.
-await check("the migration file 1793300017 exists, it is the third newest one (unit VW120 added 1793300018, unit VW126 added 1793300019), and it holds the owner words and the rules in its header", () => {
+// Unit VW126 added migration 1793300019 (the dictionary). Unit VW152 added 1793300020 (the reader pins), so the file of this unit is the fourth newest one.
+await check("the migration file 1793300017 exists, it is the fourth newest one (unit VW120 added 1793300018, unit VW126 added 1793300019, unit VW152 added 1793300020), and it holds the owner words and the rules in its header", () => {
   assert.ok(existsSync(migrationFile), migrationFile);
   const files = readdirSync(migrationDir).filter((f) => f.endsWith(".js")).sort();
-  assert.equal(files[files.length - 3], "1793300017_v2_visual_issues.js"); // unit VW126
-  assert.equal(files[files.length - 2], "1793300018_v2_view_links.js");
-  assert.equal(files[files.length - 1], "1793300019_v2_dictionary.js"); // unit VW126
+  assert.equal(files[files.length - 4], "1793300017_v2_visual_issues.js"); // unit VW152
+  assert.equal(files[files.length - 3], "1793300018_v2_view_links.js");
+  assert.equal(files[files.length - 2], "1793300019_v2_dictionary.js"); assert.equal(files[files.length - 1], "1793300020_v2_reader_pins.js"); // unit VW152
   const src = readFileSync(migrationFile, "utf8");
   assert.ok(src.includes("Add a visual-issue tool"), "owner words");
   assert.ok(src.includes("Q-A 3:98.5") && src.includes("Q-A 3:99.5"));

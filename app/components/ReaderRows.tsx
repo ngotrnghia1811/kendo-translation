@@ -33,15 +33,16 @@ function textLink(r: WorkRow, approved: boolean): { href: string; label: string;
   return null;
 }
 
-export function WorkItem({ r, approved, compact, to = "read", chapterNote, partTitleJa }: { r: WorkRow; approved: boolean; compact: boolean; to?: DashTarget; chapterNote?: string; partTitleJa?: string }) {
+export function WorkItem({ r, approved, compact, to = "read", chapterNote, partTitleJa, pin }: { r: WorkRow; approved: boolean; compact: boolean; to?: DashTarget; chapterNote?: string; partTitleJa?: string; pin?: React.ReactNode }) {
   // Unit VW112 (Q-A 3:78.4 row 2): the human translation view /translate draws its own work row with the same fold tree.
-  if (to === "translate") return <TranslateWork r={r} compact={compact} chapterNote={chapterNote} partTitleJa={partTitleJa} />;
+  if (to === "translate") return <TranslateWork r={r} compact={compact} chapterNote={chapterNote} partTitleJa={partTitleJa} pin={pin} />;
   const w = r.work;
   const title = w.titleEn || w.titleJa || `Web article ${w.slug}`;
   const link = textLink(r, approved);
   const facts = [w.author, w.kind === "web-article" ? w.webDate : w.year, w.kind === "web-article" ? "" : r.pages ? `${r.pages} pages` : "", chapterNote].filter(Boolean).join(" · ");
   return (
-    <li data-book={w.slug} data-kind={w.kind} className={compact ? "border-b border-line/60 py-2" : "rounded border border-line bg-white p-3"}>
+    <li data-book={w.slug} data-kind={w.kind} className={pin ? "relative min-h-[44px] border-b border-line/60 py-2 pe-14 [overflow-wrap:anywhere]" : compact ? "border-b border-line/60 py-2" : "rounded border border-line bg-white p-3"}>
+      {pin ? <span className="absolute inset-e-2 top-0.5">{pin}</span> : null}
       <p className={compact ? "font-medium leading-snug" : "text-base font-semibold leading-snug"}>
         <Link href={`/read/${encodeURIComponent(w.slug)}`} className="hover:underline" data-book-link>
           {title}

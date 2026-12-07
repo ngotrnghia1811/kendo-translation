@@ -11,6 +11,7 @@ import { foldProgress } from "@/lib/reader-translated";
 import { DASHBOARD_TITLE, WAITING } from "@/lib/reader-types";
 import { OfflineGuard } from "@/components/OfflineBits";
 import { mustClearOffline } from "@/lib/offline-copy";
+import { loadBookPreferences } from "@/lib/reader-pins-pb";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,7 @@ export default async function ReadList({ searchParams }: { searchParams: Promise
     }
   }
   const dash = { ...full, folds: lazyMonths(folds, openId) };
+  const preferences = !search && dash.folds.some((f) => f.id === "books") ? await loadBookPreferences(s) : null;
   const known = dash.visible.every((w) => w.known);
   const t = dash.totals;
   return (
@@ -71,7 +73,7 @@ export default async function ReadList({ searchParams }: { searchParams: Promise
           <p className="mb-3 text-sm text-muted" data-dashboard-total>
             {t.works.toLocaleString("en-US")} works, {t.pages.toLocaleString("en-US")} pages.{known ? ` ${foldProgress(t.translated, t.pages)}.` : ""}
           </p>
-          <ReaderList dash={dash} approved={s.user.approved} openId={openId} />
+          <ReaderList dash={dash} approved={s.user.approved} openId={openId} preferences={preferences} />
         </>
       )}
     </>
