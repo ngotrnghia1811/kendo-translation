@@ -817,7 +817,7 @@ Routes and addresses:
 
 - `/monitor/<book>/steps`: the step view of one book run (unit VW85). `/monitor/paired-dataset/steps` sends you to `/monitor/phase-2`.
 - `/api/monitor/phase-2`, `/api/monitor/phase-2/step` and `/api/monitor/phase-2/box` also take `?book=` or `?list=` for a book run.
-- `?tab=`: run view `pages`, `steps`, `updates`, `training`, `chain`. Monitor dashboard `phase2`, `books`. Details view `pages`, `steps`, `training` (unit VW99).
+- `?tab=`: run view `pages`, `steps`, `updates`, `training`, `chain`. Monitor dashboard `phase2`, `books`. Details view `pages`, `steps`, `training` (unit VW99), `issues` (unit VW145, admins on this Mac only).
 
 Environment key on the app host (unit VW102):
 
