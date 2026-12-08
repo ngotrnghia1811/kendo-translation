@@ -3,9 +3,15 @@ import assert from "node:assert/strict";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { checker, installAppHooks, jl, madeUpRoot } from "./vw-test-kit.mjs";
+import { registerHooks } from "node:module";
 
 const app = path.resolve(import.meta.dirname, "..");
 installAppHooks(app);
+// VW156: the disk copy is absent in these memory-only checks.
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier === "./scan-disk") return { url: "data:text/javascript,export const scanDiskStore = () => ({ read: async () => null, write: async () => {} });", shortCircuit: true };
+  return next(specifier, context);
+} });
 const { check, done } = checker();
 const SC = await import("../lib/scan-cache.ts");
 const { cachedScanSwr, clearScanSwr, SCAN_SWR_TTL_MS } = await import("../lib/scan-swr.ts");
@@ -369,7 +375,7 @@ await check("R8: clearScanCache clears the new cache so the next files list scan
 await check("Sources: cached list uses the new helper, old exports stay, and the new file has no cycle or timer", async () => {
   const read = (file) => fs.readFile(path.join(app, "lib", file), "utf8");
   const [runs, old, swr] = await Promise.all([read("htv-runs.ts"), read("scan-cache.ts"), read("scan-swr.ts")]);
-  assert.match(runs, /function listFinishedPagesCached\([^\n]+\n[^}]+cachedScanSwr\(`finished-folders\\u0000\$\{dataDir\}`, \(\) => scanFinishedFolders\(\)\)/);
+  assert.match(runs, /function listFinishedPagesCached\([^\n]+\n[^}]+cachedScanSwr\(`finished-folders\\u0000\$\{dataDir\}`, \(\) => scanFinishedFolders\(\), \{/);
   assert.match(old, /export function cachedScan\b/);
   assert.match(old, /export const SCAN_TTL_MS\b/);
   assert.equal(SC.SCAN_TTL_MS, 30_000);

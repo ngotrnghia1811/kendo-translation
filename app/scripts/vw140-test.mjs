@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { checker, installAppHooks, jl, madeUpRoot } from "./vw-test-kit.mjs";
+import { registerHooks } from "node:module";
 
 const app = path.resolve(import.meta.dirname, "..");
 let fetchLog = [];
@@ -27,6 +28,11 @@ if (!process.env.TMPDIR) {
   process.env.TMPDIR = fallbackTmp;
 }
 installAppHooks(app);
+// VW156: the disk copy is absent in these memory-only checks.
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier === "./scan-disk") return { url: "data:text/javascript,export const scanDiskStore = () => ({ read: async () => null, write: async () => {} });", shortCircuit: true };
+  return next(specifier, context);
+} });
 const { check, done } = checker();
 
 const SC = await import("../lib/scan-cache.ts");

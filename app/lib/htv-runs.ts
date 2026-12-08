@@ -5,6 +5,7 @@ import { bookTitle } from "./books";
 import { loadFilesFacts } from "./htv-files-titles";
 import { panelBookTitles } from "./htv-book-titles"; // Unit VW111 (Q-A 3:76.2): the titles of the books that the panel names.
 import { dataRoot, loadConfig } from "./config";
+import { scanDiskStore, type FolderRuns } from "./scan-disk";
 import { cachedScanSwr } from "./scan-swr";
 import { folderToPageId } from "./format";
 import { isSafeSegment, PathError, resolveInside } from "./safe-path";
@@ -102,20 +103,16 @@ export async function listFinishedPages(marks: Map<string, string>, token: strin
  * Same list as listFinishedPages, for the book list `/translate` only (unit VW140, Q-A 3:179.1 part C).
  * Unit VW155 (Q-A 3:37.3 rows S1 and S2): in files mode the scan stays fresh for 30 seconds after the load ends.
  * After that, the last good scan shows at once while a new scan runs. A new run can show on a later visit.
+ * Unit VW156 (Q-A 3:40.7, 3:41.1 rows D1 to D8): after a restart, the saved result shows at once.
  * The marks apply after the scan, so a new run mark shows at once.
  * The source "pocketbase" has no scan to keep and reads as before.
  */
 export async function listFinishedPagesCached(marks: Map<string, string>, token: string): Promise<HtvPageRow[]> {
   if (await fromServer()) return listFinishedPagesFromServer(marks, token);
   const dataDir = await dataRoot();
-  return filesRows(await cachedScanSwr(`finished-folders\u0000${dataDir}`, () => scanFinishedFolders()), marks);
-}
-
-/** One page folder with at least one finished run (files mode). */
-interface FolderRuns {
-  slug: string;
-  page: string;
-  runs: HtvRun[];
+  return filesRows(await cachedScanSwr(`finished-folders\u0000${dataDir}`, () => scanFinishedFolders(), {
+    disk: scanDiskStore(dataDir),
+  }), marks);
 }
 
 /**
