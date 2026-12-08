@@ -1,5 +1,6 @@
 import "server-only";
 import { statSync } from "node:fs";
+import { clearScanSwr } from "./scan-swr";
 
 /*
  * Unit VW140 (Q-A 3:179.1 "A, B and a scan cache for the list"): small memory caches that cut the number of `await` calls
@@ -96,4 +97,5 @@ export function cachedScan<T>(key: string, load: () => Promise<T>, now: number =
 /** For tests. */
 export function clearScanCache(): void {
   scans.clear();
+  clearScanSwr();
 }
