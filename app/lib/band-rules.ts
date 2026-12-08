@@ -165,3 +165,12 @@ export function profileLine(info: Pick<BandInfo, "role" | "email" | "approved">)
 
 /** Sign out goes to the sign-in page of the view that the person leaves (the old HtvBar and ReaderBar rule). */
 export const signOutTarget = (path: string): string => (/^\/translate(\/|$)/.test(path) ? "/translate/sign-in" : "/sign-in");
+
+// Unit VW158 (Q-A 3:41.4): do not repeat the link to the open sign-in or sign-up page.
+export function signedOutButtons(path: string, info: Pick<BandInfo, "signedIn" | "link">): MenuItem[] {
+  if (info.signedIn || info.link) return [];
+  const buttons: MenuItem[] = [];
+  if (!/^\/(sign-in|translate\/sign-in)(\/|$)/.test(path)) buttons.push({ href: signOutTarget(path), label: "Sign in" });
+  if (!/^\/sign-up(\/|$)/.test(path)) buttons.push({ href: "/sign-up", label: "Create an account" });
+  return buttons;
+}

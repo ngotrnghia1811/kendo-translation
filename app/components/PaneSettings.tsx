@@ -1,5 +1,6 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   CONTRAST_WARN,
   EMPTY_SETTINGS,
@@ -23,6 +24,7 @@ import {
   colorKey,
   THEME_LABELS,
 } from "@/lib/htv-settings";
+import { clearPaneSettings, setPaneSettings } from "@/lib/pane-settings-store";
 import { THEME_EVENT } from "./ThemeSwitch";
 
 // Settings cog of the panes (unit UXC step E, round 59). Round 58 answer 5 (Q-A 2026-10-28 l203): "Every pane should have a setting cog button for customization".
@@ -31,7 +33,7 @@ import { THEME_EVENT } from "./ThemeSwitch";
 // pane in its header row (HtvBook), the book index and the TL_3 information panel show one cog in their own header, and no row holds a cog.
 // The same account record also keeps the view choice and the state of the two side panels (key ui, round 61 answers 3 and 4).
 // The settings stay in the account (collection user_settings, route /api/htv/settings). A change applies at once and saves 800 ms after the last change.
-// A custom color belongs to one theme (light or dark). The cog shows a warning when the text and background colors have a contrast below 4.5 to 1.
+// A custom color belongs to one theme (light or dark). The fields show a warning when the text and background colors have a contrast below 4.5 to 1.
 
 const SAVE_DELAY_MS = 800; // VISION-viewer 15.16.4
 
@@ -160,7 +162,17 @@ export function useJaShare(): number {
   return ja ?? (ag !== undefined ? 100 - ag : SHARE_LIMITS.default);
 }
 
-// ---------------------------------------------------------------- the cog
+// Unit VW158 (Q-A 3:41.3): the band fields use the same pane state as the screen.
+export function PaneSettingsRegistration({ ids }: { ids: readonly PaneId[] }) {
+  const owner = useId();
+  const path = usePathname() ?? "/";
+  const value = usePaneCtx();
+  useEffect(() => {
+    setPaneSettings({ owner, path, ids, fields: (id) => <PaneCtx.Provider value={value}><PaneFields id={id} /></PaneCtx.Provider> });
+  }, [owner, path, ids, value]);
+  useEffect(() => () => clearPaneSettings(owner), [owner]);
+  return null;
+}
 
 function Row({ label, children, htmlFor }: { label: string; children: React.ReactNode; htmlFor?: string }) {
   return (
@@ -168,7 +180,7 @@ function Row({ label, children, htmlFor }: { label: string; children: React.Reac
       <label className="block text-xs text-muted" htmlFor={htmlFor}>
         {label}
       </label>
-      <div className="mt-0.5 flex items-center gap-2">{children}</div>
+      <div className="mt-0.5 flex flex-wrap items-center gap-2">{children}</div>
     </div>
   );
 }
@@ -178,9 +190,9 @@ function ColorRow({ id, label, field }: { id: PaneId; label: string; field: "col
   const set = settings.panes[id]?.[field]?.[colorKey(theme)];
   const fallback = field === "color" ? THEME_DEFAULT_COLORS[theme].text : THEME_DEFAULT_COLORS[theme].bg;
   return (
-    <Row label={`${label} (${THEME_LABELS[theme] + " theme"})`} htmlFor={`cog-${id}-${field}`}>
+    <Row label={`${label} (${THEME_LABELS[theme] + " theme"})`} htmlFor={`pane-${id}-${field}`}>
       <input
-        id={`cog-${id}-${field}`}
+        id={`pane-${id}-${field}`}
         type="color"
         value={set ?? fallback}
         onChange={(e) => update(id, (s) => ({ ...s, [field]: { ...(s[field] ?? {}), [colorKey(theme)]: e.target.value } }))}
@@ -209,30 +221,12 @@ function ColorRow({ id, label, field }: { id: PaneId; label: string; field: "col
   );
 }
 
-export function PaneCog({ id, align = "right" }: { id: PaneId; align?: "left" | "right" }) {
+export function PaneFields({ id }: { id: PaneId }) {
   const { settings, theme, update, edit, reset, resetAll, saveNote } = usePaneCtx();
   const share = useJaShare();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const s = settings.panes[id];
   const def = PANE_DEFAULTS[id];
   const ratio = paneContrast(s, theme);
-
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
 
   const font: FontName = s?.font ?? def.font;
   const size = s?.size ?? def.size;
@@ -242,28 +236,14 @@ export function PaneCog({ id, align = "right" }: { id: PaneId; align?: "left" | 
   const width = id === "tl3" ? (s?.width ?? TL3_WIDTH.default) : id === "ja" ? share : 100 - share;
 
   return (
-    <div ref={box} className="relative inline-block" data-cog-pane={id}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-label={`Settings of the pane: ${PANE_LABELS[id]}`}
-        title={`Settings: ${PANE_LABELS[id]}`}
-        // Unit VW112 (Q-A 3:78.4 note): the open cog gets the highlight color. The utility beats bg-white, which the shared rule in globals.css cannot.
-        className={"rounded border border-line bg-white px-1.5 text-sm leading-5 hover:bg-stone-100 aria-expanded:bg-open " + (s ? "text-accent" : "text-muted")}
-        data-cog={id}
-      >
-        ⚙
-      </button>
-      {open ? (
-        <div role="dialog" aria-label={`Settings of the pane: ${PANE_LABELS[id]}`} className={`absolute ${align === "left" ? "left-0" : "right-0"} top-7 z-30 w-64 rounded border border-line bg-white p-3 text-sm font-sans text-foreground shadow-lg`} data-cog-box={id}>
+    <div className="mt-3 min-w-0 font-sans" data-pane-fields={id}>
           <div className="font-semibold">{PANE_LABELS[id]}</div>
-          <Row label="Font" htmlFor={`cog-${id}-font`}>
+          <Row label="Font" htmlFor={`pane-${id}-font`}>
             <select
-              id={`cog-${id}-font`}
+              id={`pane-${id}-font`}
               value={font}
               onChange={(e) => update(id, (x) => ({ ...x, font: e.target.value as FontName }))}
-              className="w-full rounded border border-line bg-white px-1.5 py-0.5"
+              className="w-full min-w-0 rounded border border-line bg-white px-1.5 py-0.5"
             >
               {PANE_FONTS[id].map((f) => (
                 <option key={f} value={f}>
@@ -272,9 +252,9 @@ export function PaneCog({ id, align = "right" }: { id: PaneId; align?: "left" | 
               ))}
             </select>
           </Row>
-          <Row label={`Font size: ${size} px`} htmlFor={`cog-${id}-size`}>
+          <Row label={`Font size: ${size} px`} htmlFor={`pane-${id}-size`}>
             <input
-              id={`cog-${id}-size`}
+              id={`pane-${id}-size`}
               type="range"
               min={SIZE_LIMITS.min}
               max={SIZE_LIMITS.max}
@@ -284,9 +264,9 @@ export function PaneCog({ id, align = "right" }: { id: PaneId; align?: "left" | 
               className="w-full"
             />
           </Row>
-          <Row label={`Line height: ${line}`} htmlFor={`cog-${id}-line`}>
+          <Row label={`Line height: ${line}`} htmlFor={`pane-${id}-line`}>
             <input
-              id={`cog-${id}-line`}
+              id={`pane-${id}-line`}
               type="range"
               min={LINE_LIMITS.min}
               max={LINE_LIMITS.max}
@@ -308,9 +288,9 @@ export function PaneCog({ id, align = "right" }: { id: PaneId; align?: "left" | 
             </p>
           )}
           {hasWidth ? (
-            <Row label={id === "tl3" ? `Width: ${width} px` : `Share of the row: ${width} percent`} htmlFor={`cog-${id}-width`}>
+            <Row label={id === "tl3" ? `Width: ${width} px` : `Share of the row: ${width} percent`} htmlFor={`pane-${id}-width`}>
               <input
-                id={`cog-${id}-width`}
+                id={`pane-${id}-width`}
                 type="range"
                 min={wLimits.min}
                 max={wLimits.max}
@@ -338,10 +318,10 @@ export function PaneCog({ id, align = "right" }: { id: PaneId; align?: "left" | 
             </Row>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => reset(id)} className="rounded border border-line px-2 py-0.5" data-cog-reset={id}>
+            <button type="button" onClick={() => reset(id)} className="rounded border border-line px-2 py-0.5" data-pane-reset={id}>
               Reset this pane
             </button>
-            <button type="button" onClick={resetAll} className="text-xs text-accent underline" data-cog-reset-all>
+            <button type="button" onClick={resetAll} className="text-xs text-accent underline" data-pane-reset-all>
               Reset all panes
             </button>
           </div>
@@ -350,13 +330,11 @@ export function PaneCog({ id, align = "right" }: { id: PaneId; align?: "left" | 
               {saveNote}
             </p>
           ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }
 
-/** A pane with its settings: the style of the pane. The cog sits in the header row of the screen, never in the pane (round 61 answer 5). */
+/** A pane with its saved style. */
 export function Pane({ id, className = "", children, lang, dataAttr }: { id: PaneId; className?: string; children: React.ReactNode; lang?: string; dataAttr?: Record<string, string> }) {
   const { style } = usePaneSetting(id);
   return (

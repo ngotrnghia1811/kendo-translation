@@ -5,7 +5,7 @@ import { INDEX_WIDTH } from "@/lib/htv-settings";
 import { SIZE_LIMITS, type SizeLimits } from "@/lib/panel-size";
 import { parsePageNumber } from "@/lib/htv-format";
 import { CollapseButton, CollapsedBar, DragHandle } from "./HtvPanelFrame";
-import { PaneCog, usePaneSetting } from "./PaneSettings";
+import { usePaneSetting } from "./PaneSettings";
 import { CornerHandle, useStoredSize } from "./PanelResize";
 import { MoveButtons, grabClass, type BarApi } from "./PanelDragBar";
 
@@ -143,7 +143,6 @@ export default function HtvIndex({
         <span className="font-semibold">Book index</span>
         <span className="flex items-center gap-1.5">
           <MoveButtons bar={reorder} name="book index panel" from="lg" />
-          <PaneCog id="list" align="left" />
           <CollapseButton id="index" name="Book index" arrow={edge === "right" ? "◀" : "▶"} onCollapse={onCollapse} />
         </span>
       </div>

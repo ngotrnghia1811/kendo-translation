@@ -19,7 +19,7 @@ export default async function AdminIssuesPage() {
   const titles = await bookTitlesOf(s.token, bookSlugsOf(issues.map((i) => i.pageUrl)));
   return (
     <>
-      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} />
+      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} noItemOpen />
       <h1 className="mb-4 text-2xl font-semibold">Visual issues</h1>
       <AdminIssues issues={issues} total={total} titles={titles} />
     </>

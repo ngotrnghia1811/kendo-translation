@@ -109,7 +109,7 @@ await check("closed and open classes of the menu box", () => {
 
 await check("monitor on, signed out: no text link in the band, one Monitor menu button, one nav, one Settings button, one header", () => {
   const html = render("/");
-  assert.equal(links(html).length, 0, "the 7 tabs are gone");
+  assert.deepEqual(links(html).map((x) => x.href), ["/sign-in", "/sign-up"], "only the account buttons are links");
   assert.equal((html.match(/<nav/g) ?? []).length, 1);
   assert.equal((html.match(/data-band-settings-open/g) ?? []).length, 1);
   assert.equal((html.match(/aria-label="Roles"/g) ?? []).length, 1);
@@ -135,7 +135,7 @@ await check("the Monitor button is open on the Monitor pages and on no other pag
 
 await check("monitor off, signed out: no link, no Monitor button, no Monitor words, the Menu button stays", () => {
   const html = render("/translate", false);
-  assert.equal(links(html).length, 0);
+  assert.deepEqual(links(html).map((x) => x.href), ["/translate/sign-in", "/sign-up"]);
   assert.ok(buttonTag(html).includes("data-menu-button"));
   assert.equal(html.includes("data-band-menu-button"), false);
   assert.equal(htmlText(html).includes("Monitor dashboard"), false);
@@ -153,7 +153,7 @@ await check("no site name in the band on any path (unit VW144 row R1: the page n
 await check("signed out with the switch off: the roles nav is empty and hidden on the phone, and Settings stays in the menu", () => {
   for (const p of ["/read", "/read/made-up-book", "/admin", "/admin/readers", "/sign-in", "/sign-up"]) {
     const html = render(p, false);
-    assert.equal(links(html).length, 0, `${p} links`);
+    assert.deepEqual(links(html).map((x) => x.href), p === "/sign-in" ? ["/sign-up"] : p === "/sign-up" ? ["/sign-in"] : ["/sign-in", "/sign-up"], `${p} links`);
     assert.ok(buttonTag(html).includes("data-menu-button"), `${p} button`);
     assert.ok(idx(html, "data-band-settings-open") > idx(html, 'id="top-menu"'), `${p} Settings in the menu`);
     assert.match(html.match(/<nav[^>]*>/)[0], /max-md:hidden/, `${p} empty nav hidden on the phone`);

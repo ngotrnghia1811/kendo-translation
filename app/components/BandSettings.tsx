@@ -6,15 +6,17 @@ import { bandButtonClass } from "./BandMenu";
 import ThemeSwitch, { useThemeSwitch } from "./ThemeSwitch";
 import { useAnchorPlace } from "./useAnchorPlace";
 import ReaderSettingsRows from "./ReaderSettingsRows";
+import PaneSettingsPicker from "./PaneSettingsPicker";
 import { BAND_SETTINGS_TABS } from "@/lib/band-settings";
 import { MD_MIN_WIDTH } from "@/lib/anchor-place";
+import { getPaneSettings, subscribePaneSettings } from "@/lib/pane-settings-store";
 import { closeSettingsPopup, getReadingSettings, getSettingsPopup, noSettings, settingsTabs, subscribeSettings, toggleSettingsPopup, type BandSettingsTab } from "@/lib/reading-settings-store";
 import type { ComponentProps } from "react";
 import type { ThemeName } from "@/lib/htv-settings";
 
 const PANEL_ID = "band-settings";
 
-export function BandSettingsPanel({ panel, theme, onPick, onClose, tabs = BAND_SETTINGS_TABS, firstTab = "theme", reading, sheet = false }: {
+export function BandSettingsPanel({ panel, theme, onPick, onClose, tabs = BAND_SETTINGS_TABS, firstTab = "theme", reading, panes, sheet = false }: {
   panel?: Ref<HTMLDivElement>;
   theme: ThemeName;
   onPick: (theme: ThemeName) => void;
@@ -22,17 +24,18 @@ export function BandSettingsPanel({ panel, theme, onPick, onClose, tabs = BAND_S
   tabs?: ReturnType<typeof settingsTabs>;
   firstTab?: BandSettingsTab;
   reading?: Pick<ComponentProps<typeof ReaderSettingsRows>, "s" | "onChange">;
+  panes?: ComponentProps<typeof PaneSettingsPicker>;
   sheet?: boolean;
 }) {
   const [selected, setTab] = useState(firstTab);
-  const tab = selected === "reading" && !reading ? "theme" : selected;
+  const tab = (selected === "reading" && !reading) || (selected === "panes" && !panes) ? "theme" : selected;
   return (
     <div ref={panel} id={PANEL_ID} role="dialog" aria-label="Settings" data-band-settings-panel
       className={"z-50 border border-line bg-white p-3 text-sm text-foreground shadow-lg " + (sheet
         ? "fixed inset-x-0 bottom-0 max-h-[85vh] overflow-auto rounded-t md:hidden"
-        : "rounded md:fixed md:right-4 md:top-14 md:w-72 max-md:mt-1" + (tab === "reading" ? " md:max-h-[85vh] md:overflow-auto" : ""))}>
+        : "rounded md:fixed md:right-4 md:top-14 md:w-72 max-md:mt-1" + (tab !== "theme" ? " md:max-h-[85vh] md:overflow-auto" : ""))}>
       <div className="mb-3 flex items-center justify-between gap-2 border-b border-line pb-2">
-        <div role="tablist" aria-label="Settings" className="flex gap-2">
+        <div role="tablist" aria-label="Settings" className={"flex gap-2" + (panes ? " flex-wrap" : "")}>
           {tabs.map(({ id, label }) => (
             <button key={id} id={`${PANEL_ID}-${id}-tab`} type="button" role="tab" aria-selected={tab === id}
               aria-controls={`${PANEL_ID}-${id}-panel`} onClick={() => setTab(id)}
@@ -46,6 +49,10 @@ export function BandSettingsPanel({ panel, theme, onPick, onClose, tabs = BAND_S
       {tab === "theme" ? (
         <div role="tabpanel" id={`${PANEL_ID}-theme-panel`} aria-labelledby={`${PANEL_ID}-theme-tab`}>
           <ThemeSwitch theme={theme} onPick={onPick} />
+        </div>
+      ) : tab === "panes" && panes ? (
+        <div role="tabpanel" id={`${PANEL_ID}-panes-panel`} aria-labelledby={`${PANEL_ID}-panes-tab`}>
+          <PaneSettingsPicker ids={panes.ids} fields={panes.fields} />
         </div>
       ) : reading ? (
         <div role="tabpanel" id={`${PANEL_ID}-reading-panel`} aria-labelledby={`${PANEL_ID}-reading-tab`}>
@@ -61,10 +68,12 @@ export default function BandSettings({ theme: initial }: { theme: ThemeName }) {
   const path = usePathname() ?? "/";
   const request = useSyncExternalStore(subscribeSettings, getSettingsPopup, noSettings);
   const controller = useSyncExternalStore(subscribeSettings, getReadingSettings, noSettings);
+  const paneScreen = useSyncExternalStore(subscribePaneSettings, getPaneSettings, noSettings);
   const open = request?.path === path ? request : null;
   const sheet = open?.source === "phone";
-  const tabs = settingsTabs(path, controller);
+  const tabs = settingsTabs(path, controller, sheet ? null : paneScreen);
   const reading = tabs.some(({ id }) => id === "reading") ? controller ?? undefined : undefined;
+  const panes = tabs.some(({ id }) => id === "panes") ? paneScreen ?? undefined : undefined;
   const panel = useRef<HTMLDivElement>(null);
   const { theme, pick } = useThemeSwitch(initial);
   useAnchorPlace(panel, "[data-band-settings-open]", open?.source === "band");
@@ -113,7 +122,7 @@ export default function BandSettings({ theme: initial }: { theme: ThemeName }) {
 
   const popUp = open ? (
     <BandSettingsPanel panel={panel} theme={theme} onPick={pick} onClose={() => { closeSettingsPopup(); open.opener.focus(); }}
-      tabs={tabs} reading={reading} firstTab={open.tab} sheet={sheet} />
+      tabs={tabs} reading={reading} panes={panes} firstTab={open.tab} sheet={sheet} />
   ) : null;
 
   return (

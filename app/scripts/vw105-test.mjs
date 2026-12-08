@@ -479,7 +479,7 @@ await check("top band, monitor off (the public site): no page name, no tab and n
     const b = bandOf(p, false);
     for (const w of ["Kendo books", "human-translation-view", "agent-translation-monitor"]) assert.ok(!b.text.includes(w), `${p} ${w}`);
     assert.ok(!/data-band-menu-button="monitor"/.test(b.html), p);
-    assert.deepEqual(b.tabs, [], p);
+    assert.deepEqual(b.tabs, p.endsWith("/sign-in") ? ["Create an account"] : ["Sign in", "Create an account"], p);
   }
 });
 
@@ -496,7 +496,7 @@ await check("top band, monitor on (this Mac): a person with no Admin button gets
     const b = bandOf(p, true);
     assert.ok(b.html.includes('data-band-menu-button="monitor"'), p);
     assert.ok(cur(b.html), p);
-    assert.deepEqual(b.tabs, [], p);
+    assert.deepEqual(b.tabs, ["Sign in", "Create an account"], p);
   }
   assert.ok(!cur(bandOf("/no-such-page", true).html), "an unknown path is no Monitor page");
   assert.ok(!cur(bandOf("/profile", true).html), "/profile has the reader look");

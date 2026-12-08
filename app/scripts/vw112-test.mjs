@@ -451,7 +451,7 @@ for (const [name, v] of Object.entries(themes())) {
 await check("highlight: the open fold of /translate is a details element with open, so the shared rule applies", () => assert.match(html, /<details open="" data-fold="books"[^>]*><summary/));
 // The shared rule sits in @layer components, so a control with its own bg utility needs the utility form (browser check found the cog).
 for (const [file, cls] of [["PaneSettings.tsx", "aria-expanded:bg-open"], ["Reasoning.tsx", "aria-expanded:bg-open"], ["ExtrasChecklist.tsx", "group-open:bg-open"]]) {
-  await check(`highlight: ${file} has ${cls} over its own bg-white`, async () => assert.ok((await fs.readFile(path.join(app, "components", file), "utf8")).includes(cls)));
+  await check(`highlight: ${file} has ${cls} over its own bg-white`, async () => assert.ok((await fs.readFile(path.join(app, "components", file === "PaneSettings.tsx" ? "PaneSettingsPicker.tsx" : file), "utf8")).includes(file === "PaneSettings.tsx" ? "aria-pressed:bg-open" : cls)));
 }
 
 await fs.rm(root, { recursive: true, force: true });

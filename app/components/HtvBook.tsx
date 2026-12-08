@@ -18,7 +18,7 @@ import HtvIndex from "./HtvIndex";
 import HtvPageSection from "./HtvPageSection";
 import HtvPanelFrame, { CollapsedBar } from "./HtvPanelFrame";
 import Tl3Panel from "./HtvPanel";
-import { PaneCog, usePaneSetting, useTl3Width, useUiSettings } from "./PaneSettings";
+import { PaneSettingsRegistration, usePaneSetting, useTl3Width, useUiSettings } from "./PaneSettings";
 import { NEXT_TITLE, PREVIOUS_TITLE } from "@/lib/page-move"; // Unit VW116 (Q-A 3:95.4 row a): the one shared key rule and the button titles that name the keys.
 import { useTranslatePageKeys } from "./useTranslatePageKeys";
 
@@ -205,7 +205,6 @@ function ColumnHeader({ readOnly, onHeight }: { readOnly: boolean; onHeight: () 
             <span className={grabClass("lg")} title={bar && bar.count > 1 ? "Drag the name to move the column" : undefined} data-column-title={c.id} {...bar?.dragProps}>
               {c.label}
             </span>
-            <PaneCog id={c.id} align="left" />
             <MoveButtons bar={bar} name={`${c.label} column`} from="lg" attr="data-column-move" small />
           </span>
         );
@@ -324,7 +323,7 @@ export default function HtvBook({
   const indexOpen = ui.index?.open !== false;
   const indexWidth = ui.index?.width ?? INDEX_WIDTH.default;
   const tl3Open = ui.tl3?.open !== false;
-  // Round 58 answer 5: the width of the panel is a setting of the pane tl3 (drag or cog), kept in the account.
+  // Round 58 answer 5: the width of the panel is a setting of the pane tl3, kept in the account.
   const [panelWidth, setPanelWidth] = useTl3Width();
   const tl3 = usePaneSetting("tl3");
   // Unit VW117 (Q-A 3:95.2 and 3:96.6 rows 4 to 6): the order of the 3 big panels and the order of the page columns. [unit default VW117] Both stay in this browser,
@@ -336,6 +335,16 @@ export default function HtvBook({
   const shownPanels = panelOrder.order.filter((id) => imageShown || id !== "image");
   const panelReorder = useReorder({ ids: shownPanels, onMove: (from, to) => panelOrder.set(moveVisible(panelOrder.order, shownPanels, from, to)), minWidth: 1024 });
   const columnValue = useMemo(() => ({ order: columnOrder.order, set: columnOrder.set }), [columnOrder.order, columnOrder.set]);
+  // Unit VW158 (Q-A 3:41.3): the picker lists the visible columns and open panes.
+  const paneIds = useMemo(() => {
+    const ids = shownColumns(columnOrder.order, readOnly).flatMap((id) => {
+      const col = COLUMN_BY_ID.get(id);
+      return col ? [col.id] : [];
+    });
+    if (indexOpen) ids.unshift("list");
+    if (tl3Open) ids.push("tl3");
+    return ids;
+  }, [columnOrder.order, readOnly, indexOpen, tl3Open]);
   const jump = useRef<number | null>(null);
   const [near, setNear] = useState<[number, number] | null>(null);
   const [dirtyPages, setDirtyPages] = useState<number[]>([]);
@@ -741,7 +750,6 @@ export default function HtvBook({
             onCollapse={() => setUi((u) => ({ ...u, tl3: { open: false } }))}
             title="TL_3 information panel"
             style={tl3.style}
-            cog={<PaneCog id="tl3" />}
             reorder={panelReorder.barFor("tl3")}
             edge={edgeToward(panelOrder.order, "tl3", "pages") ?? "left"}
           >
@@ -777,6 +785,7 @@ export default function HtvBook({
 
   return (
     <ColumnOrderContext.Provider value={columnValue}>
+    <PaneSettingsRegistration ids={paneIds} />
     <div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

@@ -76,7 +76,7 @@ await check("R3 link order, text, routes, markers and view-only text", () => {
 });
 
 await check("R3 ReaderBar prop contract", () => {
-  assert.ok(bar.includes('function ReaderBar({ backHref, onBook = false, onProfile = false, onSearch = false, onDictionary = false, linkVisitor = false }: { name?: string; email?: string; role?: Role; approved?: boolean; backHref?: string; onBook?: boolean; onProfile?: boolean; onSearch?: boolean; onDictionary?: boolean; linkVisitor?: boolean })'));
+  assert.ok(bar.includes('function ReaderBar({ backHref, onBook = false, onProfile = false, onSearch = false, onDictionary = false, linkVisitor = false, noItemOpen = false }: { name?: string; email?: string; role?: Role; approved?: boolean; backHref?: string; onBook?: boolean; onProfile?: boolean; onSearch?: boolean; onDictionary?: boolean; linkVisitor?: boolean; noItemOpen?: boolean })'));
 });
 
 await check("R4 the four links wrap and have keyboard outlines", () => {

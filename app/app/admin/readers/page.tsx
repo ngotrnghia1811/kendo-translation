@@ -14,7 +14,7 @@ export default async function AdminReadersPage() {
   const users = await adminUsers(s.token);
   return (
     <>
-      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} />
+      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} noItemOpen />
       <h1 className="mb-4 text-2xl font-semibold">Readers</h1>
       <AdminReaders users={users} me={s.user.id} />
     </>

@@ -26,7 +26,7 @@ export default async function AdminVersionsPage({ searchParams }: { searchParams
   const selected = m && isSafeSegment(m[1]) && pages.some((p) => p.pageId === raw) ? raw : null;
   return (
     <>
-      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} />
+      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} noItemOpen />
       <h1 className="mb-4 text-2xl font-semibold">Human versions and page checks</h1>
       <div className="flex flex-col gap-6 md:flex-row">
         <nav aria-label="Pages with reader text" className="md:w-64 md:shrink-0" data-version-pages>

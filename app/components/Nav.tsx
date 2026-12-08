@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import BandSettings from "./BandSettings";
 import NavMenuButton, { NAV_MENU_ID, navMenuClass } from "./NavMenuButton";
 import BandRoles from "./BandRoles";
+import BandSignedOut from "./BandSignedOut";
 import BandUser from "./BandUser";
 import ViewAsSelect from "./ViewAsSelect";
 import { BAND_SIGNED_OUT, type BandInfo } from "@/lib/band-rules";
@@ -48,6 +49,7 @@ export default function Nav({ monitor, theme, info = BAND_SIGNED_OUT }: { monito
         <BandRoles info={info} monitor={monitor} onNavigate={() => setOpenPath(null)} />
         <div className="flex flex-wrap items-center gap-3 max-md:mt-2 md:ml-auto md:flex-nowrap" data-band-right>
           <ViewAsSelect />
+          <BandSignedOut path={path} info={info} />
           <BandSettings theme={theme} />
           <BandUser info={info} />
         </div>

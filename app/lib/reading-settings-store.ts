@@ -1,10 +1,11 @@
-import { BAND_SETTINGS_TABS } from "./band-settings";
+import { BAND_SETTINGS_TABS, PANES_SETTINGS_TAB } from "./band-settings";
+import type { PaneId } from "./htv-settings";
 import type { ReaderSettings } from "./htv-settings";
 import type { EffectiveSettings } from "./reader-layout";
 import type { ReaderView } from "./reader-links";
 
 export const READING_SETTINGS_TABS = [...BAND_SETTINGS_TABS, { id: "reading", label: "Reading" }] as const;
-export type BandSettingsTab = (typeof READING_SETTINGS_TABS)[number]["id"];
+export type BandSettingsTab = (typeof READING_SETTINGS_TABS)[number]["id"] | typeof PANES_SETTINGS_TAB.id;
 type Opener = "band" | "phone";
 
 type ReadingScreen = { path: string; at: number | null; approved: boolean; firstVisit: boolean; s: Pick<EffectiveSettings, "focus"> };
@@ -18,9 +19,10 @@ type ReadingController = ReadingScope & {
 type SettingsPopup = { path: string; source: Opener; opener: HTMLButtonElement; tab: BandSettingsTab };
 
 // Unit VW144 step c (Q-A 3:23.2 rows C1 and C5, Q-A 3:23.4 row C3, Q-A 3:23.3 row C6).
-export function settingsTabs(path: string, reading: ReadingScreen | null) {
-  return /^\/read\/[^/]+$/.test(path) && reading?.path === path && reading.at !== null && reading.approved && !reading.s.focus && !reading.firstVisit
+export function settingsTabs(path: string, reading: ReadingScreen | null, panes: { path: string; ids: readonly PaneId[] } | null = null) {
+  const tabs = /^\/read\/[^/]+$/.test(path) && reading?.path === path && reading.at !== null && reading.approved && !reading.s.focus && !reading.firstVisit
     ? READING_SETTINGS_TABS : BAND_SETTINGS_TABS;
+  return panes?.path === path && panes.ids.length > 0 ? [...tabs, PANES_SETTINGS_TAB] : tabs;
 }
 
 export function initialSettingsTab(tabs: ReturnType<typeof settingsTabs>): BandSettingsTab {

@@ -7,7 +7,7 @@ import { PbError, runMarks } from "@/lib/pb";
 import { lazyMonths, withTocRows } from "@/lib/reader-folds";
 import { agentFoldLine } from "@/lib/translate-dash";
 import { loadTranslateDashboard, translateTocRows } from "@/lib/translate-dash-load";
-import { Pane, PaneCog, PaneSettingsProvider } from "@/components/PaneSettings";
+import { Pane, PaneSettingsProvider, PaneSettingsRegistration } from "@/components/PaneSettings";
 import { loadPaneSettings, readTheme } from "@/lib/theme";
 import { loadBookPreferences } from "@/lib/reader-pins-pb";
 
@@ -62,10 +62,10 @@ export default async function TranslateList({ searchParams }: { searchParams: Pr
     <PaneSettingsProvider initial={panes} theme={await readTheme()}>
       <HtvBar name={s.user.name} email={s.user.email} role={s.user.role} />
       {note ? <p className="mb-2 text-sm text-red-700">{note}</p> : null}
-      {/* Round 61 answer 5 (l265): the list keeps one cog in its own header. The heading stays as in the old flat list (components/HtvList.tsx). */}
+      {/* Unit VW158 (Q-A 3:41.3): the list pane is in band Settings. */}
       <div className="mb-3 flex items-start justify-between gap-4">
         <h1 className="text-xl font-semibold tracking-tight">Books for human translation</h1>
-        <PaneCog id="list" />
+        <PaneSettingsRegistration ids={["list"]} />
       </div>
       <SearchBox query={search?.query ?? ""} action="/translate" hint={TRANSLATE_SEARCH_HINT} />
       <Pane id="list">

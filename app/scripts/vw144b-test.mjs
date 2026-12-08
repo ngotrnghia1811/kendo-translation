@@ -115,7 +115,7 @@ await check("B5 route scope, toggle, Escape capture, outside press, Close and fo
 });
 
 await check("B6 the ReaderBar file stays identical and step c replaces the old toolbar opener", () => {
-  assert.equal(hash(read("components/ReaderBar.tsx")), "88d52a6d2b1cf34d34061a00cfdd664da1c4feb0eeaf9f02b680f50f38c5af34");
+  assert.equal(hash(read("components/ReaderBar.tsx")), "a3c554ddaa5badc618f1cc9f2080529e3e0eaff56971df714ce2f070aec7ed51");
   assert.equal(hash(read("components/ReaderSettingsPanel.tsx")), "ea73dd1369d5cca238cb95ce7a5ca5eaa66d8249a8e1072d54e1e6bb3d1400f7");
   assert.doesNotMatch(book, /<button[^>]*data-settings-open[^>]*>[^<]*<\/button>/);
   assert.equal(book.split("data-phone-settings-open").length, 2);

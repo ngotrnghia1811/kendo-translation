@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { HtvBookRow } from "@/lib/htv-types";
-import { Pane, PaneCog } from "./PaneSettings";
+import { Pane, PaneSettingsRegistration } from "./PaneSettings";
 import { bookNames, equalTitleSlugs } from "@/lib/htv-titles";
 
 // Book list of the human-translation-view (unit UXC step D, round 59). Round 59 answer 4 (Q-A 2026-10-28 l222): the list shows the books
 // that have a finished run until the owner decides (constant BOOK_LIST_MODE in lib/htv-books.ts). One click opens the book screen with all pages.
 // Unit UXC2 (round 61 answer 6, Q-A l266): the list holds the 36 book folders and the web article that has a run. A book with no agent translation opens too.
-// Round 61 answer 5 (l265): the list keeps one cog in its own header.
+// Unit VW158 (Q-A 3:41.3): the list pane is in band Settings.
 export default function HtvList({ rows }: { rows: HtvBookRow[] }) {
   const tagged = rows.reduce((s, r) => s + r.tagged, 0);
   // Unit VW110 (Q-A 3:74.3): the groups of equal titles come from the rows of this list, not from a fixed list.
@@ -15,7 +15,7 @@ export default function HtvList({ rows }: { rows: HtvBookRow[] }) {
     <div>
       <div className="flex items-start justify-between gap-4">
         <h1 className="text-xl font-semibold tracking-tight">Books for human translation</h1>
-        <PaneCog id="list" />
+        <PaneSettingsRegistration ids={["list"]} />
       </div>
       <p className="mt-1 text-sm text-muted" data-book-list-facts>
         {rows.length} books. {tagged} pages have an agent translation. A book opens as one screen with all of its pages. A book with no agent translation shows its page numbers and the tag &quot;No agent translation&quot;. A page shows its newest finished run, or the run that the admin marked.

@@ -15,11 +15,12 @@ const OPEN_PAGE = " border-tab-on bg-tab-on font-semibold text-tab-on-ink";
 // Unit VW124 (Q-A 3:117.4 row 1): the link "Search" (to /search) sits in the bar of every reader page, also for a visitor of a view-only link. `onSearch` marks the search page.
 // Unit VW126 (Q-A 3:116.8 "a kendo dict web page (for all roles)"): the link "Dictionary" (to /dictionary) sits next to "Search" for every role. `onDictionary` marks the dictionary page.
 // Unit VW149 (Q-A 3:19.2 RV5): onBook keeps All books a link on the Book screen and on the offline copy list.
-export default function ReaderBar({ backHref, onBook = false, onProfile = false, onSearch = false, onDictionary = false, linkVisitor = false }: { name?: string; email?: string; role?: Role; approved?: boolean; backHref?: string; onBook?: boolean; onProfile?: boolean; onSearch?: boolean; onDictionary?: boolean; linkVisitor?: boolean }) {
+// Unit VW158 (Q-A 3:43.2): no item is open on the admin pages.
+export default function ReaderBar({ backHref, onBook = false, onProfile = false, onSearch = false, onDictionary = false, linkVisitor = false, noItemOpen = false }: { name?: string; email?: string; role?: Role; approved?: boolean; backHref?: string; onBook?: boolean; onProfile?: boolean; onSearch?: boolean; onDictionary?: boolean; linkVisitor?: boolean; noItemOpen?: boolean }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-2 text-sm" data-reader-bar>
       <nav aria-label="Reader links" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Link href="/read" className={BAR_BUTTON + (backHref || onBook || onProfile || onSearch || onDictionary ? "" : OPEN_PAGE)}>
+        <Link href="/read" className={BAR_BUTTON + (backHref || onBook || onProfile || onSearch || onDictionary || noItemOpen ? "" : OPEN_PAGE)}>
           All books
         </Link>
         {backHref ? (

@@ -31,7 +31,7 @@ export default async function AdminLinksPage() {
   }));
   return (
     <>
-      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} />
+      <ReaderBar name={s.user.name} email={s.user.email} role={s.user.role} approved={s.user.approved} noItemOpen />
       <h1 className="mb-4 text-2xl font-semibold">View-only links</h1>
       <AdminLinks items={items} />
     </>
