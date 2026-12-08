@@ -28,6 +28,7 @@ const nav = read("components/Nav.tsx");
 const band = read("components/BandSettings.tsx");
 const book = read("components/ReaderBook.tsx");
 const theme = read("components/ThemeSwitch.tsx");
+const themeClient = read("lib/theme-client.ts");
 
 const person = (role) => ({ signedIn: true, role, name: "Made Up", email: "made.up@example.test", approved: true, link: false });
 for (const [label, info] of Object.entries({
@@ -89,14 +90,14 @@ await check("B4 the band keeps theme state and one PUT call", () => {
   assert.match(band, /useThemeSwitch\(initial\)/);
   assert.match(band, /<BandSettingsPanel panel=\{panel\} theme=\{theme\} onPick=\{pick\} onClose=/);
   assert.match(theme, /useState<ThemeName>\(initial\)/);
-  assert.match(theme, /addEventListener\(THEME_EVENT, on\)/);
+  assert.match(theme + themeClient, /listenTheme\(setTheme\)[\s\S]*addEventListener\(THEME_EVENT, on\)/);
   assert.match(theme, /onClick=\{\(\) => onPick\(o.value\)\}/);
-  assert.match(theme, /document\.documentElement\.setAttribute\("data-theme", t\)/);
-  assert.match(theme, /dispatchEvent\(new CustomEvent\(THEME_EVENT, \{ detail: t \}\)\)/);
+  assert.match(theme + themeClient, /applyTheme\(t\)[\s\S]*document\.documentElement\.setAttribute\("data-theme", t\)/);
+  assert.match(theme + themeClient, /applyTheme\(t\)[\s\S]*dispatchEvent\(new CustomEvent\(THEME_EVENT, \{ detail: t \}\)\)/);
   assert.equal((theme.match(/fetch\("\/api\/theme", \{ method: "PUT"/g) ?? []).length, 1);
   assert.equal(THEME_EVENT, "htv-theme");
-  for (const file of ["ReaderBook", "ReaderTheme", "PaneSettings", "OfflineBits"]) {
-    assert.match(read(`components/${file}.tsx`), /import \{ THEME_EVENT \} from "\.\/ThemeSwitch"/);
+  for (const [file, shared] of [["ReaderBook", "applyTheme, listenTheme"], ["ReaderTheme", "applyTheme"], ["PaneSettings", ""], ["OfflineBits", ""]]) {
+    assert.ok(read(`components/${file}.tsx`).includes(shared ? `import { ${shared} } from "@/lib/theme-client"` : 'import { THEME_EVENT } from "./ThemeSwitch"'));
   }
 });
 
@@ -114,7 +115,7 @@ await check("B5 route scope, toggle, Escape capture, outside press, Close and fo
 });
 
 await check("B6 the ReaderBar file stays identical and step c replaces the old toolbar opener", () => {
-  assert.equal(hash(read("components/ReaderBar.tsx")), "0f1c367b153a758091586cd0f769ff85a453ba4eeabebd77f4a74ca59b97309d");
+  assert.equal(hash(read("components/ReaderBar.tsx")), "88d52a6d2b1cf34d34061a00cfdd664da1c4feb0eeaf9f02b680f50f38c5af34");
   assert.equal(hash(read("components/ReaderSettingsPanel.tsx")), "ea73dd1369d5cca238cb95ce7a5ca5eaa66d8249a8e1072d54e1e6bb3d1400f7");
   assert.doesNotMatch(book, /<button[^>]*data-settings-open[^>]*>[^<]*<\/button>/);
   assert.equal(book.split("data-phone-settings-open").length, 2);

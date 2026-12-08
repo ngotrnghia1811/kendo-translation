@@ -446,7 +446,7 @@ await check("name button on /profile: it is the current page (aria-current page)
   assert.match(on("/profile").match(/<button[^>]*data-band-menu-button="user"[^>]*>/)[0], /aria-current="page"/);
   assert.ok(!/aria-current/.test(on("/read").match(/<button[^>]*data-band-menu-button="user"[^>]*>/)[0]));
   const html = h(ReaderBar, { name: "Made Up", email: "person@example.com", role: "reader", approved: true, onProfile: true });
-  assert.ok(linksOf(html).find((x) => x.text === "All books").attrs.includes("text-accent"));
+  assert.match(linksOf(html).find((x) => x.text === "All books").attrs, /class="inline-flex [^"]*border-line[^"]*md:min-h-0"/);
 });
 
 await check("translator bar (unit VW144): nothing without a book link, and only All books with it. Read, Readers, Human versions, Visual issues, Links, the name and Sign out are in the top band", () => {

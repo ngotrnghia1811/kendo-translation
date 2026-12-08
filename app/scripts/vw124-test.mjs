@@ -873,8 +873,8 @@ await check("row 1: the bar of every reader page has the link Search (also for a
   }
   const here = renderToStaticMarkup(h(ReaderBar, { name: "A", email: "a@example.test", role: "reader", approved: true, onSearch: true }));
   assert.ok(here.includes('aria-current="page"'));
-  assert.match(here, /<a class="text-accent underline" href="\/read">All books<\/a>/);
-  assert.match(here, /<a class="font-semibold" aria-current="page" data-search-link="true" href="\/search">Search<\/a>/);
+  assert.match(here, /<a class="inline-flex [^"]*border-line[^"]*md:min-h-0" href="\/read">All books<\/a>/);
+  assert.match(here, /<a class="inline-flex [^"]*bg-tab-on font-semibold text-tab-on-ink" aria-current="page" data-search-link="true" href="\/search">Search<\/a>/);
   const book = renderToStaticMarkup(h(ReaderBar, { name: "A", email: "a@example.test", role: "reader", approved: true, backHref: "/read/made_up_book" }));
   assert.ok(book.includes('href="/search"') && book.includes("Book page"));
 });

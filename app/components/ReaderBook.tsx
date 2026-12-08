@@ -7,7 +7,7 @@ import SearchMark from "./SearchMark"; // unit VW124 (Q-A 3:117.4 row 3, Q-A 3:1
 import { SEARCH_WORDS } from "@/lib/search-core"; // unit VW124
 import { TermPopup, type PickedTerm } from "./HtvMarkedText";
 import { CollapsedBar, CollapseButton } from "./HtvPanelFrame";
-import { THEME_EVENT } from "./ThemeSwitch";
+import { applyTheme, listenTheme } from "@/lib/theme-client";
 import ReaderIndex from "./ReaderIndex";
 import ReaderComponentList from "./ReaderComponentList";
 import ReaderPageView, { type LayoutActions } from "./ReaderPageView";
@@ -170,9 +170,7 @@ export default function ReaderBook({
     setBookmarks(initialBookmarks);
   }
   useEffect(() => {
-    const on = (e: Event) => setTheme((e as CustomEvent<ThemeName>).detail);
-    window.addEventListener(THEME_EVENT, on);
-    return () => window.removeEventListener(THEME_EVENT, on);
+    return listenTheme(setTheme);
   }, []);
 
   const pages = useMemo(() => {
@@ -220,8 +218,7 @@ export default function ReaderBook({
   function changeTheme(t: ThemeName) {
     if (t === theme) return;
     setTheme(t);
-    document.documentElement.setAttribute("data-theme", t);
-    window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: t }));
+    applyTheme(t);
     void sendJson("PUT", "/api/theme", { theme: t });
   }
 
@@ -639,8 +636,9 @@ export default function ReaderBook({
                   setShowList((v) => !v);
                 }}
                 aria-expanded={showList}
+                aria-haspopup="dialog"
                 data-components-open
-                className="min-h-[44px] rounded border border-line px-2.5 py-1 text-sm md:min-h-0"
+                className="min-h-[44px] rounded border border-line px-2.5 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-0"
               >
                 Components
               </button>

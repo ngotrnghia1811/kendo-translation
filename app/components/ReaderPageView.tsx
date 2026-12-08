@@ -5,6 +5,7 @@ import { ImagePane } from "./ReaderImage";
 import PageImageEn from "./PageImageEn"; // Unit VW139 (Q-A 3:172.3, 3:173.2): translators and admins get the switch Original / English / Side by side in the panel "Page image".
 import ReaderPanels, { type PanelSpec } from "./ReaderPanels";
 import { FONT_STACKS, type ComponentId } from "@/lib/htv-settings";
+import { escapeKeyHandler } from "@/lib/use-escape";
 import {
   COMPONENT_NAMES,
   factLine,
@@ -72,7 +73,7 @@ interface FactOpen {
 
 function FactPopup({ open, onClose }: { open: FactOpen; onClose: () => void }) {
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const key = escapeKeyHandler(onClose);
     const down = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null;
       if (!t?.closest("[data-fact-popup]") && !t?.closest("[data-fact], [data-fact-tag]")) onClose();

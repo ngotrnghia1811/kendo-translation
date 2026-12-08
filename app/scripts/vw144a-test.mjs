@@ -317,8 +317,8 @@ await check("the Reader bar marks the open page (Search, Dictionary, profile) an
   assert.ok(htmlText(v).includes("View-only link"));
   assert.ok(v.includes("data-link-visitor"));
   assert.ok(!htmlText(h(ReaderBar, {})).includes("View-only link"));
-  assert.match(h(ReaderBar, { onProfile: true }), /<a class="text-accent underline" href="\/read">All books<\/a>/, "on the profile page All books is a link");
-  assert.match(h(ReaderBar, {}), /<a class="font-semibold" href="\/read">All books<\/a>/, "on the books page All books is the current page");
+  assert.match(h(ReaderBar, { onProfile: true }), /<a class="inline-flex [^"]*border-line[^"]*md:min-h-0" href="\/read">All books<\/a>/, "on the profile page All books is a link");
+  assert.match(h(ReaderBar, {}), /<a class="inline-flex [^"]*bg-tab-on font-semibold text-tab-on-ink" href="\/read">All books<\/a>/, "on the books page All books is the current page");
 });
 
 await check("band button classes: the open one is filled and bold, a closed one has a border and the focus ring; both have a 44 px phone hit area", () => {

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DICT_WORDS, dictHref } from "@/lib/dictionary-core";
+import { escapeKeyHandler } from "@/lib/use-escape";
 import type { TermEntry, TermMark } from "@/lib/htv-types";
 
 // Round 50 answer 11 (Q-A 2026-10-28 l32): "Highlight from stored marks". Round 51 answer 12 (l57): the JA side of a mark
@@ -55,7 +56,7 @@ function AgentTag() {
 export function TermPopup({ picked, entry, onClose, hideCheck = false }: { picked: PickedTerm; entry: TermEntry | undefined; onClose: () => void; hideCheck?: boolean }) {
   const [full, setFull] = useState(false);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const key = escapeKeyHandler(onClose);
     const down = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null;
       if (!t?.closest("[data-term-popup]") && !t?.closest("[data-term]")) onClose();

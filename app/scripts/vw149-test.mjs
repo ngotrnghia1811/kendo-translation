@@ -115,9 +115,11 @@ await check("RV4 issue button keeps its default position and lifts only on a pho
 });
 
 const bar = (props) => renderToStaticMarkup(h(ReaderBar, props));
-const oldAll = '<a class="font-semibold" href="/read">All books</a>';
-const linkAll = '<a class="text-accent underline" href="/read">All books</a>';
-const baseBar = `<div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-2 text-sm" data-reader-bar="true"><nav aria-label="Reader links" class="flex flex-wrap items-center gap-x-4 gap-y-1">${oldAll}<a class="text-accent underline" data-search-link="true" href="/search">Search</a><a class="text-accent underline" data-dictionary-link="true" href="/dictionary">Dictionary</a></nav></div>`;
+const button = "inline-flex min-h-[44px] items-center rounded border border-line px-2.5 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:h-9 md:min-h-0";
+const openButton = `${button} border-tab-on bg-tab-on font-semibold text-tab-on-ink`;
+const oldAll = `<a class="${openButton}" href="/read">All books</a>`;
+const linkAll = `<a class="${button}" href="/read">All books</a>`;
+const baseBar = `<div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-2 text-sm" data-reader-bar="true"><nav aria-label="Reader links" class="flex flex-wrap items-center gap-x-4 gap-y-1">${oldAll}<a class="${button}" data-search-link="true" href="/search">Search</a><a class="${button}" data-dictionary-link="true" href="/dictionary">Dictionary</a></nav></div>`;
 await check("RV5 Reader bar without props keeps the old HTML byte for byte", () => {
   assert.equal(bar(), baseBar);
 });
@@ -128,9 +130,9 @@ await check("RV5 Reader bar keeps the existing Search, Dictionary, profile and B
   const asLink = baseBar.replace(oldAll, linkAll);
   assert.equal(bar({ onProfile: true }), asLink);
   for (const [prop, mark] of [["onSearch", "search"], ["onDictionary", "dictionary"]]) {
-    assert.equal(bar({ [prop]: true }), asLink.replace(`class="text-accent underline" data-${mark}-link`, `class="font-semibold" aria-current="page" data-${mark}-link`));
+    assert.equal(bar({ [prop]: true }), asLink.replace(`class="${button}" data-${mark}-link`, `class="${openButton}" aria-current="page" data-${mark}-link`));
   }
-  assert.equal(bar({ backHref: "/read/made_up_book" }), asLink.replace(linkAll, `${linkAll}<a class="text-accent underline" href="/read/made_up_book">Book page</a>`));
+  assert.equal(bar({ backHref: "/read/made_up_book" }), asLink.replace(linkAll, `${linkAll}<a class="${button}" href="/read/made_up_book">Book page</a>`));
 });
 await check("RV5 Book screen and offline routes set the Book flag in the approved cases", () => {
   assert.match(read("app/read/[slug]/page.tsx"), /<ReaderBar[^\n]*\bonBook\s*\/>/);

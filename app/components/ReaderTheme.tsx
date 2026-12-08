@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import { THEME_EVENT } from "./ThemeSwitch";
+import { applyTheme } from "@/lib/theme-client";
 import type { ThemeName } from "@/lib/htv-settings";
 
 /*
@@ -12,8 +12,7 @@ import type { ThemeName } from "@/lib/htv-settings";
 export default function ReaderThemeDefault({ theme, explicit }: { theme: ThemeName; explicit: boolean }) {
   useEffect(() => {
     if (explicit) return;
-    document.documentElement.setAttribute("data-theme", theme);
-    window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: theme }));
+    applyTheme(theme);
   }, [theme, explicit]);
   return <span hidden data-reader-default-theme={theme} data-theme-explicit={explicit ? "yes" : "no"} />;
 }
