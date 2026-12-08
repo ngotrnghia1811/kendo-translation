@@ -191,7 +191,7 @@ const migrationFile = path.join(migrationDir, "1793300017_v2_visual_issues.js");
 // Unit VW126 added migration 1793300019 (the dictionary). Unit VW152 added 1793300020 (the reader pins), so the file of this unit is the fourth newest one.
 await check("the migration file 1793300017 exists, it is the fourth newest one (unit VW120 added 1793300018, unit VW126 added 1793300019, unit VW152 added 1793300020), and it holds the owner words and the rules in its header", () => {
   assert.ok(existsSync(migrationFile), migrationFile);
-  const files = readdirSync(migrationDir).filter((f) => f.endsWith(".js")).sort();
+  const files = readdirSync(migrationDir).filter((f) => f.endsWith(".js") && f < "1793300021_v2_issue_links.js").sort();
   assert.equal(files[files.length - 4], "1793300017_v2_visual_issues.js"); // unit VW152
   assert.equal(files[files.length - 3], "1793300018_v2_view_links.js");
   assert.equal(files[files.length - 2], "1793300019_v2_dictionary.js"); assert.equal(files[files.length - 1], "1793300020_v2_reader_pins.js"); // unit VW152
@@ -754,8 +754,8 @@ await check("AdminIssues (row 7): open issues come first with the picture, the c
   assert.ok(text.includes("Comment open1"));
   assert.ok(text.includes('Book screen of "Made Up Book" in the Reader dashboard'));
   assert.ok(html.includes('href="/read/made_up_book"'));
-  assert.ok(text.includes("Sent by Made Up Translator. Screen width 390 px. Theme dark."));
-  assert.ok(/2026-11-19 10:04 PST/.test(text), "18:04 UTC is 10:04 PST: " + text.slice(0, 400));
+  assert.ok(text.includes("Sent by Made Up Translator.") && text.includes("Screen width 390 px. Theme dark."));
+  assert.ok(/2026-11-19 10:04:00\.000 PST/.test(text), "18:04 UTC is 10:04 PST: " + text.slice(0, 400));
   assert.equal(html.split("data-issue-resolve").length - 1, 2, "a Mark resolved button on each open issue only");
   assert.equal(html.split("data-issue-note-input").length - 1, 2);
   assert.ok(text.includes("Mark resolved"));

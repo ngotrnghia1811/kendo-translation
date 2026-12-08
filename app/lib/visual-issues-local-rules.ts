@@ -23,7 +23,7 @@ export type LocalIssueState = "open" | "resolved";
 /**
  * Row 1 and row 2 (Q-A 3:112.2): who gets the tool.
  *   Monitor switch on (this Mac): every visitor, signed out too, and the issue goes to the folder (local).
- *   Monitor switch off (the live site): only a signed-in translator or admin (`canReport`), and the issue goes to PocketBase as before VW121.
+ *   Monitor switch off (the live site): `canReport` decides, and the issue goes to PocketBase (VW153, Q-A 3:29.6 L1).
  */
 export function issueToolMode(monitor: boolean, canReport: boolean): { show: boolean; local: boolean } {
   return monitor ? { show: true, local: true } : { show: canReport, local: false };
@@ -55,6 +55,7 @@ export interface LocalIssueView {
   theme: string;
   state: LocalIssueState;
   createdPst: string;
+  createdUtc?: string;
   sentBy: string;
   sentByRole: string;
   viewedAs: string;
@@ -75,6 +76,7 @@ export function parseLocalIssue(id: string, raw: unknown): LocalIssueView | null
     theme: text(r.theme),
     state: r.state === "resolved" ? "resolved" : "open",
     createdPst: text(r.created_pst),
+    ...(typeof r.created_utc === "string" ? { createdUtc: r.created_utc } : {}),
     sentBy: text(r.sent_by) || NOT_SIGNED_IN,
     sentByRole: text(r.sent_by_role),
     viewedAs: text(r.viewed_as),

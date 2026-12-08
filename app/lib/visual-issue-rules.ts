@@ -195,6 +195,9 @@ export interface IssueView {
   created: string;
   /** The name of the person. Never the e-mail address (Q-A 3:99.5 row 7 and the rule of readable names, Q-A 3:17.4). */
   userName: string;
+  sentByRole?: string;
+  linkName?: string;
+  viewedAs?: string;
 }
 
 /**

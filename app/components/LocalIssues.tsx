@@ -1,11 +1,10 @@
 "use client";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { isSafePagePath } from "@/lib/visual-issue-rules";
 import { LOCAL_ISSUES_API, localPageLabel, NOT_SIGNED_IN, type LocalIssueView } from "@/lib/visual-issues-local-rules";
 // Unit VW127 (Q-A 3:122.4 rows 4 and 6, scope /monitor/issues): the time green, the counts and the screen width bold. No text changes.
-import { HlCount, HlTimeText } from "./HlSpan";
+import { HlCount } from "./HlSpan";
+import IssueMeta from "./IssueMeta";
 
 // Unit VW121 (plan item P60, Q-A 3:112.2 row 6): the list of the visual issues of this Mac (the folder data/visual-issues-local/), the newest first.
 // Each card: the picture, the comment, the page address as a link (with the title of the book, Q-A 3:17.4), the time in PST, who sent it, and the button "Resolved".
@@ -42,28 +41,13 @@ export default function LocalIssues({ issues, skipped, hidden, titles }: { issue
           <span className={"rounded px-2 py-0.5 text-xs font-semibold " + (i.state === "open" ? "bg-state-stop text-state-stop-ink" : "bg-state-ok text-state-ok-ink")} data-issue-state-label>
             {i.state === "open" ? "Open" : "Resolved"}
           </span>
-          <span className="text-muted" data-issue-time>
-            <HlTimeText text={i.createdPst || "(no time)"} />
-          </span>
         </div>
         <p className="mt-2 whitespace-pre-wrap break-words" data-issue-comment>
           {i.comment}
         </p>
-        <p className="mt-2 break-words text-muted" data-issue-page>
-          Page:{" "}
-          {isSafePagePath(i.pageUrl) ? (
-            <Link href={i.pageUrl} className="text-accent underline" title={i.pageUrl}>
-              {localPageLabel(i.pageUrl, titles)}
-            </Link>
-          ) : (
-            <span>{i.pageUrl || "(unknown)"}</span>
-          )}
-        </p>
-        <p className="mt-1 text-muted" data-issue-meta>
-          {i.sentBy === NOT_SIGNED_IN ? "Sent by a person who was not signed in." : `Sent by ${i.sentBy}${i.sentByRole ? ` (${i.sentByRole})` : ""}.`} Screen width {i.screenWidth > 0 ? <HlCount>{`${i.screenWidth} px`}</HlCount> : "unknown"}. Theme{" "}
-          {i.theme || "unknown"}.
-          {i.viewedAs ? <span data-issue-view> Viewed as {i.viewedAs}.</span> : null}
-        </p>
+        <IssueMeta local sender={i.sentBy === NOT_SIGNED_IN ? "a person who was not signed in" : i.sentBy}
+          role={i.sentByRole} view={i.viewedAs} created={i.createdUtc ?? ""} oldTime={i.createdPst}
+          page={i.pageUrl} label={localPageLabel(i.pageUrl, titles)} width={i.screenWidth} theme={i.theme} />
         {i.state === "resolved" ? (
           <p className="mt-2 text-muted" data-issue-note>
             Resolved{i.resolvedPst ? ` on ${i.resolvedPst}` : ""}.

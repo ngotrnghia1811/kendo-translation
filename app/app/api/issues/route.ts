@@ -1,6 +1,10 @@
 import { jsonResponse } from "@/lib/api";
 import { guard, htvError, isResponse } from "@/lib/htv-api";
 import { foreignOrigin } from "@/lib/htv-origin";
+import { monitorEnabled } from "@/lib/monitor";
+import { PbError } from "@/lib/pb";
+import { linkKeyOfCookie } from "@/lib/view-link-cookie";
+import { createLinkIssue } from "@/lib/visual-issue-link";
 import { createIssue } from "@/lib/visual-issues";
 import { checkIssueInput, isPngBytes, PICTURE_MAX_BYTES } from "@/lib/visual-issue-rules";
 import { addViewNote } from "@/lib/view-as";
@@ -9,15 +13,18 @@ export const dynamic = "force-dynamic";
 
 // Send one visual issue (unit VW118, plan item P53, Q-A 3:98.5 "then write a comment and draw on the screenshot, then click send issue", Q-A 3:99.5 rows 1, 5, and 6).
 // POST multipart/form-data: picture (a PNG file, at most PICTURE_MAX_BYTES), comment, page_url, screen_width, theme.
-// Who: a signed-in translator or admin. No session gives 401. A reader gives 403 (guard with write: true). The user is the user of the session and the state is "open":
-// the route takes neither from the client. PocketBase checks the same rules again (migration 1793300017).
+// Unit VW153 (Q-A 3:29.6 L3): a link visitor can also send a new issue on the live site. The route takes the sender and state from the server, never the form.
 // A request from another site gives 403 (foreignOrigin). The body is not JSON, so the JSON check of guard() does not apply, and the check of the form follows here.
 export async function POST(req: Request) {
   try {
     const foreign = foreignOrigin(req);
     if (foreign) return foreign;
     const g = await guard(req, { mutating: false, write: true });
-    if (isResponse(g)) return g;
+    const key = isResponse(g) && g.status === 401 ? await linkKeyOfCookie() : null;
+    if (isResponse(g)) {
+      if (!key || (await monitorEnabled())) return g;
+      if (!req.headers.has("origin")) return jsonResponse({ error: "Foreign origin." }, 403);
+    }
     if (!(req.headers.get("content-type") ?? "").includes("multipart/form-data")) return jsonResponse({ error: "Send a form with the picture." }, 415);
     // A header that says the body is far over the limit stops the read at once. The picture limit below is the real check.
     const declared = Number(req.headers.get("content-length") ?? "0");
@@ -34,12 +41,19 @@ export async function POST(req: Request) {
     if (!isPngBytes(new Uint8Array(await picture.slice(0, 8).arrayBuffer()))) return jsonResponse({ error: "The picture must be a PNG file." }, 415);
     const checked = checkIssueInput({ comment: form.get("comment"), pageUrl: form.get("page_url"), screenWidth: form.get("screen_width"), theme: form.get("theme") });
     if (!checked.ok) return jsonResponse({ error: checked.error }, 400);
-    // Unit VW119 (Q-A 3:103.5 row 7): an issue that an admin sends in a view keeps the view in its first line, for example "Viewed as: reader." (no new field).
+    const png = new Blob([await picture.arrayBuffer()], { type: "image/png" });
+    if (isResponse(g)) {
+      if (!key) return g;
+      const id = await createLinkIssue(key, checked.value, png);
+      return jsonResponse({ ok: true, id });
+    }
+    // Keep the first line of the comment (VW119, Q-A 3:103.5 row 7) as well as the new field (VW153, Q-A 3:29.7).
     const noted = addViewNote(checked.value.comment, g.view);
     if (!noted.ok) return jsonResponse({ error: noted.error }, 400);
-    const id = await createIssue(g.token, g.user, { ...checked.value, comment: noted.comment }, new Blob([await picture.arrayBuffer()], { type: "image/png" }));
+    const id = await createIssue(g.token, g.user, { ...checked.value, comment: noted.comment }, png, g.realRole, g.view);
     return jsonResponse({ ok: true, id });
   } catch (e) {
+    if (e instanceof PbError && e.status === 429) return jsonResponse({ error: e.message }, 429);
     return htvError(e);
   }
 }

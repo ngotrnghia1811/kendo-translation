@@ -784,17 +784,17 @@ await check(`rows 3 and 4: with only the cookie of a live link, ${REFUSED.length
   assert.equal(ops.length, 0, "no cookie changed");
 });
 
-await check("row 4: POST /api/issues (the visual-issue icon) answers 401 for a link visitor, and a link visitor has no icon (canReportIssues is false with no session)", async () => {
+await check("VW153 L1 and L3: the visual-issue icon shows to a live link, but POST refuses a report without a picture", async () => {
   reset();
   who(null, KEY);
   const mod = await routeModule("issues");
   const fd = new FormData();
   fd.set("comment", "x");
   const res = await mod.POST(new Request("http://localhost/api/issues", { method: "POST", headers: { origin: "http://localhost", host: "localhost" }, body: fd }));
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 400);
   const VI = await import("../lib/visual-issues.ts");
-  assert.equal(await VI.canReportIssues(), false);
-  assert.equal(seen.length, 0);
+  assert.equal(await VI.canReportIssues(), true);
+  assert.deepEqual(seen.map((s) => s.method), ["GET"]);
 });
 
 await check("the same routes with a link that is dead or a forged cookie also answer 401 (no write by any cookie value)", async () => {

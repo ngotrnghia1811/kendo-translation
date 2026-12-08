@@ -38,11 +38,11 @@ const { createElement: h } = req("react");
 const { renderToStaticMarkup } = req("react-dom/server");
 
 
-// The sha256 of the files that must stay as they are (measured at the base ea6eeff before the unit).
+// The sha256 of the live files after the accepted VW153 changes (Q-A 3:29.6 and 3:29.7).
 const BASE = {
-  issuesRoute: "46a1d2399bbd3a5f20616ced4f9b89f16285d2103e80b33646df8ca3ce38fe7f",
-  visualIssues: "c8b47d95966092b7eb83692e859be7610e75949e7b3f7ab0e6b1181d1f7ef981",
-  rules: "0a90538a8ff3eb220eca432ca394676ef6027c4e23b2617c35063881aa9ec41c",
+  issuesRoute: "2be4968c4af7b0e0879ee7ee65176b224562937b2048dee68b36404cb9f81412",
+  visualIssues: "26a62a7a320ec535b43512c28b4aff6861d7725ce14c6a8b1ff8275f187632e9",
+  rules: "c82df318a07f97d58fac663058b7d4ab0996148d66b7196de9607a0b751cadbb",
 };
 
 const R = await import("../lib/visual-issues-local-rules.ts");
@@ -659,7 +659,7 @@ await check("sources: the layout, the tool, and the editor (rows 1, 2, 5): the l
   assert.ok(!read("lib/visual-issues-local-rules.ts").includes("server-only"), "the rules are shared with the browser");
 });
 
-await check("sources: the live PocketBase branch is byte for byte as before VW121 (row 2): the route /api/issues and lib/visual-issues.ts have the sha256 of the base", () => {
+await check("sources: the local tool leaves the VW153 live PocketBase files unchanged", () => {
   assert.equal(sha("app/api/issues/route.ts"), BASE.issuesRoute);
   assert.equal(sha("lib/visual-issues.ts"), BASE.visualIssues);
   assert.equal(sha("lib/visual-issue-rules.ts"), BASE.rules);
@@ -693,4 +693,3 @@ await check("sources: no new file writes a secret, an e-mail address, or a real 
 
 await new Promise((resolve) => server.close(resolve));
 done();
-

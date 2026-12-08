@@ -2,19 +2,21 @@ import "server-only";
 import { loadConfig } from "./config";
 import { getSession } from "./htv-session";
 import { PbError } from "./pb";
-import type { SessionUser } from "./htv-types";
+import type { Role, SessionUser } from "./htv-types";
+import { getLinkSession } from "./view-link-server";
+import type { ViewAs } from "./view-as";
 import { canReportIssue, type IssueInput, type IssueState, type IssueView } from "./visual-issue-rules";
 
 /*
  * Server side of the visual-issue tool (unit VW118, plan item P53, Q-A 3:98.5 and 3:99.5, rows 5 to 8).
- * All PocketBase calls for the collection visual_issues sit here, in a new file on purpose (the dev server keeps old module instances, VW77a).
+ * Signed-in PocketBase calls for visual_issues sit here. The link send uses visual-issue-link.ts (VW153, Q-A 3:29.6).
  * Every call uses the token of the signed-in user, so the PocketBase rules of the migration 1793300017 apply as the last lock:
  *   create by a translator or admin for the own user, list and view for an admin (a translator: the own issues), update and delete for an admin only.
  * The module never logs a token and never returns one. A fault of PocketBase gives a plain PbError with its status.
  */
 
 const COLLECTION = "visual_issues";
-const LIST_FIELDS = "id,comment,page_url,screen_width,theme,state,resolve_note,created,expand.user.name";
+const LIST_FIELDS = "id,comment,page_url,screen_width,theme,state,resolve_note,created,sender_role,link_name,viewed_as,expand.user.name";
 const PER_PAGE = 200;
 /** The list page reads at most this many pages of PER_PAGE issues [unit default VW118]. */
 const MAX_PAGES = 5;
@@ -70,22 +72,26 @@ function failure(a: Answer, fallback: string): PbError {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-/** True when the visitor has a session and the role translator or admin. Row 1 (Q-A 3:99.5): the icon shows for these two roles only. A fault of PocketBase hides the icon and breaks no page. */
+/** The icon for translators, admins, and live link visitors (VW153, Q-A 3:29.6 L1). A signed-in account takes priority. */
 export async function canReportIssues(): Promise<boolean> {
   try {
     const s = await getSession();
     // Unit VW119 (Q-A 3:103.5 row 7): the real role decides, so the icon stays in every view.
-    return s !== null && canReportIssue(s.realRole);
+    if (s) return canReportIssue(s.realRole);
+    const link = await getLinkSession();
+    return link !== null && link !== "dead";
   } catch {
     return false;
   }
 }
 
 /** Store one issue. `png` is the picture. The user comes from the session and the state is "open", never from the client. Returns the ID of the record. */
-export async function createIssue(token: string, user: SessionUser, f: IssueInput, png: Blob): Promise<string> {
+export async function createIssue(token: string, user: SessionUser, f: IssueInput, png: Blob, realRole: Role, view: ViewAs | null): Promise<string> {
   const form = new FormData();
   form.set("user", user.id);
   form.set("state", "open");
+  form.set("sender_role", realRole);
+  if (view) form.set("viewed_as", view);
   form.set("comment", f.comment);
   form.set("page_url", f.pageUrl);
   form.set("screen_width", String(f.screenWidth));
@@ -111,6 +117,9 @@ function viewOf(r: Record<string, unknown>): IssueView {
     resolveNote: str(r.resolve_note),
     created: str(r.created),
     userName: str(user.name) || "(no name)",
+    sentByRole: str(r.sender_role),
+    linkName: str(r.link_name),
+    viewedAs: str(r.viewed_as),
   };
 }
 
