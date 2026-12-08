@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import BookDetailView from "@/components/BookDetailView";
 import BookSettingsForm from "@/components/BookSettingsForm"; // unit VW122
-import { loadBookDetail } from "@/lib/book-detail";
+import { loadBookDetailCached } from "@/lib/book-detail-cache"; // unit VW154 (Q-A 3:30.3 row D1)
 import { readBookSettings } from "@/lib/book-settings"; // unit VW122
 import { stringifySettingsJson } from "@/lib/settings-json"; // unit VW122
 import { requireMonitor, monitorEnabled } from "@/lib/monitor";
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 // Unit VW77c (round 86), VISION-viewer 15.24.5: the Details view of one book on the Monitor dashboard. With the monitor off, the page gives "not found" (round 58 answer 7).
 // A slug that is not safe, or not in the book set, gives "not found" too.
-const load = cache((slug: string) => loadBookDetail(slug));
+const load = cache((slug: string) => loadBookDetailCached(slug));
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   if (!(await monitorEnabled())) return {};

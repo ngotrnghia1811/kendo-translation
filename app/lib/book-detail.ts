@@ -2,8 +2,8 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { loadBookFresh } from "./book-status";
-import { getRun, listRuns } from "./runs";
-import { readJson, readJsonl, readText } from "./json";
+import { getRun } from "./runs";
+import { listDir, readJson, readJsonl, readText } from "./json"; // unit VW154: listDir names the list folders, listRuns reads all of them
 import { isSafeSegment, stripDataPrefix } from "./safe-path";
 import { parseUtcIso } from "./pst";
 import { BOXES, PHASE_NUMBER, pageNumberOf, parseVersionLabel } from "./restart-rules";
@@ -140,14 +140,15 @@ async function pointerFolders(root: string, slug: string): Promise<Map<string, s
 async function loadLists(slug: string): Promise<{ lists: DetailList[]; folders: Map<string, string> }> {
   const lists: DetailList[] = [];
   const folders = new Map<string, string>(); // page ID to page folder, the newest list wins
-  const oldestFirst = [...(await listRuns())].reverse(); // listRuns gives the newest first
-  for (const s of oldestFirst) {
-    const progress = rec(await safeJson(`${LISTS}/${s.stamp}/progress.json`));
+  // Unit VW154 (Q-A 3:30.3 row D2): the folder names only. listRuns() read 3 files in each of the 150 list folders. Only a list that holds a page of the book is read further.
+  const stamps = (await listDir(LISTS)).filter(isSafeSegment).sort(); // oldest first
+  for (const stamp of stamps) {
+    const progress = rec(await safeJson(`${LISTS}/${stamp}/progress.json`));
     const rows = Array.isArray(progress?.pages) ? (progress.pages as unknown[]).map(rec).filter((r): r is Record<string, unknown> => r !== null) : [];
     const mine = rows.filter((r) => typeof r.page_id === "string" && r.page_id.startsWith(slug + "/"));
     if (mine.length === 0) continue;
     for (const r of mine) if (typeof r.folder === "string" && r.folder !== "") folders.set(r.page_id as string, stripDataPrefix(r.folder));
-    const run = await getRun(s.stamp);
+    const run = await getRun(stamp);
     if (!run) continue;
     const pages: DetailPage[] = run.pages
       .filter((p) => p.pageId.startsWith(slug + "/"))
@@ -170,15 +171,15 @@ async function loadLists(slug: string): Promise<{ lists: DetailList[]; folders: 
         memoryWritten: p.bookMemory ? p.bookMemory.written : null,
       }));
     lists.push({
-      stamp: s.stamp,
-      listKind: s.listKind,
-      phase2List: s.phase2List === true,
-      criticMode: s.criticMode,
-      bookJobs: s.bookJobs,
-      state: s.state,
-      startedEpoch: s.startedEpoch,
-      updatedEpoch: s.updatedEpoch,
-      live: s.state === "running" || s.state === "paused",
+      stamp,
+      listKind: run.listKind,
+      phase2List: run.phase2List === true,
+      criticMode: run.criticMode,
+      bookJobs: run.bookJobs,
+      state: run.state,
+      startedEpoch: run.startedEpoch,
+      updatedEpoch: run.updatedEpoch,
+      live: run.state === "running" || run.state === "paused",
       pages,
     });
   }

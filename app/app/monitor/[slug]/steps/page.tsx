@@ -5,7 +5,7 @@ import { RawId } from "@/components/Named";
 import { requireMonitor } from "@/lib/monitor";
 import { dataRoot } from "@/lib/config";
 import { isSafeSegment } from "@/lib/safe-path";
-import { loadBookDetail } from "@/lib/book-detail";
+import { loadBookDetailCached } from "@/lib/book-detail-cache"; // unit VW154 (Q-A 3:30.3 row D1)
 import { loadStepSummary } from "@/lib/step-tree-load";
 import { PHASE2_BOOK } from "@/lib/phase2-articles";
 import { bookStore } from "@/lib/run-store";
@@ -22,7 +22,7 @@ export default async function BookStepsPage({ params }: { params: Promise<{ slug
   const { slug } = await params;
   if (!isSafeSegment(slug)) notFound();
   if (slug === PHASE2_BOOK) redirect("/monitor/phase-2");
-  const detail = await loadBookDetail(slug);
+  const detail = await loadBookDetailCached(slug);
   if (!detail) notFound();
   const initial = await loadStepSummary(await dataRoot(), null, new Set(), bookStore(slug));
   const title = detail.row.title && detail.row.title !== slug ? detail.row.title : null;

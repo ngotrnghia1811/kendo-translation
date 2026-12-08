@@ -78,12 +78,13 @@ export async function loadBookIssues(slug: string, root?: string): Promise<BookI
     try { return (await readdir(await resolveInside(rel, base), { withFileTypes: true })).filter((d) => d.isDirectory() && isSafeSegment(d.name)).map((d) => d.name).sort(); }
     catch (e) { if (!optional || !missing(e)) fileProblem(rel.split("/").at(-1)!); return []; }
   };
-  const json = async (dir: string, file: string) => {
+  // Unit VW154 (Q-A 3:30.3 row D4): an optional file that is missing is no file problem. A file that is present but broken still is.
+  const json = async (dir: string, file: string, optional = false) => {
     try {
       const value = object(JSON.parse(await readFile(await resolveInside(`${dir}/${file}`, base), "utf8")));
       if (!value) fileProblem(file);
       return value;
-    } catch { fileProblem(file); return null; }
+    } catch (e) { if (!optional || !missing(e)) fileProblem(file); return null; }
   };
   const jsonl = async (dir: string, file: string, optional = false) => {
     let input: string;
@@ -228,11 +229,16 @@ export async function loadBookIssues(slug: string, root?: string): Promise<BookI
     }
   }
 
+  // Unit VW154 (Q-A 3:30.3 row D4): the page that a running book writes now has no summary.json yet, and an old plan folder never had one.
+  const writingNow = status?.state === "running" ? pagePart(status.running_page) : null;
+  const newestOfPage = new Map<string, string>();
+  for (const { page, dir } of pageRuns) if (!dir.split("/").at(-1)!.startsWith("plan-")) newestOfPage.set(page, dir);
+  const summaryIsOptional = (page: string, dir: string) => dir.split("/").at(-1)!.startsWith("plan-") || (page === writingNow && newestOfPage.get(page) === dir);
   for (let i = 0; i < pageRuns.length; i += 12) {
     const batch = pageRuns.slice(i, i + 12);
-    const files = await Promise.all(batch.map(async ({ dir }) => {
+    const files = await Promise.all(batch.map(async ({ page, dir }) => {
       const calls = await jsonl(dir, "calls.jsonl", true);
-      return { calls, summary: calls === null ? null : await json(dir, "summary.json") };
+      return { calls, summary: calls === null ? null : await json(dir, "summary.json", summaryIsOptional(page, dir)) };
     }));
     for (const [j, { page }] of batch.entries()) {
       const { calls, summary } = files[j];

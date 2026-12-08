@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { startPoll } from "@/lib/live-poll"; // unit VW154
 
 export const POLL_MS = 3000;
 
@@ -30,17 +31,18 @@ export function useLive<T>(url: string, initial: T, shouldPoll: (d: T) => boolea
   const live = shouldPoll(data);
   useEffect(() => {
     if (!live) return;
-    const visible = () => document.visibilityState === "visible";
-    const id = setInterval(() => {
-      if (visible()) void refresh();
-    }, POLL_MS);
-    const onVisible = () => {
-      if (visible()) void refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+    // Unit VW154 (Q-A 3:30.3 row D3): the next ask starts POLL_MS after the last answer came. A hidden tab asks nothing. The rule is in lib/live-poll.ts.
+    const poll = startPoll({
+      refresh,
+      visible: () => document.visibilityState === "visible",
+      setTimer: (run, ms) => setTimeout(run, ms),
+      clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+      ms: POLL_MS,
+    });
+    document.addEventListener("visibilitychange", poll.onVisible);
     return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
+      poll.stop();
+      document.removeEventListener("visibilitychange", poll.onVisible);
     };
   }, [live, refresh]);
   return { data, refresh, live, failures };

@@ -1,4 +1,4 @@
-import { loadBookDetail } from "@/lib/book-detail";
+import { loadBookDetailCached } from "@/lib/book-detail-cache"; // unit VW154 (Q-A 3:30.3 row D1)
 import { jsonResponse, errorResponse } from "@/lib/api";
 import { monitorOffResponse } from "@/lib/monitor";
 import { isSafeSegment } from "@/lib/safe-path";
@@ -14,7 +14,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string }
     if (off) return off;
     const { slug } = await ctx.params;
     if (typeof slug !== "string" || !isSafeSegment(slug)) return jsonResponse({ error: "Not found" }, 404);
-    const detail = await loadBookDetail(slug);
+    const detail = await loadBookDetailCached(slug);
     if (!detail) return jsonResponse({ error: "Not found" }, 404);
     return jsonResponse(detail);
   } catch (e) {
