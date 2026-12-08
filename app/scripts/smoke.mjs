@@ -536,10 +536,10 @@ async function settingsChecks({ c1, c2, ca, cr, anon, accounts, pbUrl }) {
   // Round 61 answer 5 (Q-A l265): one cog for each column header. No cog inside a row.
   const rowsHtml = [...html.matchAll(/<article[^>]*data-row=[\s\S]*?<\/article>/g)].map((m) => m[0]);
   const ids = ["ja", "agent", "own", "comments", "versions"];
-  check("Cog: the translator view has exactly one cog for each of Japanese, Agent translation, Your translation, Comments, and Version history in the sticky header row, one in the book index, one in the TL_3 panel, and 0 cogs inside the 3 rows", rowsHtml.length === 3 && rowsHtml.every((x) => !/data-cog/.test(x)) && /data-column-header/.test(html) && ids.every((x) => countOf(html, new RegExp(`data-column="${x}"`, "g")) === 1 && countOf(html, new RegExp(`data-cog="${x}"`, "g")) === 1) && countOf(html, /data-cog="list"/g) === 1 && countOf(html, /data-cog="tl3"/g) === 1 && countOf(html, /data-cog=/g) === 7, `${countOf(html, /data-cog=/g)} cogs, ${rowsHtml.length} rows`);
+  check("Translator view: no pane cog (Panes is in the band Settings pop-up), and the header row identifies all five columns", rowsHtml.length === 3 && rowsHtml.every((x) => !/data-cog/.test(x)) && /data-column-header/.test(html) && ids.every((x) => countOf(html, new RegExp(`data-column="${x}"`, "g")) === 1) && countOf(html, /data-cog/g) === 0, `${countOf(html, /data-cog/g)} cogs, ${rowsHtml.length} rows`);
   check("Cog: the header row names the columns Japanese, Agent translation, Your translation, Comments, Version history", ["Japanese", "Agent translation", "Your translation", "Comments", "Version history"].every((t) => htvText(html.slice(html.indexOf("data-column-header"), html.indexOf("data-column-header") + 4000)).includes(t)));
   r = await c1.req("/translate");
-  check("Cog: the book list has a cog (pane list)", countOf(r.body, /data-cog="list"/g) === 1);
+  check("Book list: /translate has no pane cog", countOf(r.body, /data-cog/g) === 0);
   r = await c2.req(URL14);
   check("Settings are private: tr2 sees the default panel width 416 px, not the settings of tr1", /data-panel-width="416"/.test(r.body) && !/data-panel-width="520"/.test(r.body) && !/font-size:\s*18px/.test(r.body));
   r = await c2.req("/api/htv/settings");
@@ -651,14 +651,14 @@ async function uxc2Checks({ c2, cr, anon, accounts, pbUrl, dataDir }) {
   // --- the panels: state and widths in the account
   r = await c2.req(`/translate/${LF}?at=p048`);
   html = r.body;
-  check("Panels open by default: the index is 192 px wide and the TL_3 panel 416 px, both with a collapse button and a cog in the header, and no close button", /data-index-width="192"/.test(html) && /data-panel-width="416"/.test(html) && /data-panel-collapse="index"/.test(html) && /data-panel-collapse="tl3"/.test(html) && countOf(html, /data-cog="list"/g) === 1 && countOf(html, /data-cog="tl3"/g) === 1 && !/data-panel-close|Close the panel|Hide the TL_3|Show the TL_3/.test(html) && !/data-panel-collapsed/.test(html));
+  check("Panels open by default: the index is 192 px wide and the TL_3 panel 416 px, both with a collapse button and no cog in the header, and no close button", /data-index-width="192"/.test(html) && /data-panel-width="416"/.test(html) && /data-panel-collapse="index"/.test(html) && /data-panel-collapse="tl3"/.test(html) && countOf(html, /data-cog/g) === 0 && !/data-panel-close|Close the panel|Hide the TL_3|Show the TL_3/.test(html) && !/data-panel-collapsed/.test(html));
   r = await putUi(c2, { view: "scroll", index: { open: false, width: 300 }, tl3: { open: false } });
   check("Panel state: PUT ui with both panels collapsed and the index width 300 gives 200", r.status === 200 && r.json?.panes?.ui?.index?.open === false && r.json.panes.ui.index.width === 300 && r.json.panes.ui.tl3?.open === false, JSON.stringify(r.json?.panes?.ui));
   r = await c2.req(`/translate/${LF}?at=p048`);
   html = r.body;
   text = htvText(html);
   check("Panel state: with both panels collapsed the first HTML holds two bars of 28 px with the names 'Book index' and 'TL_3 information panel' and an arrow, and no open panel", /<aside[^>]*style="[^"]*width:\s*28px[^"]*"[^>]*data-panel-collapsed="index"/.test(html) && /<aside[^>]*style="[^"]*width:\s*28px[^"]*"[^>]*data-panel-collapsed="tl3"/.test(html) && /Book index/.test(text) && /TL_3 information panel/.test(text) && /data-panel-open="index"/.test(html) && /data-panel-open="tl3"/.test(html) && /▶/.test(text) && /◀/.test(text) && !/data-panel-width=/.test(html) && !/data-index-width=/.test(html) && !/data-panel-header|data-index-header/.test(html), "");
-  check("Panel state: the collapsed bars hold no cog (the cog sits in the header of an open panel)", countOf(html, /data-cog="list"/g) === 0 && countOf(html, /data-cog="tl3"/g) === 0 && countOf(html, /data-column-header/g) === 1);
+  check("Panel state: the collapsed bars hold no cog (VW158: no pane has a cog any more)", countOf(html, /data-cog="list"/g) === 0 && countOf(html, /data-cog="tl3"/g) === 0 && countOf(html, /data-column-header/g) === 1);
   r = await putUi(c2, { view: "scroll", index: { open: true, width: 300 }, tl3: { open: true } });
   r = await c2.req(`/translate/${LF}?at=p048`);
   check("Panel state: open again, the index has its old width (300 px) and the TL_3 panel its width (416 px)", /data-index-width="300"/.test(r.body) && /data-panel-width="416"/.test(r.body) && !/data-panel-collapsed/.test(r.body));
