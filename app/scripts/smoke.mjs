@@ -148,6 +148,40 @@ async function startServer() {
   throw new Error("Server did not start.\n" + log);
 }
 
+// Pick a test article from the data, not from the page or API response.
+async function articleWithoutMetadata() {
+  const config = path.resolve(configFile || process.env.VIEWER_CONFIG || "viewer.config.json");
+  const { translatorDataDir } = JSON.parse(await fs.readFile(config, "utf-8"));
+  if (!translatorDataDir) throw new Error("The smoke configuration needs translatorDataDir.");
+  const { installTsResolveHook } = await import("./ts-resolve-hook.mjs");
+  installTsResolveHook();
+  const { folderToPageId } = await import("../lib/format.ts");
+  const { rowsByKey, WEB_ARTICLE } = await import("../lib/htv-titles.ts");
+  const readRows = async (name) => {
+    const text = await fs.readFile(path.join(translatorDataDir, "item-metadata", name), "utf-8").catch((err) => {
+      if (err.code !== "ENOENT") throw err;
+      return "";
+    });
+    return text.split("\n").map(parseJson).filter((row) => row !== null);
+  };
+  let rows = await readRows("items.filled.jsonl");
+  if (!rows.length) rows = await readRows("items.draft.jsonl");
+  const meta = rowsByKey(rows, (row) => String(row.item_id ?? ""), (row) => row.kind === WEB_ARTICLE);
+  const { books } = JSON.parse(await fs.readFile(path.join(translatorDataDir, "pilot-sample/book-slugs.json"), "utf-8"));
+  const slugs = new Set((books ?? []).map((book) => String(book.slug)));
+  const pilot = path.join(translatorDataDir, "pilot-run");
+  for (const folder of (await fs.readdir(pilot)).sort()) {
+    const id = folderToPageId(folder)?.slug;
+    if (!id || !/^[a-f0-9]{8}$/.test(id) || slugs.has(id) || meta.has(id)) continue;
+    const runs = await fs.readdir(path.join(pilot, folder)).catch((err) => {
+      if (err.code !== "ENOTDIR") throw err;
+      return [];
+    });
+    if (runs.some((name) => /^\d{8}T\d{6}Z/.test(name))) return id;
+  }
+  return null;
+}
+
 async function smoke() {
   const stamp = "20261026T182511Z";
   // Unit VW77a (round 80): the old runs table moved from "/" to "/runs" (tab Lists).
@@ -164,7 +198,10 @@ async function smoke() {
   check("Books page is small (under 500 KB, no inline metadata)", r.body.length < 500_000, `${Math.round(r.body.length / 1024)} KB`);
   check("Books page rows carry hasMeta and chapterCount", r.body.includes("hasMeta") && r.body.includes("chapterCount"));
   check("Books page: a magazine year shows its chapter count", /Details of kendojidai_2014 and month chapters \(13\)/.test(booksText));
-  check("Books page: an article without a metadata row says so", /Details of 18d4ac29 \(no metadata row\)/.test(booksText));
+  const noMetaArticle = await articleWithoutMetadata();
+  const noMetaReason = "the Translator data has no web article with a run and without a metadata row";
+  if (noMetaArticle) check("Books page: an article without a metadata row says so", booksText.includes(`Details of ${noMetaArticle} (no metadata row)`), noMetaArticle);
+  else skip("Books page: an article without a metadata row says so", noMetaReason);
   check("Books page holds no chapter rows (they load on request)", !r.body.includes("kendojidai_2014/2014-01"));
 
   const run = JSON.parse((await get(`/api/runs/${stamp}`)).body);
@@ -241,9 +278,11 @@ async function smoke() {
   // The links come from the data. If the data holds no link now, the check cannot run.
   if (linked.length > 0) check("Books API: kendojidai_2014 has an article with a web link that holds a URL", typeof linked[0].webLink.url === "string", `${linked.length} of ${articles.length} articles`);
   else skip("Books API: kendojidai_2014 has an article with a web link that holds a URL", `the data holds no web link for kendojidai_2014 now (0 of ${articles.length} articles)`);
-  const bkArticle = await get("/api/books/18d4ac29");
-  const bkArticleJson = parseJson(bkArticle.body);
-  check("Books API: a web article without a metadata row gives 200 and meta null", bkArticle.status === 200 && bkArticleJson?.group === "article" && bkArticleJson?.meta === null);
+  if (noMetaArticle) {
+    const bkArticle = await get(`/api/books/${noMetaArticle}`);
+    const bkArticleJson = parseJson(bkArticle.body);
+    check("Books API: a web article without a metadata row gives 200 and meta null", bkArticle.status === 200 && bkArticleJson?.group === "article" && bkArticleJson?.meta === null, noMetaArticle);
+  } else skip("Books API: a web article without a metadata row gives 200 and meta null", noMetaReason);
   const bk403 = await get("/api/books/..%2Fx");
   check("Books API: bad item name gives 403", bk403.status === 403, `status ${bk403.status}`);
   const bk404 = await get("/api/books/zzz_none");
@@ -267,8 +306,10 @@ async function smoke() {
     const why = `list ${chainStamp} not readable (status ${chainApi.status})`;
     for (const name of ["Chain list: Runs page shows the list", "Chain list: run view shows kind, books, and critic mode", "Chain list: run API gives 200", "Chain list: memory API gives 200 for the first book"]) skip(name, why);
   } else {
-    const home = visibleText((await get("/runs")).body);
-    check("Chain list: Lists page shows the list as chain with critic session", home.includes(chainStamp) && /chain critic session/.test(home));
+    const home = (await get("/runs")).body;
+    const chainRow = [...home.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/g)].find(([row]) => row.includes(`href="/runs/${chainStamp}"`));
+    const chainText = visibleText(chainRow?.[0] ?? "");
+    check("Chain list: Lists page shows the list as chain with critic session", chainText.includes(chainStamp) && chainText.includes("Chain list") && chainText.includes("One critic session per page"));
     const view = await get(`/runs/${chainStamp}`);
     const text = visibleText(view.body);
     check("Chain list: run view shows kind chain, three books, and critic mode session", view.status === 200 && /List kind\s*Chain list/.test(text) && /Critic mode\s*One critic session per page/.test(text) && chainBooks.every((b) => text.includes(b)), `status ${view.status}`);
@@ -2839,7 +2880,7 @@ async function layoutTest() {
   check("R1: the checked list wins when one of its components has data (shown.book [agent, image] draws the saved order, Page image first)", same(ids({ image: true, agent: true, human: true }, ["agent", "image"], "book"), ["image", "agent"]));
   const lfIndex = { images: true, agentPages: [46, 47, 48, 49, 50, 75], humanPages: [], v1Pages: [50, 51] };
   const miss = Y.resolveLayout(has({ image: true, ja: true, v1en: true, v1zh: true }), order, ["image", "agent"], "book", true);
-  check("D16: shown.book [image, agent] on p051 draws [image] and names the absent component in the note line", same(miss.ids, ["image"]) && same(miss.missing, ["agent"]) && Y.missingNote(miss, Y.workHas(lfIndex)) === "Not on this page: Agent text. On this page, in the Components list: Original text, v1 EN placeholder, v1 ZH placeholder.", Y.missingNote(miss, Y.workHas(lfIndex)));
+  check("D16: shown.book [image, agent] on p051 draws [image] and names the absent component in the note line", same(miss.ids, ["image"]) && same(miss.missing, ["agent"]) && Y.missingNote(miss, Y.workHas(lfIndex)) === "Not on this page: AI translation. On this page, in the Components list: Original text, v1 EN placeholder, v1 ZH placeholder.", Y.missingNote(miss, Y.workHas(lfIndex)));
   check("D16, unit default: the note names only components that the work has on some page (a work with no Agent text on any page gets no 'Not on this page: Agent text.' note)", Y.missingNote(miss, Y.workHas({ ...lfIndex, agentPages: [] })) === "");
   const none = Y.resolveLayout(has({ ja: true, human: false }), order, ["human"], "article", true);
   check("R2 after 'Remove the choice': shown.article [human] with no Human version falls back to the first layout [ja] and shows no note", same(none.ids, ["ja"]) && none.first === true && Y.missingNote(none, Y.workHas({ images: false, agentPages: [], humanPages: [2, 3], v1Pages: [] })) === "");
@@ -2859,7 +2900,7 @@ async function layoutTest() {
   // --- the component list
   const drawn51 = Y.resolveLayout(has({ image: true, ja: true, v1en: true, v1zh: true }), order, undefined, "book", true);
   const m51 = Y.componentRows(lfIndex, eff({}), has({ image: true, ja: true, v1en: true, v1zh: true }), drawn51, null, true, "book");
-  check("List, left_foot_full p051: the rows are Page image, Original text, Agent text, v1 EN placeholder, v1 ZH placeholder (no Human version row), checked: image and v1en, Agent text is grey with 'No agent translation yet'", same(m51.rows.map((x) => x.name), ["Page image", "Original text", "Agent text", "v1 EN placeholder", "v1 ZH placeholder"]) && same(m51.rows.filter((x) => x.checked).map((x) => x.id), ["image", "v1en"]) && m51.rows.find((x) => x.id === "agent").disabled && m51.rows.find((x) => x.id === "agent").note === "No agent translation yet", JSON.stringify(m51.rows.map((x) => [x.id, x.checked, x.disabled])));
+  check("List, left_foot_full p051: the rows are Page image, Original text, AI translation, v1 EN placeholder, v1 ZH placeholder (no Human version row), checked: image and v1en, AI translation is grey with 'No English translation yet'", same(m51.rows.map((x) => x.name), ["Page image", "Original text", "AI translation", "v1 EN placeholder", "v1 ZH placeholder"]) && same(m51.rows.filter((x) => x.checked).map((x) => x.id), ["image", "v1en"]) && m51.rows.find((x) => x.id === "agent").disabled && m51.rows.find((x) => x.id === "agent").note === "No English translation yet", JSON.stringify(m51.rows.map((x) => [x.id, x.checked, x.disabled])));
   check("List, p051: Bilingual pairing is grey ('Needs Original text and one English text') because Original text is not drawn, Kendo term highlights are grey ('No term marks on this page')", m51.pair.disabled && m51.pair.note === "Needs Original text and one English text" && m51.terms.disabled && m51.terms.note === "No term marks on this page");
   const wIndex = { images: false, agentPages: [], humanPages: [1, 2, 3], v1Pages: [] };
   const drawnW = Y.resolveLayout(has({ ja: true, human: true }), order, undefined, "article", true);
@@ -3019,6 +3060,7 @@ print(json.dumps(out))`;
   // --- derived rows from the three real pilot lists (read only)
   const lists = [];
   for (const stamp of (await fs.readdir(path.join(T2, "pilot-run/lists"))).sort()) {
+    if (stamp.startsWith("._")) continue;
     const j = async (n) => JSON.parse(await fs.readFile(path.join(T2, "pilot-run/lists", stamp, n), "utf-8"));
     lists.push({ stamp, progress: await j("progress.json"), list: await j("list.json"), summary: await j("list-summary.json"), pauseExists: false });
   }
