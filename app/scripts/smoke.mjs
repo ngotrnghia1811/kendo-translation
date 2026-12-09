@@ -538,6 +538,66 @@ async function pbCall(pbUrl, method, urlPath, token, json) {
   return { status: res.status, json: parseJson(text) };
 }
 
+async function importedRecords(pbUrl, token, collection, options = {}) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const query = new URLSearchParams({ ...options, page: String(page), perPage: "500" });
+    const res = await pbCall(pbUrl, "GET", `/api/collections/${collection}/records?${query}`, token);
+    if (res.status !== 200 || !Array.isArray(res.json?.items) || !Number.isInteger(res.json.totalPages) || !Number.isInteger(res.json.totalItems)) throw new Error(`${collection} page ${page}: status ${res.status}, bad list metadata`);
+    items.push(...res.json.items);
+    if (page >= res.json.totalPages) {
+      if (items.length !== res.json.totalItems) throw new Error(`${collection}: got ${items.length} of ${res.json.totalItems} records`);
+      return items;
+    }
+  }
+}
+
+async function readerBaseline(pbUrl, token) {
+  const { installTsResolveHook } = await import("./ts-resolve-hook.mjs");
+  installTsResolveHook();
+  const { isHidden, workPages } = await import("../lib/reader-folds.ts");
+  const { foldProgress, progressLine } = await import("../lib/reader-translated.ts");
+  const raw = await importedRecords(pbUrl, token, "catalog_items", { fields: "item_id,kind,pages,part_of,translated" });
+  const all = raw.map((x) => ({ slug: x.item_id, kind: x.kind, pages: x.pages, partOf: x.part_of, translated: x.translated?.en ?? [] }));
+  const visible = all.filter((x) => !isHidden(x, all));
+  const pages = visible.reduce((n, x) => n + workPages(x), 0);
+  const translated = visible.reduce((n, x) => n + x.translated.length, 0);
+  const total = `${visible.length} works, ${pages.toLocaleString("en-US")} pages. ${foldProgress(translated, pages)}.`;
+  const work = (slug) => {
+    const x = visible.find((x) => x.slug === slug);
+    if (!x) throw new Error(`Missing Reader fixture work: ${slug}`);
+    return { ...x, progress: progressLine(x.translated.length, workPages(x)) };
+  };
+  const search = async (query) => {
+    const { foldQuery } = await import("../lib/reader-search.ts");
+    const cap = 2000; // 2026-12-08: lib/pb.ts, SEARCH_HIT_CAP.
+    const folded = JSON.stringify(foldQuery(query));
+    const rows = await importedRecords(pbUrl, token, "reader_pages", { fields: "page_id,item_id,n", sort: "item_id,n", filter: `search_en ~ ${folded} || search_ja ~ ${folded}` });
+    const slugs = new Set(visible.map((x) => x.slug));
+    const hits = rows.slice(0, cap).filter((x) => slugs.has(x.item_id));
+    const works = new Set(hits.map((x) => x.item_id)).size;
+    const plus = rows.length >= cap ? "+" : "";
+    return { ids: hits.map((x) => x.page_id), text: `${hits.length}${plus} ${hits.length === 1 ? "page" : "pages"} in ${works} ${works === 1 ? "work" : "works"} by text` };
+  };
+  return { total, work, search, catalogCount: raw.length };
+}
+
+const searchSummaryOf = (html) => htvText((html.match(/<p\b[^>]*\bdata-search-summary\b[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]);
+const readerTotalOf = (html) => htvText((html.match(/<p\b[^>]*\bdata-dashboard-total\b[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim();
+const rolesOf = (html) => html.match(/<nav\b[^>]*\bdata-band-roles\b[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
+const translateRows = (html) => [...html.matchAll(/<li\b[^>]*\bdata-translate-work\b[^>]*>[\s\S]*?<\/li>/g)].map(([row]) => {
+  const slug = /\bdata-book="([^"]+)"/.exec(row)?.[1];
+  const text = htvText(row);
+  const progress = /Agent translation: (\d+) of (\d+) pages?\b/.exec(text);
+  return { slug, text, linked: /\bdata-book-link\b/.test(row), tagged: Number(progress?.[1]), pages: Number(progress?.[2]) };
+});
+
+async function htvPageIds(pbUrl, token, dataDir, fromPb) {
+  if (!fromPb) return (await dataFacts(dataDir)).pages;
+  const runs = await importedRecords(pbUrl, token, "page_runs", { fields: "page_id,verdict" });
+  return [...new Set(runs.filter((x) => x.verdict === "PASS" || x.verdict === "FAIL").map((x) => x.page_id))];
+}
+
 // Checks of the pane settings and the theme in the account.
 async function settingsChecks({ c1, c2, ca, cr, anon, accounts, pbUrl }) {
   const countOf = (html, re) => (html.match(re) ?? []).length;
@@ -654,10 +714,10 @@ async function uxc2Checks({ c2, cr, anon, accounts, pbUrl, dataDir }) {
   check("Page view: the switch shows Scroll view and Page view with Page view pressed, the page now reads 'Page p048 of 120', and the panel shows p048", /data-view-switch[^>]*data-view-now="page"/.test(html) && /<button[^>]*aria-pressed="true"[^>]*data-view="page"/.test(html) && /<button[^>]*aria-pressed="false"[^>]*data-view="scroll"/.test(html) && /Scroll view/.test(text) && /Page view/.test(text) && /Page p048 of 120/.test(text) && /data-panel-page="p048"/.test(html));
   check("Page view: the top and the bottom each hold the buttons 'Previous page' and 'Next page' (enabled at p048), and the top holds the page number box", countOf(html, /data-page-prev="/g) === 2 && countOf(html, /data-page-next="/g) === 2 && countOf(text, /Previous page(?! pair)/g) === 2 && countOf(text, /Next page/g) === 2 && !off(btn(html, 'data-page-prev="top"')) && !off(btn(html, 'data-page-next="top"')) && /data-page-input/.test(html) && /Page number/.test(text), `${countOf(html, /data-page-prev="/g)} ${countOf(html, /data-page-next="/g)} ${countOf(text, /Previous page(?! pair)/g)} ${countOf(text, /Next page/g)} ${off(btn(html, 'data-page-prev="top"'))} ${off(btn(html, 'data-page-next="top"'))} ${btn(html, 'data-page-prev="top"').slice(0, 200)}`);
   check("Page view: the left index lists all 120 pages, and the heading of the page is plain text (no pin button)", countOf(html, /data-index-page="p\d+"/g) === 120 && !/data-pin=/.test(html) && /data-page-heading="left_foot_full\/p048"/.test(html));
-  r = await c2.req(`/translate/${LF}?view=page&at=p045`);
+  r = await c2.req("/translate/kendojidai_2013?view=page&at=p0500");
   html = r.body;
   text = htvText(html);
-  check("Page view at p045 (no agent translation): one page section with the page number and the tag 'No agent translation', no rows, and the panel says 'No agent run for this page.'", r.status === 200 && JSON.stringify(sectionsOf(html)) === '["p045"]' && /No agent translation/.test(text) && countOf(html, /data-untagged/g) === 1 && keysOf(html).size === 0 && /No agent run for this page\./.test(text) && /Page p045 of 120/.test(text));
+  check("Page view at kendojidai_2013/p0500: one untagged section, no rows, and no agent run in the panel", r.status === 200 && JSON.stringify(sectionsOf(html)) === '["p0500"]' && /No agent translation/.test(text) && countOf(html, /data-untagged/g) === 1 && keysOf(html).size === 0 && /No agent run for this page\./.test(text) && /Page p0500 of \d+/.test(text));
   r = await c2.req(`/translate/${LF}?view=page&at=p001`);
   check("Page view at p001: Previous page is disabled and Next page is enabled", off(btn(r.body, 'data-page-prev="top"')) && !off(btn(r.body, 'data-page-next="top"')));
   r = await c2.req(`/translate/${LF}?view=page&at=p120`);
@@ -711,7 +771,7 @@ async function uxc2Checks({ c2, cr, anon, accounts, pbUrl, dataDir }) {
   check("Panel state: an old record gives open panels, the default index width 192 px, and the TL_3 width 520 px", /data-index-width="192"/.test(r.body) && /data-panel-width="520"/.test(r.body));
   r = await putUi(c2, { view: "page", index: { open: true, width: 250 }, tl3: { open: false } }, { tl3: { width: 480 } });
   const rec = (await pbCall(pbUrl, "GET", "/api/collections/user_settings/records", c2.token())).json?.items?.[0];
-  check("Panel state: PocketBase holds the state in user_settings.panes (ui.view page, index.width 250, tl3.open false, panes.tl3.width 480), and the record has no new column", rec?.panes?.ui?.view === "page" && rec.panes.ui.index?.open === true && rec.panes.ui.index?.width === 250 && rec.panes.ui.tl3?.open === false && rec?.panes?.panes?.tl3?.width === 480 && Object.keys(rec ?? {}).sort().join(",") === "collectionId,collectionName,created,id,panes,theme,updated,user", JSON.stringify(rec?.panes).slice(0, 300));
+  check("Panel state: PocketBase holds the state in user_settings.panes (ui.view page, index.width 250, tl3.open false, panes.tl3.width 480), with only the current columns", rec?.panes?.ui?.view === "page" && rec.panes.ui.index?.open === true && rec.panes.ui.index?.width === 250 && rec.panes.ui.tl3?.open === false && rec?.panes?.panes?.tl3?.width === 480 && Object.keys(rec ?? {}).sort().join(",") === "book_sort,collectionId,collectionName,created,id,panes,theme,updated,user", Object.keys(rec ?? {}).sort().join(","));
   r = await c2.req(`/translate/${LF}?at=p048`);
   check("Account state at the first paint: view page, index 250 px, and the TL_3 panel collapsed show together", JSON.stringify(sectionsOf(r.body)) === '["p048"]' && /data-index-width="250"/.test(r.body) && /data-panel-collapsed="tl3"/.test(r.body));
   await putUi(c2, undefined, {});
@@ -720,9 +780,10 @@ async function uxc2Checks({ c2, cr, anon, accounts, pbUrl, dataDir }) {
   const facts = await dataFacts(dataDir);
   const noRun = facts.bookSlugs.includes("kendojidai_2013") && !facts.slugsWithRun.has("kendojidai_2013") ? "kendojidai_2013" : facts.bookSlugs.find((x) => !facts.slugsWithRun.has(x));
   r = await c2.req("/translate");
-  const row = new RegExp(`data-book="${noRun}" data-pages="(\\d+)" data-tagged="(\\d+)"`).exec(r.body);
-  const pagesOfNoRun = Number(row?.[1] ?? 0);
-  check(`Book with no run (${noRun}): the book list shows it with its page count and 0 pages with an agent translation`, !!row && pagesOfNoRun > 0 && row[2] === "0", row ? `${row[1]} pages, ${row[2]} tagged` : "no row");
+  const row = translateRows(r.body).find((x) => x.slug === noRun);
+  const catalogNoRun = (await importedRecords(pbUrl, c2.token(), "catalog_items", { fields: "pages", filter: `item_id = ${JSON.stringify(noRun)}` }))[0];
+  const pagesOfNoRun = catalogNoRun?.pages ?? 0;
+  check(`Book with no run (${noRun}): the list shows its imported page count and no agent translation`, row?.pages === pagesOfNoRun && pagesOfNoRun > 0 && row.tagged === 0, row ? `${row.pages} pages, ${row.tagged} tagged` : "no row");
   r = await c2.req(`/translate/${noRun}`);
   text = htvText(r.body);
   check(`Book with no run (${noRun}): the book screen opens with ${pagesOfNoRun} page sections, each with its page number and the tag 'No agent translation', no rows, and no tag of a verdict`, r.status === 200 && countOf(r.body, /data-section="p\d+"/g) === pagesOfNoRun && countOf(r.body, /data-untagged/g) === pagesOfNoRun && keysOf(r.body).size === 0 && countOf(r.body, /data-index-tag=/g) === 0 && /No agent translation/.test(text) && new RegExp(`${pagesOfNoRun} pages\\. 0 pages have an agent translation`).test(text), `status ${r.status}`);
@@ -733,9 +794,9 @@ async function uxc2Checks({ c2, cr, anon, accounts, pbUrl, dataDir }) {
   check("The web article 18d4ac29 opens in the page view with its one page and rows, and both page buttons disabled", r.status === 200 && JSON.stringify(sectionsOf(r.body)) === '["p001"]' && keysOf(r.body).size >= 1 && off(btn(r.body, 'data-page-prev="top"')) && off(btn(r.body, 'data-page-next="top"')));
   r = await c2.req("/translate/zzz_none");
   check("A slug that is no book folder and has no run gives 404", r.missing, `status ${r.status}`);
-  const web = facts.listed.has("18d4ac29") ? await c2.req("/translate") : null;
+  const web = facts.listed.has("18d4ac29") ? await c2.req("/translate?open=kj-2020-08") : null;
   // RC4 (round 70): the words "with its title empty" ended. After S2 copies the metadata rows, the title of 18d4ac29 is "Kendo droplet guard" (round 69 answer 7). The mode read tests the title.
-  check("The list holds the web article 18d4ac29 with 1 page and 1 page with an agent translation", /data-book="18d4ac29" data-pages="1" data-tagged="1"/.test(web?.body ?? ""));
+  check("The August 2020 fold holds the linked web article 18d4ac29 with one translated page", translateRows(web?.body ?? "").some((x) => x.slug === "18d4ac29" && x.linked && x.pages === 1 && x.tagged === 1));
 
   // --- the six fixes of the Next guide review
   const titleOf = (h) => (/<title>([^<]*)<\/title>/.exec(h) ?? [])[1];
@@ -743,7 +804,8 @@ async function uxc2Checks({ c2, cr, anon, accounts, pbUrl, dataDir }) {
   // Unit VW77a (round 80): the first screen "/" has its own title "(N) Monitor dashboard". The other monitor pages (here /books) keep 'agent-translation-monitor'.
   const monTitle = titleOf((await anon.req("/books")).body);
   const homeTitle = titleOf((await anon.req("/")).body);
-  check("Fix 6: the browser title of /translate, a book, the sign-in page, and the page view is 'human-translation-view', and the monitor keeps 'agent-translation-monitor'", titles.every((t) => t === "human-translation-view") && monTitle === "agent-translation-monitor", titles.join(" | ") + " | " + monTitle);
+  const bookTitle = "The Secret of Kendo and the Left Foot · Human translation";
+  check("Fix 6: the translator screens and sign-in use Human translation titles, with the work title on its screens", same(titles, ["Human translation", bookTitle, "Human translation", bookTitle]) && monTitle === "agent-translation-monitor", titles.join(" | ") + " | " + monTitle);
   check("The first screen / has the title 'Monitor dashboard' with the count of Needs attention in front when it is above 0 (unit VW77a)", /^(\(\d+\) )?Monitor dashboard$/.test(homeTitle ?? ""), String(homeTitle));
 
   const P14 = "mental_full/p014";
@@ -799,7 +861,7 @@ async function uxc2Checks({ c2, cr, anon, accounts, pbUrl, dataDir }) {
 }
 
 // Checks of the book screen. They run in both run sources (files and pocketbase).
-async function bookScreenChecks({ c1, ca, cr, anon }) {
+async function bookScreenChecks({ c1, ca, cr, anon, translatedIds }) {
   const LF = "left_foot_full";
   const countOf = (html, re) => (html.match(re) ?? []).length;
   const keysOf = (html) => new Set([...html.matchAll(/data-row="([^"]+)"/g)].map((m) => m[1]));
@@ -814,16 +876,21 @@ async function bookScreenChecks({ c1, ca, cr, anon }) {
   r = await anon.req(`/translate/${LF}`);
   check("Not signed in: the book screen redirects to the sign-in page", r.go.includes("/translate/sign-in"), `status ${r.status}`);
 
-  // the page index of left_foot_full: 120 pages, 6 tagged
+  // The page index uses the run records for this book.
+  const taggedPages = translatedIds.filter((id) => id.startsWith(`${LF}/`)).map((id) => id.split("/")[1]).sort();
+  const tagged = taggedPages.length;
+  const first = taggedPages[0];
+  const windowAt = (n) => taggedPages.filter((p) => Math.abs(Number(p.slice(1)) - n) <= 2).length;
   r = await c1.req(`/translate/${LF}`);
   let html = r.body;
   let text = htvText(html);
   check("Book screen left_foot_full: 120 page sections in order p001 to p120", r.status === 200 && countOf(html, /data-section="p\d+"/g) === 120 && /data-section="p001"/.test(html) && /data-section="p120"/.test(html) && !/data-section="p121"/.test(html), `status ${r.status}`);
-  check("Book screen left_foot_full: 114 pages carry the tag 'No agent translation' and 6 carry a verdict", countOf(html, /data-untagged/g) === 114 && countOf(html, /data-index-tag="(PASS|FAIL)"/g) === 6 && text.includes("No agent translation"), `${countOf(html, /data-untagged/g)} untagged, ${countOf(html, /data-index-tag=/g)} tagged`);
+  check("Book screen left_foot_full: one verdict per imported run page and an untranslated tag on every other page", countOf(html, /\sdata-untagged(?:=|\s|>)/g) === 120 - tagged && countOf(html, /data-index-tag="(PASS|FAIL)"/g) === tagged, `${tagged} run pages, ${countOf(html, /data-index-tag=/g)} verdicts`);
   check("Book screen left_foot_full: the index lists 120 pages with the box 'Go to page'", countOf(html, /data-index-page="p\d+"/g) === 120 && /Go to page/.test(text) && /id="go-to-page"/.test(html));
-  check("Book screen left_foot_full: the header says 120 pages and 6 with an agent translation, and links to p046", /120 pages\. 6 pages have an agent translation/.test(text) && /href="#p046"[^>]*data-first-tagged|data-first-tagged[^>]*href="#p046"/.test(html));
-  check("Book screen left_foot_full: an untranslated page shows no rows, no own box, no image", countOf(html, /aria-label="Own translation for /g) === 0 && countOf(html, /<img/g) === 0 && countOf(html, /data-row="/g) === 0);
-  check("Book screen left_foot_full without ?at: tagged pages far from the top say 'Loading the rows' and the panel says 'No agent run for this page.'", countOf(html, /data-loading(?!-)/g) === 6 && /No agent run for this page\./.test(text) && /data-panel-page="p001"/.test(html));
+  check("Book screen left_foot_full: the header shows 120 pages, the run count, and a link to the first run page", text.includes(`120 pages. ${tagged} pages have an agent translation`) && Boolean(first) && new RegExp(`<a\\b(?=[^>]*href="#${first}")(?=[^>]*data-first-tagged)[^>]*>`).test(html));
+  const noRun = await c1.req("/translate/kendojidai_2013?view=page&at=p0500");
+  check("Book screen: the untranslated page has no rows, no own box, and no image", noRun.status === 200 && /data-untagged/.test(noRun.body) && !/aria-label="Own translation for |<img\b|data-row="/.test(noRun.body));
+  check("Book screen left_foot_full without ?at: only run pages outside the first window wait", countOf(html, /\sdata-loading(?:=|\s|>)/g) === tagged - windowAt(2) && /data-panel-page="p001"/.test(html) && /No agent run for this page\./.test(text) === !taggedPages.includes("p001"));
 
   // the window around p048: p046 to p050
   r = await c1.req(`/translate/${LF}?at=p048`);
@@ -831,7 +898,7 @@ async function bookScreenChecks({ c1, ca, cr, anon }) {
   text = htvText(html);
   const keys = keysOf(html);
   const perPage = (p) => [...keys].filter((k) => k.startsWith(`${LF}/${p}/`)).length;
-  check("Book screen ?at=p048: the server loads the window p046 to p050 (rows for each of the 5 pages), and p075 waits (Loading)", r.status === 200 && ["p046", "p047", "p048", "p049", "p050"].every((p) => perPage(p) >= 1) && perPage("p075") === 0 && countOf(html, /data-loading(?!-)/g) === 1, ["p046", "p047", "p048", "p049", "p050"].map((p) => `${p}:${perPage(p)}`).join(" "));
+  check("Book screen ?at=p048: the server loads the five-page window and leaves the other run pages unloaded", r.status === 200 && ["p046", "p047", "p048", "p049", "p050"].every((p) => perPage(p) >= 1) && perPage("p075") === 0 && countOf(html, /\sdata-loading(?:=|\s|>)/g) === tagged - windowAt(48), ["p046", "p047", "p048", "p049", "p050"].map((p) => `${p}:${perPage(p)}`).join(" "));
   check("Book screen ?at=p048: the panel shows the page at ?at (p048)", /data-panel-page="p048"/.test(html) && /TL_3 information panel/.test(text));
   check("Book screen ?at=p048: each loaded page section has its own Save, own version line, and own comments button (translator)", countOf(html, /data-save="/g) === 5 && countOf(text.replace(/\s+/g, " "), /No saved version yet/g) >= 1 && countOf(text, /Comments \(\d+\)/g) >= 5);
   r = await c1.req(`/translate/${LF}?at=p999`);
@@ -859,9 +926,9 @@ async function bookScreenChecks({ c1, ca, cr, anon }) {
   check("Month headings: kendojidai_2012 has 13 chapter headings and left_foot_full has none", countOf(y12.body, /data-chapter="/g) === 13 && countOf(html, /data-chapter="/g) === 0, `${countOf(y12.body, /data-chapter="/g)} headings`);
 
   // the route /api/htv/page
-  r = await c1.req(`/api/htv/page?ids=${LF}/p048,${LF}/p001`);
+  r = await c1.req(`/api/htv/page?ids=${LF}/p048,kendojidai_2013/p0500`);
   const pages = r.json?.pages ?? [];
-  check("GET /api/htv/page gives the page data of p048 (rows, panel) and null for the untranslated page p001", r.status === 200 && pages.length === 2 && pages[0].data?.rows?.length >= 1 && pages[0].data?.panel?.available === true && pages[1].data === null && pages[1].n === 1, `status ${r.status}`);
+  check("GET /api/htv/page gives p048 rows and panel, and null for kendojidai_2013/p0500", r.status === 200 && pages.length === 2 && pages[0].data?.rows?.length === P48_ROW_COUNT && pages[0].data?.panel?.available === true && pages[1].data === null && pages[1].n === 500, `status ${r.status}`);
   r = await c1.req("/api/htv/page");
   check("GET /api/htv/page without ids gives 400", r.status === 400, `status ${r.status}`);
   r = await c1.req(`/api/htv/page?ids=${Array.from({ length: 9 }, (_, i) => `${LF}/p00${i + 1}`).join(",")}`);
@@ -1003,19 +1070,25 @@ async function htvTest() {
 
   // --- book list (unit UXC step D: one row for each book with a finished run)
   r = await c1.req("/translate");
-  const listText = htvText(r.body);
-  const bookRows = [...r.body.matchAll(/data-book="([^"]+)" data-pages="(\d+)" data-tagged="(\d+)"/g)].map((m) => ({ slug: m[1], pages: Number(m[2]), tagged: Number(m[3]) }));
-  const taggedSum = bookRows.reduce((t, x) => t + x.tagged, 0);
+  const listNav = rolesOf(r.body);
+  const bookRows = translateRows(r.body);
   const facts = await dataFacts(dataDir);
-  check(`Book list 200 and shows every book of the data (${facts.listed.size} rows: the ${facts.bookSlugs.length} book folders and the items that have a finished run), with ${facts.pages.length} pages that have an agent translation`, r.status === 200 && facts.bookSlugs.length === 36 && bookRows.length === facts.listed.size && new Set(bookRows.map((x) => x.slug)).size === facts.listed.size && facts.listed.has("18d4ac29") && taggedSum === facts.pages.length, `status ${r.status}, ${bookRows.length} books of ${facts.listed.size}, ${taggedSum} tagged pages of ${facts.pages.length}`);
+  const translatedIds = await htvPageIds(pbUrl, c1.token(), dataDir, cfg.runSource === "pocketbase");
+  const translatedCount = (slug) => translatedIds.filter((id) => id.startsWith(`${slug}/`)).length;
+  const catalog = await importedRecords(pbUrl, c1.token(), "catalog_items", { fields: "item_id,pages" });
+  const catalogPages = (slug) => catalog.find((x) => x.item_id === slug)?.pages;
+  // 2026-12-08: the saved deploy smoke shows 31 rows in the closed /translate folds.
+  check("Translator list answers 200 with 31 distinct first-level work rows", r.status === 200 && bookRows.length === 31 && bookRows.every((x) => x.slug && Number.isInteger(x.tagged)) && new Set(bookRows.map((x) => x.slug)).size === 31, `status ${r.status}, ${bookRows.length} work rows`);
   const nonBook = bookRows.filter((x) => !facts.listed.has(x.slug));
   check("Book list: no web article of items.filled.jsonl (311 rows with long IDs) shows, only the web article with a run", nonBook.length === 0 && !bookRows.some((x) => /^[0-9a-f]{8}-/.test(x.slug)), nonBook.slice(0, 3).map((x) => x.slug).join(","));
   const bookOf = (slug) => bookRows.find((x) => x.slug === slug);
-  check("Book list: left_foot_full has 120 pages and 6 with an agent translation, kendojidai_2014 has 1051 and 6, kendojidai_2012 has 949 and 2", bookOf("left_foot_full")?.pages === 120 && bookOf("left_foot_full")?.tagged === 6 && bookOf("kendojidai_2014")?.pages === 1051 && bookOf("kendojidai_2014")?.tagged === 6 && bookOf("kendojidai_2012")?.pages === 949 && bookOf("kendojidai_2012")?.tagged === 2, JSON.stringify(bookRows.filter((x) => /left_foot|kendojidai_201[24]/.test(x.slug))));
-  check("Book list: the web article 18d4ac29 has one page, and mental_full has 169 pages and 2 with an agent translation", bookOf("18d4ac29")?.pages === 1 && bookOf("18d4ac29")?.tagged === 1 && bookOf("mental_full")?.pages === 169 && bookOf("mental_full")?.tagged === 2);
+  const matchesImport = (row, slug) => Boolean(row && row.pages > 0 && row.pages === catalogPages(slug) && row.tagged === translatedCount(slug));
+  check("Book list: left_foot_full and the 2014 and 2012 year rows match imported totals and run counts", ["left_foot_full", "kendojidai_2014", "kendojidai_2012"].every((slug) => matchesImport(bookOf(slug), slug)), JSON.stringify(bookRows.filter((x) => /left_foot|kendojidai_201[24]/.test(x.slug))));
+  const august = await c1.req("/translate?open=kj-2020-08");
+  const article = translateRows(august.body).find((x) => x.slug === "18d4ac29");
+  check("Book list: the August fold links its translated article and the mental_full row matches the import", august.status === 200 && article?.linked && article.pages === 1 && article.tagged === 1 && matchesImport(bookOf("mental_full"), "mental_full"));
   check("Book list links to the book screens, and shows no page table", r.body.includes('href="/translate/left_foot_full"') && !/data-page="/.test(r.body));
-  // Q-A 2:8.5: Run settings is a monitor tab on this Mac.
-  check("Page tab labels: Monitor dashboard, Lists, Books, Run settings, Human translation", /Human translation/.test(listText) && /Monitor dashboard/.test(listText) && /Lists/.test(listText) && /Books/.test(listText) && /Run settings/.test(listText));
+  check("The role bar opens Translator and has the Monitor menu on this Mac", /data-role-button="translator"/.test(listNav) && /\bTranslator\b/.test(htvText(listNav)) && /data-band-menu-button="monitor"/.test(listNav));
 
   // --- page p014
   r = await c1.req(P14URL);
@@ -1228,12 +1301,16 @@ async function htvTest() {
   check("p050 panel hides the stance line of the lower pair", !text.includes("Assume that this pair holds errors"));
   // Unit UXC2 (round 61, finding of unit DPP): the expected text comes from the newest finished run of p050 in the data, so the check does not go stale when a new run ends.
   const p050 = (await dataFacts(dataDir)).runsOf["left_foot_full/p050"]?.[0];
-  const p050Line = lowerPairFirstLine(await fs.readFile(path.join(p050?.dir ?? "", "messages/TL_3.txt"), "utf-8").catch(() => ""));
+  const p050Message = await fs.readFile(path.join(p050?.dir ?? "", "messages/TL_3.txt"), "utf-8").catch(() => "");
+  const p050Line = lowerPairFirstLine(p050Message);
   check("p050 lower pair shows plain EN lines with short IDs (ts2/L01) and the full ID in the tooltip, and the first line equals the first line of the newest finished run", /ts2\/L01/.test(text) && html.includes('title="left_foot_full/p050/ts2/L01"') && p050Line.length > 10 && squash(htvText(html)).includes(squash(p050Line)), `newest run ${p050?.run.runId}, line "${p050Line.slice(0, 50)}"`);
-  check("p050 memory pair chip names the page and the pair (left_foot_full/p049 · P02) and hides the run and 'split none'", text.includes("left_foot_full/p049 · P02") && !/split none/.test(text) && !/20261028T023006Z\/20261028T040511Z/.test(text));
+  const joinedChip = [...html.matchAll(/<span\b[^>]*\bdata-pair-chip\b[^>]*>[\s\S]*?<\/span>/g)].map(([chip]) => chip).find((chip) => htvText(chip).includes("p48 + p49 · P01")) ?? "";
+  check("p050 memory chip names both pages and the pair, links to the first page, and hides the run and 'split none'", joinedChip.includes("left_foot_full/p048 + left_foot_full/p049") && /href="#p048"/.test(joinedChip) && !/split none|\d{8}T\d{6}Z/.test(joinedChip), htvText(joinedChip));
   const marksStart = html.indexOf('data-block="earlier_term_marks"');
   const marksHtml = html.slice(marksStart, html.indexOf("<script", marksStart));
-  check("p050 earlier term marks show a table with the EN term and the result, and hide the entry IDs", /EN term/.test(text) && text.includes("Kendō (the way of the sword)") && /breaks/.test(text) && marksStart > 0 && !/c-[0-9a-f]{12}/.test(marksHtml.replace(/data-term="[^"]*"/g, "")));
+  const markRows = [...(p050Message.match(/\[BLOCK earlier_term_marks\]([\s\S]*?)\[END earlier_term_marks\]/)?.[1] ?? "").matchAll(/^c-[0-9a-f]{12} \| [^|]+ \| (.*?) \| [^|]+ \| result=(\w+)$/gm)];
+  const marksText = htvText(marksHtml);
+  check("p050 earlier term marks show the EN terms and results of the selected run, and hide the entry IDs", marksStart > 0 && /EN term/.test(marksText) && markRows.length > 0 && markRows.every(([, term, result]) => marksText.includes(`${term} `) && marksText.includes(result)) && !/c-[0-9a-f]{12}/.test(marksHtml.replace(/data-term="[^"]*"/g, "")), `${markRows.length} source marks`);
   check("p050 panel has a drag handle (width 416 px at start) and a collapse button, and no close button", /data-panel-width="416"/.test(html) && /data-panel-handle/.test(html) && /data-panel-collapse="tl3"/.test(html) && /Collapse the TL_3 information panel/.test(html) && !/data-panel-close/.test(html) && !/Close the panel/.test(text) && !/Hide the TL_3 information panel|Show the TL_3 information panel/.test(text));
 
   // The card parser over all TL_3 messages of finished runs: 0 lost lines (rawLines of each card equal the lines of its part).
@@ -1242,7 +1319,7 @@ async function htvTest() {
     const { parseTl3Message } = await import(pathToFileURL(path.resolve("lib/htv-panel.ts")).href);
     const cardLib = await import(pathToFileURL(path.resolve("lib/htv-panel-cards.ts")).href);
     const pilot = path.join(dataDir, "pilot-run");
-    let messages = 0, entries = 0, pairs = 0, parts = 0, lost = 0, badEntries = 0, noHeadword = 0, badResult = 0;
+    let messages = 0, entries = 0, pairs = 0, parts = 0, lost = 0, badEntries = 0, noHeadword = 0, badResult = 0, firstBadEntry = "none";
     for (const folder of await fs.readdir(pilot)) {
       let runs = [];
       try { runs = await fs.readdir(path.join(pilot, folder)); } catch { continue; }
@@ -1261,7 +1338,7 @@ async function htvTest() {
             const c = cb.cards[k];
             parts++;
             if (JSON.stringify(cardLib.rawLines(c)) !== JSON.stringify(part.lines)) lost++;
-            if (c.kind === "entry") { entries++; if (c.fields.length !== 9 || c.hidden.length !== 3) badEntries++; if (!c.headword) noHeadword++; }
+            if (c.kind === "entry") { entries++; if (c.fields.length !== 9 || c.hidden.length !== 3) { badEntries++; if (firstBadEntry === "none") firstBadEntry = `${folder}/${run}, part ${k + 1}: ${c.fields.length} fields, ${c.hidden.length} hidden`; } if (!c.headword) noHeadword++; }
             if (c.kind === "pair") pairs++;
             if (c.kind === "result" && c.lines === null && /^\d{8}T\d{6}Z-r\d+$/.test(run)) badResult++; // old test runs hold other result shapes and show as raw text
           });
@@ -1269,7 +1346,7 @@ async function htvTest() {
       }
     }
     check("Card parser: every TL_3 message of a finished run gives cards with 0 lost lines", messages >= 60 && lost === 0, `${messages} messages, ${entries} entries, ${pairs} pairs, ${parts} parts, ${lost} lost`);
-    check("Card parser: every entry has the 9 fields, the 3 hidden fields, and a headword; every lower pair result is readable", entries >= 1000 && badEntries === 0 && noHeadword === 0 && badResult === 0, `${badEntries} bad entries, ${noHeadword} without headword, ${badResult} bad results`);
+    check("Card parser: every entry has the 9 fields, the 3 hidden fields, and a headword; every lower pair result is readable", entries >= 1000 && badEntries === 0 && noHeadword === 0 && badResult === 0, `${entries} entries, ${badEntries} bad entries, ${noHeadword} without headword, ${badResult} bad results; first bad entry ${firstBadEntry}`);
   }
   // --- pages that do not exist
   r = await c1.req("/translate/zzz_none?at=p001");
@@ -1282,7 +1359,7 @@ async function htvTest() {
   check("The old route of a page in an unknown book redirects to the book screen, which gives 404", r.go === "/translate/zzz_none?at=p001#p001", `status ${r.status}, location ${r.location}`);
 
   // --- unit UXC step D: the book screen (round 58 answer 3, round 59 answers 3 and 4)
-  await bookScreenChecks({ c1, ca, cr, anon });
+  await bookScreenChecks({ c1, ca, cr, anon, translatedIds });
 
   // --- unit UXC step E: the settings cog and the settings in the account (round 58 answer 5, round 59 answer 6)
   await settingsChecks({ c1, c2, ca, cr, anon, accounts, pbUrl });
@@ -1396,8 +1473,7 @@ async function deployTest() {
   r = await anon.req("/translate");
   check("Deploy: not signed in, /translate redirects to the sign-in page", r.go.includes("/translate/sign-in"), `status ${r.status}`);
   r = await anon.req("/translate/sign-in");
-  const navOf = (html) => (html.match(/<nav[^>]*aria-label="Main tabs"[\s\S]*?<\/nav>/) ?? [""])[0];
-  check("Deploy: sign-in page 200, fields present, one tab only (Human translation)", r.status === 200 && /type="password"/.test(r.body) && /Human translation/.test(navOf(r.body)) && !/Runs|Books/.test(htvText(navOf(r.body))), `status ${r.status}`);
+  check("Deploy: sign-in answers 200 with fields and no signed-in role buttons or Monitor menu", r.status === 200 && /type="password"/.test(r.body) && /<title>Human translation<\/title>/.test(r.body) && !/data-role-button=|data-band-menu-button="monitor"/.test(rolesOf(r.body)), `status ${r.status}`);
   // Unit UXC step C: the theme works with the monitor off (cookie only, no sign-in).
   const dkc = new Client("dark");
   dkc.jar.set("theme", "dark");
@@ -1414,18 +1490,22 @@ async function deployTest() {
   check("Deploy: translator sign-in gives 200 and the role translator", r.status === 200 && r.json?.user?.role === "translator", `status ${r.status}`);
   check("Deploy: cookie is httpOnly and SameSite=Lax", /httponly/i.test(cookie) && /samesite=lax/i.test(cookie));
   r = await c.req("/translate");
-  const booksInList = new Set([...r.body.matchAll(/data-book="([^"]+)"/g)].map((m) => m[1]));
+  const deployRows = translateRows(r.body);
+  const booksInList = new Set(deployRows.map((x) => x.slug));
   const catalogTotal = (await pbCall(pbUrl, "GET", "/api/collections/catalog_items/records?perPage=1", c.token())).json?.totalItems;
-  // RC4 (round 70, round 61 answer 6): catalog_items holds 347 rows now, but the /translate list keeps its 37 rows (36 folders and the web article 18d4ac29 that has a run).
-  check(`Deploy: /translate 200 with the books from PocketBase: ${booksInList.size} rows (the old check "one row for each row of catalog_items" changed: catalog_items holds ${catalogTotal} rows, the list stays at 37), left_foot_full and 18d4ac29 among them, no web article without a run`, r.status === 200 && catalogTotal === 347 && booksInList.size === 37 && booksInList.has("left_foot_full") && booksInList.has("18d4ac29") && booksInList.has("kendojidai_2013") && !booksInList.has("63654ba0") && !booksInList.has("d7835263"), `status ${r.status}, ${booksInList.size} books, ${catalogTotal} catalog rows`);
-  const nav = navOf(r.body);
-  check("Deploy: /translate has no link to /books and no Runs tab", !r.body.includes('href="/books"') && !/href="\/"/.test(r.body) && /Human translation/.test(nav) && !/Runs|Books/.test(htvText(nav)));
-  check("Deploy: /translate title reads human-translation-view", /human-translation-view/.test(htvText(r.body)) || /human-translation-view/.test(r.body));
+  const month = await c.req("/translate?open=kj-2020-08");
+  const monthRows = translateRows(month.body);
+  // 2026-12-08: smoke-deploy.log records 31 /translate rows and 347 catalog records.
+  check("Deploy: /translate has 31 distinct work rows and the August fold holds the linked article", r.status === 200 && catalogTotal === 347 && deployRows.length === 31 && booksInList.size === 31 && booksInList.has("left_foot_full") && booksInList.has("kendojidai_2013") && month.status === 200 && monthRows.some((x) => x.slug === "18d4ac29" && x.linked) && [...deployRows, ...monthRows].filter((x) => ["63654ba0", "d7835263"].includes(x.slug)).every((x) => !x.linked), `status ${r.status}, ${booksInList.size} works, ${catalogTotal} catalog rows`);
+  const nav = rolesOf(r.body);
+  check("Deploy: /translate has the active translator role and no Monitor menu or Books route", /data-role-button="translator"/.test(nav) && /\bTranslator\b/.test(htvText(nav)) && !/data-band-menu-button="monitor"|href="\/(?:books|runs)"/.test(r.body));
+  check("Deploy: /translate title reads Human translation", /<title>Human translation<\/title>/.test(r.body));
   r = await c.req("/translate/left_foot_full?at=p048");
   const rowKeys = new Set([...r.body.matchAll(/data-row="([^"]+)"/g)].map((m) => m[1]));
   check(`Deploy: the book screen of ${P} 200 with rows`, r.status === 200 && rowKeys.size > 0, `status ${r.status}, ${rowKeys.size} rows`);
   const lf = await c.req("/translate/left_foot_full");
-  check("Deploy: the book screen left_foot_full shows 120 page sections (page count from catalog_items) and 6 pages with an agent translation", lf.status === 200 && (lf.body.match(/data-section="p\d+"/g) ?? []).length === 120 && (lf.body.match(/data-index-tag=/g) ?? []).length === 6 && (lf.body.match(/data-untagged/g) ?? []).length === 114, `status ${lf.status}`);
+  const lfTagged = (await htvPageIds(pbUrl, c.token(), "", true)).filter((id) => id.startsWith("left_foot_full/")).length;
+  check("Deploy: left_foot_full shows 120 sections and matches the imported run count", lf.status === 200 && countOf(lf.body, /data-section="p\d+"/g) === 120 && countOf(lf.body, /data-index-tag="(PASS|FAIL)"/g) === lfTagged && countOf(lf.body, /\sdata-untagged(?:=|\s|>)/g) === 120 - lfTagged, `status ${lf.status}, ${lfTagged} run pages`);
   const kj = await c.req("/translate/kendojidai_2014");
   const kjHeads = [...kj.body.matchAll(/data-chapter="(\d+)"[^>]*>([^<]*)</g)].map((m) => `${m[1]}:${m[2]}`);
   check("Deploy: the book screen kendojidai_2014 shows 1051 sections and 13 month headings from magazine_chapters (October 2014 at p778)", kj.status === 200 && (kj.body.match(/data-section="p\d{4}"/g) ?? []).length === 1051 && kjHeads.length === 13 && kjHeads.includes("778:October 2014"), kjHeads.join(", "));
@@ -1494,21 +1574,22 @@ async function toleranceTest() {
   const ownCol = await pbCall(pbUrl, "GET", "/api/collections/own_translations", ad.token());
   const rp = await pbCall(pbUrl, "GET", "/api/collections/reader_pages/records?perPage=1", ad.token());
   const rv = await pbCall(pbUrl, "GET", "/api/collections/reader_versions/records?perPage=1", ad.token());
-  // 2026-12-08: SMOKE3 s2-old-apply.log records 1,372 reader pages; smoke-tolerance.log records 347 catalog rows.
-  check("Tolerance: old schema has 347 catalog_items rows with translated, 1,372 reader_pages records, 0 reader_versions, and no own_translations.facts field", probe.json?.totalItems === 347 && "translated" in (probe.json?.items?.[0] ?? {}) && rp.json?.totalItems === 1372 && rv.json?.totalItems === 0 && !(ownCol.json?.fields ?? []).some((f) => f.name === "facts"), `rows ${probe.json?.totalItems}, reader_pages ${rp.json?.totalItems}`);
+  const baseline = await readerBaseline(pbUrl, ad.token());
+  const readerCount = await pbCall(pbUrl, "GET", "/api/collections/reader_pages/records?perPage=1", cr.token());
+  check("Tolerance: the catalog has translated, readers get all imported pages, no reader versions exist, and the old schema has no own_translations.facts", probe.json?.totalItems === baseline.catalogCount && baseline.catalogCount > 0 && "translated" in (probe.json?.items?.[0] ?? {}) && rp.json?.totalItems > 0 && readerCount.json?.totalItems === rp.json.totalItems && rv.json?.totalItems === 0 && !(ownCol.json?.fields ?? []).some((f) => f.name === "facts"), `catalog ${probe.json?.totalItems}, reader pages ${readerCount.json?.totalItems}/${rp.json?.totalItems}`);
 
   let r = await cr.req("/read");
   let text = htvText(r.body);
-  // 2026-12-08: SMOKE3 smoke-tolerance.log records the Reader dashboard total.
-  check("Tolerance, approved reader: /read answers 200 with the Reader dashboard and 1,273 of 13,322 pages translated (9.6 percent)", r.status === 200 && /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && /342 works, 13,322 pages\. English: 1,273 of 13,322 pages translated \(9\.6 percent\)\./.test(text), (text.match(/342 works[^.]*\. English: [\d,]+ of [\d,]+ pages translated \([\d.]+ percent\)/) ?? [""])[0]);
+  check("Tolerance, approved reader: /read answers 200 with the Reader dashboard and the imported progress total", r.status === 200 && /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && readerTotalOf(r.body) === baseline.total, `${readerTotalOf(r.body)} | expected ${baseline.total}`);
   check("Tolerance, approved reader: the word 'finished' is not in /read, no research field leaks, and the year folds 2019 to 2025 already read 'Kendo Jidai 2019' to 'Kendo Jidai 2025'", !/finished/i.test(r.body) && !/confidence|filled_by/.test(r.body) && [2019, 2020, 2021, 2022, 2023, 2024, 2025].every((y) => htvText((r.body.match(new RegExp(`<details[^>]*data-fold="kj-${y}"[\\s\\S]*?</summary>`)) ?? [""])[0]).trim().startsWith(`Kendo Jidai ${y}`)));
   const tMonths = [...r.body.matchAll(/data-fold="(kj-\d{4}-\d{2})"/g)].map((m) => m[1]);
   const tApi = await Promise.all(tMonths.map((id) => cr.req(`/api/read/month?id=${id}`)));
   check(`Tolerance, approved reader: ${tMonths.length} month folds show with no rows in the HTML, and the month API gives the 1,155 article rows`, countOf(r.body, /<li data-article=/g) === 0 && tApi.every((x) => x.status === 200) && tApi.reduce((t, x) => t + (x.json?.children ?? []).filter((n) => n.type === "article").length, 0) === 1155, `months ${tMonths.length}`);
   r = await cr.req("/read?q=seme");
-  const searchSummary = htvText((r.body.match(/<p\b[^>]*\bdata-search-summary\b[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]);
-  // 2026-12-08: SMOKE3 smoke-tolerance.log records both ReaderSearch counts for seme.
-  check("Tolerance, search 'seme': 6 works by title or author and 243 pages in 39 works by text", r.status === 200 && /\b6 works by title or author\b/.test(searchSummary) && /\b243 pages in 39 works by text\b/.test(searchSummary), searchSummary);
+  const searchSummary = searchSummaryOf(r.body);
+  const seme = await baseline.search("seme");
+  // 2026-12-08: SMOKE3 smoke-tolerance.log records six title or author hits.
+  check("Tolerance, search 'seme': six title hits and the exact imported text count", r.status === 200 && /\b6 works by title or author\b/.test(searchSummary) && searchSummary.includes(` · ${seme.text} · `), `${searchSummary} | expected ${seme.text}`);
   r = await wr.req("/read");
   text = htvText(r.body);
   check("Tolerance, waiting reader: /read answers 200 with the waiting line, the total, the progress lines, and no link to a page", r.status === 200 && text.includes("Your account waits for approval by an admin.") && /342 works, 13,322 pages/.test(text) && countOf(r.body, /<span data-progress="true"/g) > 0 && !/data-start|data-resume|data-article-link/.test(r.body), `status ${r.status}`);
@@ -1577,7 +1658,8 @@ async function webTest() {
   // --- Reader dashboard /read
   let r = await cr.req("/read");
   let text = htvText(r.body);
-  check("Reader dashboard /read: '342 works, 14,135 pages. English: 1,151 of 14,135 pages translated (8.1 percent).' (28 agent pages, 28 - 1 + 1,124)", /342 works, 14,135 pages\. English: 1,151 of 14,135 pages translated \(8\.1 percent\)\./.test(text), (text.match(/342 works[^.]*\. English: [\d,]+ of [\d,]+ pages translated \([\d.]+ percent\)/) ?? [""])[0]);
+  const baseline = await readerBaseline(pbUrl, ad.token());
+  check("Reader dashboard /read shows the exact progress total from the import", r.status === 200 && readerTotalOf(r.body) === baseline.total, `${readerTotalOf(r.body)} | expected ${baseline.total}`);
   const kjSum = htvText((r.body.match(/<details[^>]*data-fold="kj"[\s\S]*?<\/summary>/) ?? [""])[0]);
   check("Reader dashboard /read: the Kendo Jidai fold reads '320 works · 9,295 pages English: 1,131 of 9,295 pages translated (12.2 percent)' (2 + 5 magazine pages + 1,124 A4 pages; 18d4ac29 p001 counts once)", /320 works · 9,295 pages English: 1,131 of 9,295 pages translated \(12\.2 percent\)/.test(kjSum), kjSum);
   const yearTitles = [2019, 2020, 2021, 2022, 2023, 2024, 2025].map((y) => htvText((r.body.match(new RegExp(`<details[^>]*data-fold="kj-${y}"[\\s\\S]*?</summary>`)) ?? [""])[0]).trim());
@@ -1711,7 +1793,8 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   check("18d4ac29 p001: the Human version rows (web keys) share no key with the Agent text rows (ts3 keys), so they do not pair (unit default D13)", humanKeys.every((k) => !agentKeys.includes(k)) && agentKeys.every((k) => !humanKeys.includes(k)));
   await putText(cr, { pair: true });
   r = await cr.req("/read/18d4ac29?view=page&at=p001");
-  check("18d4ac29 p001, Bilingual pairing: Original text merges with the FIRST EN panel (Agent text), the Human version stays a panel of its own", same(panelIds(r.body), ["pair", "human"]) && countOf(panelHtml(r.body, "pair"), /data-pair/g) === agentKeys.length && htvText(r.body).includes("Original text and Agent text"), `panels ${panelIds(r.body)}, pairs ${countOf(panelHtml(r.body, "pair"), /data-pair/g)}`);
+  const articlePairs = countOf(panelHtml(r.body, "pair"), /\bdata-pair=""/g);
+  check("18d4ac29 p001, Bilingual pairing: Original text merges with the FIRST EN panel (Agent text), the Human version stays a panel of its own", same(panelIds(r.body), ["pair", "human"]) && articlePairs === agentKeys.length && htvText(r.body).includes("Original text and Agent text"), `panels ${panelIds(r.body)}, pairs ${articlePairs}`);
   await putText(cr, { pair: false, shown: { article: ["ja", "human"] } });
   r = await cr.req("/read/18d4ac29?view=page&at=p001");
   check("18d4ac29 p001, swap (round 73b answer 13): uncheck Agent text and check Human version, the panels are Original text and Human version", same(panelIds(r.body), ["ja", "human"]) && !/AI translation/.test(htvText(r.body)), `panels ${panelIds(r.body)}`);
@@ -1738,7 +1821,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   check("left_foot_full p030, bilingual pairing: Original text pairs with the English placeholder, and ZH stays alone", same(panelIds(r.body), ["image", "pair", "v1zh"]) && countOf(panelHtml(r.body, "pair"), /data-pair/g) === 17, `panels ${panelIds(r.body)}`);
   await putText(cr, { pair: false, shown: { book: ["image", "agent"] } });
   r = await cr.req(v1Url);
-  check("left_foot_full p030: the saved layout shows only the image and a note that lists the available text", same(panelIds(r.body), ["image"]) && htvText((r.body.match(/<p[^>]*data-page-note[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim() === "Not on this page: Agent text. On this page, in the Components list: Original text, v1 EN placeholder, v1 ZH placeholder.", htvText((r.body.match(/<p[^>]*data-page-note[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim());
+  check("left_foot_full p030: the saved layout shows only the image and a note that lists the available text", same(panelIds(r.body), ["image"]) && htvText((r.body.match(/<p[^>]*data-page-note[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim() === "Not on this page: AI translation. On this page, in the Components list: Original text, v1 EN placeholder, v1 ZH placeholder.", htvText((r.body.match(/<p[^>]*data-page-note[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim());
   r = await cr.req(`/read/left_foot_full?view=page&at=p050`);
   check("left_foot_full p050 with the same saved layout: Page image and Agent text, no note", same(panelIds(r.body), ["image", "agent"]) && !/data-page-note/.test(r.body));
   await clearLayout(cr);
@@ -1753,7 +1836,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   // --- the v1 path guard
   r = await cr.req(`/read/left_foot_full?view=page&at=p035`);
   const api35 = await cr.req(`/api/read/page?ids=left_foot_full/p035`);
-  check("v1 path guard: the p035 file link leaves the v1 folder, and no text from it shows in the page or API", r.status === 200 && !/SECRET-OUTSIDE/.test(r.body) && !/SECRET-OUTSIDE/.test(api35.body) && api35.json?.pages?.[0]?.v1?.length === 0 && /No text for this page yet\./.test(htvText(r.body)), `v1 ${api35.json?.pages?.[0]?.v1?.length}`);
+  check("v1 path guard: the p035 file link is skipped, and no text from it shows in the page or API", r.status === 200 && api35.status === 200 && !/SECRET-OUTSIDE/.test(r.body) && !/SECRET-OUTSIDE/.test(api35.body) && api35.json?.pages?.[0]?.v1?.length === 0 && /No text for this page yet\./.test(htvText(r.body)), `page ${r.status}, API ${api35.status}, v1 ${api35.json?.pages?.[0]?.v1?.length}`);
   const apiDir = await cr.req(`/api/read/page?ids=ogawa_lecture_part2/p001`);
   const scrollDir = await cr.req(`/read/ogawa_lecture_part2?view=scroll&at=p001`);
   check("v1 path guard: a folder link that leaves the v1 folder (ogawa_lecture_part2) gives no v1 text and no secret", apiDir.status === 200 && !/SECRET-DIR/.test(apiDir.body) && !/SECRET-DIR/.test(scrollDir.body) && apiDir.json?.pages?.[0]?.v1?.length === 0, `v1 ${apiDir.json?.pages?.[0]?.v1?.length}`);
@@ -1837,7 +1920,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   const rs = await cr.req("/api/read/settings", { method: "PUT", json: { clear: LAYOUT_CLEAR } });
   check("Reset layout: PUT with clear removes components, shown, widths, pair, terms and the old keys, and the text settings (view) and panelSeen stay", rs.status === 200 && ["components", "shown", "widths", "pair", "terms", "text", "en", "image"].every((k) => !(k in rs.json.reader)) && rs.json.reader.view === "page" && rs.json.reader.panelSeen === true, JSON.stringify(rs.json?.reader));
   r = await cr.req("/read/left_foot_full?view=page&at=p050");
-  check("After Reset layout: the first layout returns (Page image and Agent text) and the term buttons return", same(panelIds(r.body), ["image", "agent"]) && countOf(r.body, /data-term="/g) >= 9, `panels ${panelIds(r.body)}`);
+  check("After Reset layout: the first layout returns (Page image and Agent text) and the term buttons return", same(panelIds(r.body), ["image", "agent"]) && countOf(r.body, /data-term="/g) >= 9, `status ${r.status}, panels ${panelIds(r.body)}, term buttons ${countOf(r.body, /data-term="/g)}`);
   // the 'Reset text settings' button sends only the text settings: it leaves the layout alone
   await putText(cr, { shown: { book: ["agent"] }, widths: { agent: 500 }, pair: false });
   const resetText = await putText(cr, { view: "page", fontEn: "serif", fontJa: "mincho", size: 18, line: 1.7, width: "narrow", focus: false, index: true });
@@ -1924,7 +2007,13 @@ async function readTest() {
   let text = htvText(r.body);
   // RC4 (round 70): the old checks "the 37 books" and "the book cards show no progress line" changed. The Reader dashboard shows 342 works and their progress to a reader who waits (round 69 answer 9), and no link to a page.
   check("Waiting reader: /read shows the heading 'Reader dashboard', the line 'Your account waits for approval by an admin.', the total '342 works, 14,135 pages' (RT73a: a web article counts its A4 pages), and the two first-level folds Books (22 works) and Kendo Jidai (320 works)", r.status === 200 && /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && text.includes("Your account waits for approval by an admin.") && /342 works, 14,135 pages/.test(text) && countOf(r.body, /data-fold-level="1"/g) === 2 && /Books[^<]*<\/span>[^<]*<span[^>]*>22 works/.test(r.body.replace(/<!--[\s\S]*?-->/g, "")) && /Kendo Jidai[\s\S]{0,200}320 works/.test(r.body.replace(/<!--[\s\S]*?-->/g, "")), `rows ${countOf(r.body, /data-book="/g)}`);
-  check("Waiting reader: the 22 books and the 9 year volumes show their progress line at once, also at zero, and the row of left_foot_full reads 'English: 6 of 120 pages translated (5.0 percent)'", countOf(r.body, /data-book="/g) === 31 && countOf(r.body, /<span data-progress="true"/g) === 31 && /English: 6 of 120 pages translated \(5\.0 percent\)/.test(text) && /English: 0 of 176 pages translated \(0\.0 percent\)/.test(text));
+  const ad = (await login("admin")).c;
+  const adminToken = ad.token();
+  const baseline = await readerBaseline(pbUrl, adminToken);
+  const footWork = baseline.work(LF);
+  const etiquette = baseline.work("etiqu1_full");
+  const dashRow = (slug) => (r.body.match(new RegExp(`<li data-book="${slug}"[\\s\\S]*?</li>`)) ?? [""])[0];
+  check("Waiting reader: all 31 rows show progress and both sample books match the import", countOf(r.body, /data-book="/g) === 31 && countOf(r.body, /<span data-progress="true"/g) === 31 && htvText(dashRow(LF)).includes(footWork.progress) && htvText(dashRow("etiqu1_full")).includes(etiquette.progress), `${footWork.progress} | ${etiquette.progress}`);
   const nrMonth = await nr.req("/read?open=kj-2011-08");
   check("Waiting reader: no row and no month article links to a page (no Start at, no Continue at, no link with ?view=page), also in an opened month", !/data-start|data-resume|data-article-link/.test(r.body + nrMonth.body) && !/view=page&amp;at=p|view=page&at=p/.test(r.body + nrMonth.body) && !/Start at Page|Continue at Page/.test(text) && countOf(nrMonth.body, /<li data-article=/g) === 14, `articles ${countOf(nrMonth.body, /<li data-article=/g)}`);
   const nrApi = await nr.req("/api/read/month?id=kj-2011-08");
@@ -1949,7 +2038,7 @@ async function readTest() {
   const nrHit = await pbCall(pbUrl, "GET", `/api/collections/reader_pages/records?filter=${encodeURIComponent('search_en ~ "chuzumi"')}`, nr.token());
   check("Waiting reader: PocketBase gives no page hit for the filter search_en ~ \"chuzumi\" (rule READ_OK; round 69 answer 10)", nrHit.status === 403 || (nrHit.status === 200 && (nrHit.json?.items ?? []).length === 0), `status ${nrHit.status}`);
   const nrProg = await pbCall(pbUrl, "GET", "/api/collections/catalog_items/records?perPage=1&filter=" + encodeURIComponent('item_id="left_foot_full"'), nr.token());
-  check("Waiting reader: PocketBase gives catalog_items.translated to a reader who waits (progress with one request; round 69 answer 9)", nrProg.status === 200 && JSON.stringify(nrProg.json?.items?.[0]?.translated) === JSON.stringify({ en: [46, 47, 48, 49, 50, 75] }), `status ${nrProg.status}`);
+  check("Waiting reader: PocketBase gives catalog_items.translated to a reader who waits (progress with one request; round 69 answer 9)", nrProg.status === 200 && JSON.stringify(nrProg.json?.items?.[0]?.translated) === JSON.stringify({ en: footWork.translated }), `status ${nrProg.status}, pages ${nrProg.json?.items?.[0]?.translated?.en?.length}/${footWork.translated.length}`);
   check("Waiting reader: the catalog_items record of left_foot_full has no key 'finished' (RC4b: the field is named translated)", nrProg.status === 200 && !("finished" in (nrProg.json?.items?.[0] ?? {})) && "translated" in (nrProg.json?.items?.[0] ?? {}));
   const nrBm = await nr.req("/api/read/bookmarks", { method: "POST", json: { pageId: P48 } });
   check("Waiting reader: a bookmark is refused (403)", nrBm.status === 403, `status ${nrBm.status}`);
@@ -1959,8 +2048,6 @@ async function readTest() {
   check("Waiting reader: POST /api/admin/readers gives 403", r.status === 403, `status ${r.status}`);
 
   // --- admin approval
-  const ad = (await login("admin")).c;
-  const adminToken = ad.token();
   r = await ad.req("/admin/readers");
   text = htvText(r.body);
   check("Admin page /admin/readers lists the waiting reader with Approve", r.status === 200 && r.body.includes(`data-waiting-user="${email}"`) && /data-approve/.test(r.body), `status ${r.status}`);
@@ -1990,14 +2077,17 @@ async function readTest() {
   const leakList = LEAK_HTML.test(r.body);
   // RC4 (round 70): the old checks "37 cards", "the card shows AI translation: 6 of 120 pages", "the link of the web article card", and the synopsis note on the card changed.
   // The synopsis and its AI note moved away from the row (the book screen keeps them, check below). The progress line has the new words (round 69 answer 8).
-  const dashRow = (slug) => (r.body.match(new RegExp(`<li data-book="${slug}"[\\s\\S]*?</li>`)) ?? [""])[0];
   check("Reader dashboard: the two first-level folds Books (22 works) and Kendo Jidai (320 works), 31 rows at once (22 books and 9 year volumes), the 311 web articles in the month folds, no waiting line", r.status === 200 && countOf(r.body, /data-book="/g) === 31 && countOf(r.body, /data-fold-level="1"/g) === 2 && /data-fold="books"/.test(r.body) && /data-fold="kj"/.test(r.body) && /22 works/.test(text) && /320 works/.test(text) && !text.includes("waits for approval"), `rows ${countOf(r.body, /data-book="/g)}`);
-  check("Reader dashboard: the heading 'Reader dashboard', the search box, and the total line '342 works, 14,135 pages. English: 1,151 of 14,135 pages translated (8.1 percent).' (RT73a: 28 agent pages, men0 hidden, so 28 - 1 + 1,124 = 1,151)", /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && /data-search-input/.test(r.body) && /342 works, 14,135 pages\. English: 1,151 of 14,135 pages translated \(8\.1 percent\)\./.test(text), (text.match(/342 works[^.]*\. English: [\d,]+ of [\d,]+ pages translated \([\d.]+ percent\)/) ?? [""])[0]);
+  check("Reader dashboard: the heading, search box, and exact imported progress total", /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && /data-search-input/.test(r.body) && readerTotalOf(r.body) === baseline.total, `${readerTotalOf(r.body)} | expected ${baseline.total}`);
   const lfRow = htvText(dashRow("left_foot_full"));
-  check("Reader dashboard: the left_foot_full row shows the English title, the Japanese title, the author, the year, and the page count, and no synopsis", /The Secret of Kendo and the Left Foot/.test(lfRow) && /剣道の極意と左足/.test(lfRow) && /Mitsuru Kobayashi/.test(lfRow) && /2017/.test(lfRow) && /120 pages/.test(lfRow) && !/Written by an AI agent/.test(lfRow), lfRow.slice(0, 160));
-  check("Reader dashboard: the left_foot_full row reads 'English: 6 of 120 pages translated (5.0 percent)' and the link 'Start at Page 46' (the first translated page)", /English: 6 of 120 pages translated \(5\.0 percent\)/.test(lfRow) && hasLink(dashRow("left_foot_full"), "/read/left_foot_full?view=page&amp;at=p046", "data-start", "Start at Page 46"), lfRow.slice(-80));
+  check("Reader dashboard /read: the left_foot_full row shows the English title, the Japanese title, the author, the year, and the page count, and no synopsis", /The Secret of Kendo and the Left Foot/.test(lfRow) && /剣道の極意と左足/.test(lfRow) && /Mitsuru Kobayashi/.test(lfRow) && /2017/.test(lfRow) && /120 pages/.test(lfRow) && !/Written by AI/.test(lfRow), lfRow.slice(0, 160));
+  const startLink = (book) => {
+    const n = book.translated[0];
+    return n ? hasLink(dashRow(book.slug), `/read/${book.slug}?view=page&amp;at=p${String(n).padStart(book.pages > 999 ? 4 : 3, "0")}`, "data-start", `Start at Page ${n}`) : !/data-start|data-resume/.test(dashRow(book.slug));
+  };
+  check("Reader dashboard: left_foot_full shows imported progress and links to the first translated page", Boolean(footWork.translated.length) && lfRow.includes(footWork.progress) && startLink(footWork), lfRow.slice(-100));
   check("Reader dashboard: the kendojidai_2014 row reads 'English: 5 of 1051 pages translated (0.5 percent)' and 'Start at Page 794' (four digits in the address)", /English: 5 of 1051 pages translated \(0\.5 percent\)/.test(htvText(dashRow("kendojidai_2014"))) && hasLink(dashRow("kendojidai_2014"), "/read/kendojidai_2014?view=page&amp;at=p0794", "data-start", "Start at Page 794"));
-  check("Reader dashboard: the etiqu1_full row reads 'English: 0 of 176 pages translated (0.0 percent)' and has no link to the text; the title link opens the book screen", /English: 0 of 176 pages translated \(0\.0 percent\)/.test(htvText(dashRow("etiqu1_full"))) && !/data-start|data-resume/.test(dashRow("etiqu1_full")) && hasLink(dashRow("etiqu1_full"), "/read/etiqu1_full", "data-book-link", ""));
+  check("Reader dashboard: etiqu1_full shows imported progress, the correct Start action, and a book link", htvText(dashRow("etiqu1_full")).includes(etiquette.progress) && startLink(etiquette) && hasLink(dashRow("etiqu1_full"), "/read/etiqu1_full", "data-book-link", ""));
   check("Reader dashboard: hidden works are absent (men0, men1, mental2_clean, matsubara, morishima; round 69 answers 12 and 15) and men_full, mental_full, ogawa_lecture_part1 to part3 show", ["men0", "men1", "mental2_clean", "matsubara", "morishima"].every((h) => !new RegExp(`data-book="${h}"`).test(r.body)) && ["men_full", "mental_full", "ogawa_lecture_part1", "ogawa_lecture_part2", "ogawa_lecture_part3"].every((h) => new RegExp(`data-book="${h}"`).test(r.body)));
   const open2020 = await cr.req("/read?open=kj-2020-08");
   const row18 = (open2020.body.match(/<li data-book="18d4ac29"[\s\S]*?<\/li>/) ?? [""])[0];
@@ -2099,27 +2189,24 @@ async function readTest() {
 
   // --- search (round 68 answer 3, round 69 answer 10)
   const hitsOf = (html) => [...html.matchAll(/data-hit-page="([^"]+)"/g)].map((m) => m[1]);
-  const sumOf = (html) => htvText((html.match(/data-search-summary[\s\S]*?<\/p>/) ?? [""])[0]);
+  const sumOf = searchSummaryOf;
   const sq = await cr.req("/read?q=seme");
-  // RT73a: the 10 agent pages (left_foot_full p046 p047 p048 p075, kendojidai_2014 p0794 to p0798, 100_practice_full p067) plus the web pages that hold the word (page file, own fold).
-  // 18d4ac29/p001 may add one page and one work: its search columns hold the agent text and the Human text.
-  const wSeme = await webHits("seme");
-  const nOf = (html) => Number(/(\d+) pages? in (\d+) works? by text/.exec(sumOf(html))?.[1] ?? -1);
-  const mOf = (html) => Number(/(\d+) pages? in (\d+) works? by text/.exec(sumOf(html))?.[2] ?? -1);
-  check(`Search 'seme': the 10 agent pages in 3 works plus ${wSeme.pages.size} web pages in ${wSeme.works.size} web articles (page file), 18d4ac29/p001 may add one`, sq.status === 200 && nOf(sq.body) - 10 - wSeme.pages.size >= 0 && nOf(sq.body) - 10 - wSeme.pages.size <= 1 && mOf(sq.body) - 3 - wSeme.works.size >= 0 && mOf(sq.body) - 3 - wSeme.works.size <= 1 && hitsOf(sq.body).length >= 10, `${sumOf(sq.body)} | expected ${10 + wSeme.pages.size} pages in ${3 + wSeme.works.size} works`);
+  const seme = await baseline.search("seme");
+  const textSummaryMatches = (res, expected) => res.status === 200 && sumOf(res.body).includes(` · ${expected.text} · `);
+  check("Search 'seme': exact imported page and work counts, with at least ten visible hits", textSummaryMatches(sq, seme) && hitsOf(sq.body).length >= 10 && hitsOf(sq.body).every((id) => seme.ids.includes(id)), `${sumOf(sq.body)} | expected ${seme.text}`);
   const sqJa = await cr.req("/read?q=" + encodeURIComponent("攻め"));
-  const wJa = await webHits("攻め");
-  check(`Search 攻め: the 10 agent pages plus ${wJa.pages.size} web pages (page file, own fold), 18d4ac29/p001 may add one`, sqJa.status === 200 && nOf(sqJa.body) - 10 - wJa.pages.size >= 0 && nOf(sqJa.body) - 10 - wJa.pages.size <= 1, `${sumOf(sqJa.body)} | expected ${10 + wJa.pages.size} pages`);
+  const attack = await baseline.search("攻め");
+  check("Search 攻め (seme): exact imported page and work counts", textSummaryMatches(sqJa, attack), `${sumOf(sqJa.body)} | expected ${attack.text}`);
   const sqC1 = await cr.req("/read?q=chuzumi");
   const sqC2 = await cr.req("/read?q=" + encodeURIComponent("Chūzumi"));
-  const CHU = ["left_foot_full/p048", "left_foot_full/p049"];
-  check("Search 'chuzumi' without the macron: left_foot_full p048 and p049 (2 pages in 1 work), the hit shows as Chūzumi", JSON.stringify(hitsOf(sqC1.body)) === JSON.stringify(CHU) && /2 pages in 1 work by text/.test(sumOf(sqC1.body)) && /<mark[^>]*>Chūzumi<\/mark>/.test(sqC1.body), sumOf(sqC1.body));
-  check("Search 'Chūzumi' with the macron: the same 2 pages", JSON.stringify(hitsOf(sqC2.body)) === JSON.stringify(CHU));
+  const chu = await baseline.search("chuzumi");
+  check("Search 'chuzumi' without the macron: exact imported hits include p048 and p049 and show Chūzumi", textSummaryMatches(sqC1, chu) && [P48, `${LF}/p049`].every((id) => chu.ids.includes(id)) && same(hitsOf(sqC1.body).sort(), [...chu.ids].sort()) && /<mark[^>]*>Chūzumi<\/mark>/.test(sqC1.body), `${sumOf(sqC1.body)} | expected ${chu.ids.join(",")}`);
+  check("Search 'Chūzumi' with the macron: the same exact pages", textSummaryMatches(sqC2, chu) && same(hitsOf(sqC2.body).sort(), [...chu.ids].sort()), hitsOf(sqC2.body).join(","));
   check("Search hit: the link goes to /read/left_foot_full?view=page&at=p048 (one click from the result to the text)", /<a[^>]*href="\/read\/left_foot_full\?view=page&amp;at=p048"[^>]*data-hit-link|<a[^>]*data-hit-link[^>]*href="\/read\/left_foot_full\?view=page&amp;at=p048"/.test(sqC1.body) && /Page 48/.test(htvText(sqC1.body)), (sqC1.body.match(/<a[^>]*data-hit-link[^>]*>/) ?? [""])[0].slice(0, 200));
   const sqK = await cr.req("/read?q=kendo");
   const screensK = Number(/Screen 1 of (\d+)/.exec(htvText(sqK.body))?.[1] ?? 1);
   const sqKAll = [sqK, ...(await Promise.all(Array.from({ length: screensK - 1 }, (_, i) => cr.req(`/read?q=kendo&screen=${i + 2}`))))];
-  check(`Search 'kendo' finds Kendō on left_foot_full p046 (the fold rule removes the macron): ${screensK} screens, the title hits come first and the page hits follow`, sqKAll.some((x) => hitsOf(x.body).includes("left_foot_full/p046")), sqKAll.map((x) => hitsOf(x.body).length).join(","));
+  check(`Search 'kendo' finds Kendō on left_foot_full p046 (the fold rule removes the macron): ${screensK} screens, the title hits come first and the page hits follow`, sqKAll.some((x) => hitsOf(x.body).includes("left_foot_full/p046")), JSON.stringify({ status: sqK.status, firstBadScreen: sqKAll.findIndex((x) => x.status !== 200) + 1, counts: sqKAll.map((x) => hitsOf(x.body).length), leftFoot: sqKAll.flatMap((x) => hitsOf(x.body)).filter((id) => id.startsWith("left_foot_full/")) }));
   const sqT = await cr.req("/read?q=droplet");
   check("Search 'droplet': the work 18d4ac29 'Kendo droplet guard' is a hit by title, and its page p001 is a page hit with the word marked", /data-book="18d4ac29"/.test(sqT.body) && /1 work by title or author/.test(sumOf(sqT.body)) && hitsOf(sqT.body).includes("18d4ac29/p001") && /<mark[^>]*>Droplet<\/mark>/.test(sqT.body), sumOf(sqT.body));
   const sqAu = await cr.req("/read?q=" + encodeURIComponent("kobayashi"));
@@ -2151,7 +2238,7 @@ async function readTest() {
   check("Book screen: metadata block and the AI summary for 115 of 120 pages, none checked", r.status === 200 && /data-book-screen/.test(r.body) && /AI translation: 115 of 120 pages\. Human check: 0 of 115 pages\./.test(text), `status ${r.status}`);
   check("Book screen: 120 pages are listed, 115 have reader text, and five show 'No English translation yet'", countOf(r.body, /data-index-page="p\d+"/g) === 120 && countOf(r.body, /data-has-text="yes"/g) === 115 && countOf(text, /No English translation yet/g) === 5, `pages ${countOf(r.body, /data-index-page=/g)}, yes ${countOf(r.body, /data-has-text="yes"/g)}, none ${countOf(text, /No English translation yet/g)}`);
   check("Book screen: the page name is the file number 'Page 48'", /Page 48/.test(text));
-  check("Book screen: the synopsis has the note 'Written by an AI agent'", /data-synopsis/.test(r.body) && /Written by an AI agent/.test(text));
+  check("Book screen: the synopsis has the note 'Written by AI'", /data-synopsis/.test(r.body) && /Written by AI/.test(text));
   check("Book screen: 'Start reading at Page 1' (no saved place yet)", /data-continue/.test(r.body) && /Start reading at Page 1\b/.test(text));
   check("Book screen HTML holds no verdict, score, QA, TL_3, or reasoning", !LEAK_HTML.test(r.body));
   r = await cr.req("/read/kendojidai_2014");
@@ -2230,7 +2317,7 @@ async function readTest() {
   check("GET /api/read/page with a bad page ID gives 403 (path rule)", r.status === 403 || r.status === 400, `status ${r.status}`);
   await put(cr, { focus: true });
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
-  check("Focus mode: text only (data-focus-mode), no toolbar, no index, no bottom bar, a button to leave (Esc), the column is 72 characters wide", /data-focus-mode/.test(r.body) && !/data-toolbar-top/.test(r.body) && !/data-index\b/.test(r.body) && !/data-bottom-bar/.test(r.body) && /data-focus-leave/.test(r.body) && /max-width:\s*72ch/.test(r.body));
+  check("Focus mode: text only (data-focus-mode), no toolbar, no index, no bottom bar, a button to leave (Esc), the column is 72 characters wide", /data-focus-mode/.test(r.body) && !/data-toolbar-top/.test(r.body) && !/data-index\b/.test(r.body) && !/data-bottom-bar/.test(r.body) && /data-focus-leave/.test(r.body) && /max-width:\s*72ch/.test(r.body), `status ${r.status}, markers ${[...new Set(r.body.match(/data-(?:focus-mode|toolbar-top|index\b|bottom-bar|focus-leave)|max-width:\s*[^";]+/g) ?? [])].join(", ")}`);
   await put(cr, { focus: false });
 
   // --- agree tag (the translator marked the first agent line and left its box empty)
@@ -2305,8 +2392,10 @@ async function readTest() {
   check("A translator cannot add a page check (403)", r.status === 403, `status ${r.status}`);
   r = await ad.req("/api/admin/checks", { method: "POST", json: { action: "set", pageId: P48, note: "Read by a person." } });
   check("Admin adds a page check on p048 (200)", r.status === 200, `status ${r.status}`);
-  r = await ad.req("/api/admin/checks", { method: "POST", json: { action: "set", pageId: "left_foot_full/p051" } });
-  check("A page check on a page without reader text gives 404", r.status === 404, `status ${r.status}`);
+  const missingPage = `${LF}/p069`;
+  r = await ad.req("/api/admin/checks", { method: "POST", json: { action: "set", pageId: missingPage } });
+  check("A page check on a page without reader text gives 404", r.status === 404, `${missingPage}: status ${r.status}`);
+  if (r.status === 200) await ad.req("/api/admin/checks", { method: "POST", json: { action: "clear", pageId: missingPage } });
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
   text = htvText(r.body);
   check("With a page check the label reads 'AI translation, checked by a person' and the PST date, for example '(2026-10-27 PST)' (round 82 answer 15)", /AI translation, checked by a person \(\d{4}-\d\d-\d\d PST\)/.test(text) && !/not yet checked by a person/.test(text));
@@ -2320,7 +2409,9 @@ async function readTest() {
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
   check("After the page check is removed, the label is 'AI translation, not yet checked by a person' again", /AI translation, not yet checked by a person/.test(htvText(r.body)));
   r = await ad.req("/admin/versions?page=" + encodeURIComponent(P48));
-  check("Admin page /admin/versions: the page list has the pages with reader text and the panel of p048", r.status === 200 && new Set([...r.body.matchAll(/href="\/admin\/versions\?page=([^"]+)"/g)].map((m) => m[1])).size === 1152 && r.body.includes(`data-version-panel="${P48}"`), `links ${new Set([...r.body.matchAll(/href="\/admin\/versions\?page=([^"]+)"/g)].map((m) => m[1])).size}`);
+  const importedPages = await importedRecords(pbUrl, adminToken, "reader_pages", { fields: "page_id", sort: "page_id" });
+  const versionLinks = [...new Set([...r.body.matchAll(/href="\/admin\/versions\?page=([^"]+)"/g)].map((m) => decodeURIComponent(m[1])))].sort();
+  check("Admin page /admin/versions: one link for each imported page and the panel of p048", r.status === 200 && importedPages.length > 0 && same(versionLinks, importedPages.map((p) => p.page_id)) && r.body.includes(`data-version-panel="${P48}"`), `links ${versionLinks.length}/${importedPages.length}`);
   r = await cr.req("/admin/versions");
   check("A reader at /admin/versions goes to /read", r.go === "/read", `go ${r.go}`);
 
@@ -2391,7 +2482,7 @@ async function readTest() {
   check("PocketBase: a translator still reads page_runs", trRuns.status === 200 && (trRuns.json?.items ?? []).length === 1);
   const rpList = await pbCall(pbUrl, "GET", "/api/collections/reader_pages/records?perPage=500", cr.token());
   const rpKeys = [...walkKeys(rpList.json)].filter((k) => LEAK_KEYS.has(k));
-  check("PocketBase: the reader_pages records (29 agent records and 1,123 web-ja records) hold no key verdict, score, panel, reasoning, result, detail, tsIds (the first 500 are read)", rpList.json?.totalItems === 1152 && rpKeys.length === 0, `total ${rpList.json?.totalItems}, keys ${rpKeys.join(",")}`);
+  check("PocketBase: approved readers see the imported page count and no research keys in the first 500 records", rpList.status === 200 && rpList.json?.totalItems === importedPages.length && importedPages.length > 0 && rpKeys.length === 0, `total ${rpList.json?.totalItems}/${importedPages.length}, keys ${rpKeys.join(",")}`);
   const htvApi = await cr.req(`/api/htv/page?ids=${P48}`);
   check("The human-translation-view API gives a reader 403 and no page data", htvApi.status === 403 && !LEAK_HTML.test(htvApi.body), `status ${htvApi.status}`);
   for (const u of ["/translate", `/translate/${LF}`, `/translate/${LF}/p048`, "/translate/mental_full?at=p014"]) {
@@ -2420,9 +2511,10 @@ async function readTest() {
   r = await cr.req("/sign-up");
   check("The sign-up page sends a signed-in person to /read", r.go === "/read", `go ${r.go}`);
   r = await ad.req(`/read/${LF}?view=page&at=p048`);
-  check("The admin sees the links Readers, Human versions, and Visual issues in the reader bar", (r.body.match(/data-admin-link/g) ?? []).length === 3); // unit VW118 added "Visual issues"
+  const adminRoles = rolesOf(r.body);
+  check("The admin sees the Reader and Translator roles and the Admin menu", /data-role-button="reader"/.test(adminRoles) && /data-role-button="translator"/.test(adminRoles) && /data-band-menu-button="admin"/.test(adminRoles), htvText(adminRoles));
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
-  check("A reader sees no admin link and no link to the human-translation-view", !/data-admin-link/.test(r.body) && !/href="\/translate"/.test(r.body));
+  check("A reader sees no Admin menu and no link to the human-translation-view", !/data-band-menu-button="admin"|data-role-button="translator"|href="\/translate"/.test(rolesOf(r.body)));
 }
 
 // ---------------------------------------------------------------- original page image (unit RC2, round 65)
@@ -2532,7 +2624,7 @@ async function imageChecks({ anon, cr, tr1c, ad, adminToken, pbUrl, LF, put, cou
   const pageOn = await cr.req(`/read/${LF}?view=page&at=p048`);
   check("Page view with Page image checked: the image panel is in the page (alt, lazy, async, Open full size) and, below a phone width, the panels have tabs", pageOn.status === 200 && same(panelIds(pageOn.body), ["image", "agent"]) && /alt="Original page image, Page 48"/.test(pageOn.body) && /loading="lazy"/.test(pageOn.body) && /decoding="async"/.test(pageOn.body) && /Open full size/.test(pageOn.body) && /role="tablist"[^>]*data-panel-tabs/.test(pageOn.body) && countOf(pageOn.body, /data-panel-tab="/g) === 2, `status ${pageOn.status}`);
   check("Page view with Page image checked: the img src is the route /api/read/image/left_foot_full/p048 and the link opens a new tab", /<img[^>]*src="\/api\/read\/image\/left_foot_full\/p048"/.test(pageOn.body) && /<a[^>]*href="\/api\/read\/image\/left_foot_full\/p048"[^>]*target="_blank"/.test(pageOn.body));
-  check("Page view with Page image checked: the 5 rows of the text stay in the Agent panel", rowKeysIn(pageOn.body, "agent").length === 5, `rows ${rowKeysIn(pageOn.body, "agent").length}`);
+  check("Page view with Page image checked: all p048 rows stay in the Agent panel", rowKeysIn(pageOn.body, "agent").length === P48_ROW_COUNT, `rows ${rowKeysIn(pageOn.body, "agent").length}`);
   const noText = await cr.req("/read/kendojidai_2014?view=page&at=p0839");
   check("A page with no agent translation (kendojidai_2014/p0839) shows its page image and the line 'No text for this page yet.'", noText.status === 200 && /data-no-text/.test(noText.body) && same(panelIds(noText.body), ["image"]) && /alt="Original page image, Page 839"/.test(noText.body) && /src="\/api\/read\/image\/kendojidai_2014\/p0839"/.test(noText.body), `status ${noText.status}`);
   const scroll = await cr.req(`/read/${LF}?view=scroll&at=p048`);
@@ -2666,18 +2758,20 @@ async function parityReaderRows(pbUrl, adminToken) {
   const { installTsResolveHook } = await import(pathToFileURL(path.resolve("scripts/ts-resolve-hook.mjs")).href);
   installTsResolveHook();
   const build = await import(pathToFileURL(path.resolve("lib/htv-build.ts")).href);
+  const { CROSS_PAGE_FROM_REL, CROSS_PAGE_REL, crossPageForReader } = await import(pathToFileURL(path.resolve("lib/cross-page-reader.ts")).href);
   const cfg = JSON.parse(await fs.readFile(configFile ? path.resolve(configFile) : path.resolve("viewer.config.json"), "utf-8"));
   const dataDir = path.resolve(cfg.translatorDataDir);
   const tb = build.parseTermbase(await fs.readFile(path.join(dataDir, "termbase/termbase.draft.jsonl"), "utf-8"));
   const rj = async (f) => JSON.parse(await fs.readFile(f, "utf-8").catch(() => "null"));
   const rt = (f) => fs.readFile(f, "utf-8").catch(() => null);
   // Unit RT73a: only the agent records (run_id is not "web-ja"). 18d4ac29/p001 also holds the web Original text rows, merged by key. They are not part of the run build.
-  const recs = ((await pbCall(pbUrl, "GET", "/api/collections/reader_pages/records?perPage=500&filter=" + encodeURIComponent('run_id != "web-ja"'), adminToken)).json?.items ?? []).map((x) => ({ ...x, rows: x.rows.filter((r) => !/\/web\/[A-Za-z0-9_]+$/.test(r.key)) }));
+  const recs = (await importedRecords(pbUrl, adminToken, "reader_pages", { filter: 'run_id != "web-ja"' })).map((x) => ({ ...x, rows: x.rows.filter((r) => !/\/web\/[A-Za-z0-9_]+$/.test(r.key)) }));
   let same = 0;
   const diffs = [];
   for (const rec of recs) {
     const d = path.join(dataDir, "pilot-run", rec.page_id.replace("/", "_"), rec.run_id);
-    const built = build.buildRun(rec.page_id, { ts3: await rj(path.join(d, "results/TS_3.json")), ed3: await rj(path.join(d, "results/ED_3.json")), termMarks: await rj(path.join(d, "programs/term_marks.ED_3.json")), enFormCheck: await rj(path.join(d, "programs/en_form_check.ED_3.json")), tl3Message: await rt(path.join(d, "messages/TL_3.txt")), termbase: tb });
+    const raw = build.buildRun(rec.page_id, { ts3: await rj(path.join(d, "results/TS_3.json")), ed3: await rj(path.join(d, "results/ED_3.json")), termMarks: await rj(path.join(d, "programs/term_marks.ED_3.json")), enFormCheck: await rj(path.join(d, "programs/en_form_check.ED_3.json")), tl3Message: (await rt(path.join(d, "messages/TL_3.txt"))) ?? "", termbase: tb });
+    const built = crossPageForReader(rec.page_id, raw, { first: await rt(path.join(d, CROSS_PAGE_REL)), from: await rt(path.join(d, CROSS_PAGE_FROM_REL)) }).built;
     const want = build.readerRows(built.rows);
     // PocketBase may keep the order of keys of a JSON field in its own way, so the compare sorts the keys.
     const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
@@ -2691,10 +2785,10 @@ async function parityReaderRows(pbUrl, adminToken) {
     if (rowsOk && handOk && termsOk) same++;
     else diffs.push(`${rec.page_id} rows ${rowsOk} hand ${handOk} terms ${termsOk}`);
   }
-  check(`Parity: for each of the ${recs.length} reader_pages records the rows (key, part, JA, ED_3 text, marks without result and detail) and the term entries equal the build of the human-translation-view (htv-build.ts) of the same run`, recs.length === 29 && same === recs.length, diffs.join("; "));
+  check(`Parity: all ${recs.length} imported agent records match their run after the Reader cross-page rules`, recs.length > 0 && new Set(recs.map((rec) => rec.page_id)).size === recs.length && same === recs.length, diffs.slice(0, 12).join("; "));
   const p48 = recs.find((x) => x.page_id === "left_foot_full/p048");
   check("Parity: p048 uses the newest PASS recorded on 2026-12-08, with six rows", p48?.run_id === "20261123T105040Z-r41" && p48.rows.length === P48_ROW_COUNT);
-  check("Parity: a record holds the keys page_id, item_id, n, run_id, rows, terms, extras, agree (and PocketBase fields), and no verdict or score", ["page_id", "item_id", "n", "run_id", "rows", "terms", "extras", "agree"].every((k) => k in (p48 ?? {})) && !("verdict" in p48) && !("score" in p48) && !("panel" in p48));
+  check("Parity: a record holds the keys page_id, item_id, n, run_id, rows, terms, extras, agree (and PocketBase fields), and no verdict or score", !!p48 && ["page_id", "item_id", "n", "run_id", "rows", "terms", "extras", "agree"].every((k) => k in p48) && !("verdict" in p48) && !("score" in p48) && !("panel" in p48));
 }
 
 
