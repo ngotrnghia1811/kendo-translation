@@ -37,6 +37,8 @@ export interface PairCard {
   chip: string;
   /** The page of a book translation memory pair (the link target), or null. */
   page: { slug: string; page: string } | null;
+  /** All source pages when a pair joins two or more pages. */
+  pages?: { slug: string; page: string }[];
   /** The pair name of the source, for example "P01". Empty when the source has no page. Unit VW111. */
   pair: string;
   source: string;
@@ -176,9 +178,17 @@ function entryCard(lines: string[]): EntryCard {
 }
 
 /** Chip text and page of a pair source. The run and the word "split none" stay out of the chip. */
-function chipOf(source: string): { chip: string; page: { slug: string; page: string } | null; pair: string } {
-  const b = /^page ([^/\s,]+)\/(p\d+), pair (\S+?)(?:,|$)/.exec(source.trim());
-  if (b) return { chip: `${b[1]}/${b[2]} · ${b[3]}`, page: { slug: b[1], page: b[2] }, pair: b[3] };
+function chipOf(source: string): Pick<PairCard, "chip" | "page" | "pages" | "pair"> {
+  const b = /^page ([^/\s,]+\/p\d+(?: \+ [^/\s,]+\/p\d+)*), pair (\S+?)(?:,|$)/.exec(source.trim());
+  if (b) {
+    const pages = b[1].split(" + ").map((key) => {
+      const [slug, page] = key.split("/");
+      return { slug, page };
+    });
+    const first = pages[0];
+    const ids = pages.map(({ slug, page }, i) => i && slug === first.slug ? page : `${slug}/${page}`);
+    return { chip: `${ids.join(" + ")} · ${b[2]}`, page: first, pair: b[2], ...(pages.length > 1 ? { pages } : {}) };
+  }
   return { chip: source.trim(), page: null, pair: "" };
 }
 
@@ -186,7 +196,7 @@ function pairCard(lines: string[]): PairCard {
   const { fields, lead } = parseFields(lines, ["source", "ja", "en"]);
   const source = valueOf(fields, "source");
   const c = chipOf(source);
-  return { kind: "pair", chip: c.chip, page: c.page, pair: c.pair, source, ja: valueOf(fields, "ja"), en: valueOf(fields, "en"), more: [...lead], fields, lead };
+  return { kind: "pair", ...c, source, ja: valueOf(fields, "ja"), en: valueOf(fields, "en"), more: [...lead], fields, lead };
 }
 
 /** Length of a short title in a pair chip (unit default of VW111). */
@@ -217,6 +227,15 @@ export function shortTitle(title: string, max: number = CHIP_TITLE_LENGTH): stri
 export function pairChip(c: PairCard, titles: Record<string, string> = {}): { text: string; hover: string } {
   const title = c.page ? titles[c.page.slug] : "";
   if (!c.page || !title) return { text: c.chip, hover: "" };
+  if (c.pages) {
+    const pages = c.pages.map(({ slug, page }) => {
+      const number = `p${Number(page.slice(1))}`;
+      if (slug === c.page?.slug) return number;
+      return titles[slug] ? `${shortTitle(titles[slug])} · ${number}` : `${slug}/${page}`;
+    });
+    const ids = c.pages.map(({ slug, page }) => `${slug}/${page}`).join(" + ");
+    return { text: `${shortTitle(title)} · ${pages.join(" + ")} · ${c.pair}`, hover: `${title}. Page IDs ${ids}, pair ${c.pair}.` };
+  }
   return { text: `${shortTitle(title)} · p${Number(c.page.page.slice(1))} · ${c.pair}`, hover: `${title}. Page ID ${c.page.slug}/${c.page.page}, pair ${c.pair}.` };
 }
 
@@ -232,7 +251,7 @@ export function panelBookSlugs(blocks: PanelBlock[]): string[] {
   const out = new Set<string>();
   for (const b of panelCards(blocks)) {
     for (const c of b.cards) {
-      if (c.kind === "pair" && c.page) out.add(c.page.slug);
+      if (c.kind === "pair" && c.page) for (const p of c.pages ?? [c.page]) out.add(p.slug);
       else if (c.kind === "marks") {
         if (c.bookId) out.add(c.bookId);
         for (const r of c.rows) if (r.firstPage) out.add(r.firstPage.slug);
