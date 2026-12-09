@@ -650,7 +650,7 @@ async function uxc2Checks({ c2, cr, anon, accounts, pbUrl, dataDir }) {
   let r = await c2.req(`/translate/${LF}?view=page&at=p048`);
   let html = r.body;
   let text = htvText(html);
-  check("Page view ?view=page&at=p048: one page section (p048) with its 5 rows, own boxes, ticks, Save, and comments, and no other page section", r.status === 200 && JSON.stringify(sectionsOf(html)) === '["p048"]' && rows48.length === 5 && keysOf(html).size === 5 && [...keysOf(html)].every((k) => k.startsWith(`${LF}/p048/`)) && countOf(html, /aria-label="Own translation for /g) === 5 && countOf(html, /data-agree="/g) === 5 && countOf(html, /data-save="/g) === 1 && countOf(text, /Comments \(\d+\)/g) === 5, `${sectionsOf(html).join(",")} ${keysOf(html).size} rows`);
+  check("Page view ?view=page&at=p048: one section with six rows, own boxes, ticks, Save, and comments", r.status === 200 && JSON.stringify(sectionsOf(html)) === '["p048"]' && rows48.length === P48_ROW_COUNT && keysOf(html).size === P48_ROW_COUNT && [...keysOf(html)].every((k) => k.startsWith(`${LF}/p048/`)) && countOf(html, /aria-label="Own translation for /g) === P48_ROW_COUNT && countOf(html, /data-agree="/g) === P48_ROW_COUNT && countOf(html, /data-save="/g) === 1 && countOf(text, /Comments \(\d+\)/g) === P48_ROW_COUNT, `${sectionsOf(html).join(",")} ${keysOf(html).size} rows`);
   check("Page view: the switch shows Scroll view and Page view with Page view pressed, the page now reads 'Page p048 of 120', and the panel shows p048", /data-view-switch[^>]*data-view-now="page"/.test(html) && /<button[^>]*aria-pressed="true"[^>]*data-view="page"/.test(html) && /<button[^>]*aria-pressed="false"[^>]*data-view="scroll"/.test(html) && /Scroll view/.test(text) && /Page view/.test(text) && /Page p048 of 120/.test(text) && /data-panel-page="p048"/.test(html));
   check("Page view: the top and the bottom each hold the buttons 'Previous page' and 'Next page' (enabled at p048), and the top holds the page number box", countOf(html, /data-page-prev="/g) === 2 && countOf(html, /data-page-next="/g) === 2 && countOf(text, /Previous page(?! pair)/g) === 2 && countOf(text, /Next page/g) === 2 && !off(btn(html, 'data-page-prev="top"')) && !off(btn(html, 'data-page-next="top"')) && /data-page-input/.test(html) && /Page number/.test(text), `${countOf(html, /data-page-prev="/g)} ${countOf(html, /data-page-next="/g)} ${countOf(text, /Previous page(?! pair)/g)} ${countOf(text, /Next page/g)} ${off(btn(html, 'data-page-prev="top"'))} ${off(btn(html, 'data-page-next="top"'))} ${btn(html, 'data-page-prev="top"').slice(0, 200)}`);
   check("Page view: the left index lists all 120 pages, and the heading of the page is plain text (no pin button)", countOf(html, /data-index-page="p\d+"/g) === 120 && !/data-pin=/.test(html) && /data-page-heading="left_foot_full\/p048"/.test(html));
@@ -1463,17 +1463,18 @@ async function deployTest() {
 // Reader pages: sign-up and approval, book list, book screen, page view, text modes, scroll view, focus mode, term pop-up, AI label,
 // agree tag, admin choice of a human version, page check, bookmarks, resume, themes, and the closed research layer.
 // The server reads PocketBase (runSource pocketbase) after the S2 upload. The prepared data (run_all.py): translator tr1 saved version 1 of
-// left_foot_full/p048 (row L01-L05 ticked agree, row L06-L10 and T01 with own text), and S2 ran again so that reader_pages holds the agree list.
+// left_foot_full/p048 (first agent line agreed, second agent line and first title with own text). S2 then copies the agree list.
 // Needs: HTV_ADMIN_*, HTV_TR1_*, HTV_READER_* (approved), HTV_READER2_* (not approved) and the throwaway PocketBase on 8092.
 
+// 2026-12-08: Translator pilot-run left_foot_full_p048/20261123T105040Z-r41 and SMOKE3 S2 logs.
+const P48_SUFFIXES = ["L01-L06", "L07-L11", "L12-L16", "L17-L18", "T01-T01", "T02-T02"];
+const P48_ROW_COUNT = P48_SUFFIXES.length;
+
 // ---------------------------------------------------------------- mode tolerance (unit RC4, round 70)
-// The Reader dashboard on a PocketBase with the migrations up to 1793300009 only: the state of the owner PocketBase (port 8090) until the owner restarts it.
-// The old S2 of the unit RC3 filled it: 37 catalog_items rows without translated and placement, 29 reader_pages without search columns, 103 month chapters.
-// The pages /read, /read/<slug>, /translate, and / must answer without a 500 error. The dashboard shows the data that exists, and a search says "Search needs the next database update (S2)."
+// The throwaway PocketBase stops at migration 1793300010. The old S2 fills it from today's Translator data.
 
 async function toleranceTest() {
-  // Unit RT73a: the state of the owner PocketBase on 8090 before this unit. The migrations stop at 1793300010 and the old S2 filled it: 347 catalog rows, 29 reader_pages records
-  // (28 on the dashboard, because men0 is hidden), no web page, no Human version, no field own_translations.facts. The new app must open every page there.
+  // Unit RT73a: no web page upload, no Human version, and no own_translations.facts field.
   const accounts = { admin: envPair("ADMIN"), tr1: envPair("TR1"), reader: envPair("READER"), reader2: envPair("READER2") };
   const pbUrl = (process.env.VIEWER_POCKETBASE_URL ?? (JSON.parse(await fs.readFile(configFile ? path.resolve(configFile) : path.resolve("viewer.config.json"), "utf-8")).pocketbaseUrl ?? "")).replace(/\/+$/, "");
   mustBeThrowawayPb("Tolerance: the app", pbUrl);
@@ -1493,30 +1494,35 @@ async function toleranceTest() {
   const ownCol = await pbCall(pbUrl, "GET", "/api/collections/own_translations", ad.token());
   const rp = await pbCall(pbUrl, "GET", "/api/collections/reader_pages/records?perPage=1", ad.token());
   const rv = await pbCall(pbUrl, "GET", "/api/collections/reader_versions/records?perPage=1", ad.token());
-  check("Tolerance: the database state of 8090 before RT73a: 347 catalog_items rows with the key translated, 29 reader_pages records, 0 reader_versions, and no field own_translations.facts", probe.json?.totalItems === 347 && "translated" in (probe.json?.items?.[0] ?? {}) && rp.json?.totalItems === 29 && rv.json?.totalItems === 0 && !(ownCol.json?.fields ?? []).some((f) => f.name === "facts"), `rows ${probe.json?.totalItems}, reader_pages ${rp.json?.totalItems}`);
+  // 2026-12-08: SMOKE3 s2-old-apply.log records 1,372 reader pages; smoke-tolerance.log records 347 catalog rows.
+  check("Tolerance: old schema has 347 catalog_items rows with translated, 1,372 reader_pages records, 0 reader_versions, and no own_translations.facts field", probe.json?.totalItems === 347 && "translated" in (probe.json?.items?.[0] ?? {}) && rp.json?.totalItems === 1372 && rv.json?.totalItems === 0 && !(ownCol.json?.fields ?? []).some((f) => f.name === "facts"), `rows ${probe.json?.totalItems}, reader_pages ${rp.json?.totalItems}`);
 
   let r = await cr.req("/read");
   let text = htvText(r.body);
-  check("Tolerance, approved reader: /read answers 200 with the heading 'Reader dashboard' and the numbers of today: '342 works, 13,322 pages. English: 28 of 13,322 pages translated (0.2 percent).' (a web article with pages 0 counts as 1 page until S2 runs)", r.status === 200 && /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && /342 works, 13,322 pages\. English: 28 of 13,322 pages translated \(0\.2 percent\)\./.test(text), (text.match(/342 works[^.]*\. English: [\d,]+ of [\d,]+ pages translated \([\d.]+ percent\)/) ?? [""])[0]);
+  // 2026-12-08: SMOKE3 smoke-tolerance.log records the Reader dashboard total.
+  check("Tolerance, approved reader: /read answers 200 with the Reader dashboard and 1,273 of 13,322 pages translated (9.6 percent)", r.status === 200 && /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && /342 works, 13,322 pages\. English: 1,273 of 13,322 pages translated \(9\.6 percent\)\./.test(text), (text.match(/342 works[^.]*\. English: [\d,]+ of [\d,]+ pages translated \([\d.]+ percent\)/) ?? [""])[0]);
   check("Tolerance, approved reader: the word 'finished' is not in /read, no research field leaks, and the year folds 2019 to 2025 already read 'Kendo Jidai 2019' to 'Kendo Jidai 2025'", !/finished/i.test(r.body) && !/confidence|filled_by/.test(r.body) && [2019, 2020, 2021, 2022, 2023, 2024, 2025].every((y) => htvText((r.body.match(new RegExp(`<details[^>]*data-fold="kj-${y}"[\\s\\S]*?</summary>`)) ?? [""])[0]).trim().startsWith(`Kendo Jidai ${y}`)));
   const tMonths = [...r.body.matchAll(/data-fold="(kj-\d{4}-\d{2})"/g)].map((m) => m[1]);
   const tApi = await Promise.all(tMonths.map((id) => cr.req(`/api/read/month?id=${id}`)));
   check(`Tolerance, approved reader: ${tMonths.length} month folds show with no rows in the HTML, and the month API gives the 1,155 article rows`, countOf(r.body, /<li data-article=/g) === 0 && tApi.every((x) => x.status === 200) && tApi.reduce((t, x) => t + (x.json?.children ?? []).filter((n) => n.type === "article").length, 0) === 1155, `months ${tMonths.length}`);
   r = await cr.req("/read?q=seme");
-  const sumOf = (html) => htvText((html.match(/data-search-summary[\s\S]*?<\/p>/) ?? [""])[0]);
-  check("Tolerance, search 'seme': 10 pages in 3 works (the agent pages only, no web text in the database yet)", r.status === 200 && /10 pages in 3 works by text/.test(sumOf(r.body)), sumOf(r.body));
+  const searchSummary = htvText((r.body.match(/<p\b[^>]*\bdata-search-summary\b[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]);
+  // 2026-12-08: SMOKE3 smoke-tolerance.log records both ReaderSearch counts for seme.
+  check("Tolerance, search 'seme': 6 works by title or author and 243 pages in 39 works by text", r.status === 200 && /\b6 works by title or author\b/.test(searchSummary) && /\b243 pages in 39 works by text\b/.test(searchSummary), searchSummary);
   r = await wr.req("/read");
   text = htvText(r.body);
   check("Tolerance, waiting reader: /read answers 200 with the waiting line, the total, the progress lines, and no link to a page", r.status === 200 && text.includes("Your account waits for approval by an admin.") && /342 works, 13,322 pages/.test(text) && countOf(r.body, /<span data-progress="true"/g) > 0 && !/data-start|data-resume|data-article-link/.test(r.body), `status ${r.status}`);
 
   // the example pages
   r = await cr.req("/read/left_foot_full");
-  check("Tolerance: /read/left_foot_full (book screen) answers 200 with 120 pages and the work block 'AI translation: 6 of 120 pages. Human check: 0 of 6 pages.'", r.status === 200 && countOf(r.body, /data-index-page="p\d+"/g) === 120 && htvText(r.body).includes("AI translation: 6 of 120 pages. Human check: 0 of 6 pages."), `status ${r.status}`);
+  // 2026-12-08: SMOKE3 s2-old-apply.log has 115 agent pages. ReaderBook compares them with all 120 pages.
+  check("Tolerance: /read/left_foot_full answers 200 with 120 pages and the work block 'AI translation: 115 of 120 pages. Human check: 0 of 115 pages.'", r.status === 200 && countOf(r.body, /data-index-page="p\d+"/g) === 120 && htvText(r.body).includes("AI translation: 115 of 120 pages. Human check: 0 of 115 pages."), `status ${r.status}`);
   await cr.req("/api/read/settings", { method: "PUT", json: { reader: { panelSeen: true }, clear: LAYOUT_CLEAR } });
   r = await cr.req("/read/left_foot_full?view=page&at=p048");
-  check("Tolerance: left_foot_full p048 answers 200 with 5 agent rows and the AI label", r.status === 200 && keysOf(r.body).length === 5 && /AI translation/.test(label(r.body)), `status ${r.status}, rows ${keysOf(r.body).length}`);
+  check("Tolerance: left_foot_full p048 answers 200 with 6 agent rows and the AI label", r.status === 200 && keysOf(r.body).length === P48_ROW_COUNT && /AI translation/.test(label(r.body)), `status ${r.status}, rows ${keysOf(r.body).length}`);
   r = await cr.req("/read/left_foot_full?view=page&at=p051");
-  check("Tolerance: left_foot_full p051 (no record) answers 200 with the v1 EN placeholder in 17 rows and the page line 'v1 Gemini translation placeholder.'", r.status === 200 && keysOf(r.body).length === 17 && label(r.body) === "v1 Gemini translation placeholder.", `status ${r.status}, rows ${keysOf(r.body).length}`);
+  // 2026-12-08: SMOKE3 s2-old-apply.log gives p051 an agent record. The old schema has no v1_placeholders collection.
+  check("Tolerance: left_foot_full p051 answers 200 with 3 agent rows and no placeholder panel", r.status === 200 && rowKeysIn(r.body, "agent").length === 3 && label(r.body) === "AI translation, not yet checked by a person" && !panelIds(r.body).some((id) => id === "v1en" || id === "v1zh"), `status ${r.status}, rows ${rowKeysIn(r.body, "agent").length}`);
   r = await cr.req("/read/ogawa_lecture_part1?view=page&at=p281");
   check("Tolerance: ogawa_lecture_part1 p281 answers 200 with the line 'No text for this page yet.'", r.status === 200 && htvText(r.body).includes("No text for this page yet."), `status ${r.status}`);
   r = await cr.req("/read/18d4ac29?view=page&at=p001");
@@ -1532,9 +1538,10 @@ async function toleranceTest() {
   r = await cr.req("/read/63654ba0");
   check("Tolerance: /read/63654ba0 (the Teramoto article) answers 200", r.status === 200 && !r.missing, `status ${r.status}`);
   r = await ad.req("/admin/versions");
-  check("Tolerance: the admin page /admin/versions answers 200 with the 29 pages that have reader text", r.status === 200 && new Set([...r.body.matchAll(/href="\/admin\/versions\?page=([^"]+)"/g)].map((m) => m[1])).size === 29, `status ${r.status}`);
+  check("Tolerance: /admin/versions answers 200 with one link per reader_pages record", r.status === 200 && new Set([...r.body.matchAll(/href="\/admin\/versions\?page=([^"]+)"/g)].map((m) => m[1])).size === rp.json?.totalItems, `status ${r.status}, expected links ${rp.json?.totalItems}`);
   r = await tr.req("/translate");
-  check("Tolerance: /translate answers 200 for a translator with 37 rows", r.status === 200 && countOf(r.body, /data-book="/g) === 37, `status ${r.status}, rows ${countOf(r.body, /data-book="/g)}`);
+  // 2026-12-08: SMOKE3 smoke-tolerance.log records 31 visible Translate rows.
+  check("Tolerance: /translate answers 200 for a translator with 31 rows", r.status === 200 && countOf(r.body, /data-book="/g) === 31, `status ${r.status}, rows ${countOf(r.body, /data-book="/g)}`);
   r = await new Client("anon").req("/");
   check("Tolerance: / answers 200 with the Monitor dashboard (the monitor is on in this config; unit VW77a moved the runs table to /runs)", r.status === 200 && /Monitor dashboard/.test(htvText(r.body)), `status ${r.status}`);
   r = await cr.req("/api/read/page?ids=left_foot_full/p048");
@@ -1542,8 +1549,8 @@ async function toleranceTest() {
 }
 
 // Unit RT73a (round 73; VISION-viewer 15.26): text-only works and the v1 placeholder. Run after S2 --apply with the page file on a throwaway PocketBase (8092).
-// The environment variable VIEWER_V1_DIR names a test folder with left_foot_full page_050.md and page_051.md (real copies), a file link that leaves the folder
-// (left_foot_full page_052.md) and a folder link that leaves the folder (ogawa_lecture_part2). The variable RT73A_WEB_PAGES names the page file.
+// VIEWER_V1_DIR holds left_foot_full page_030.md and page_050.md, a file link on page_035.md, and a folder link for ogawa_lecture_part2.
+// Both links leave the test folder. RT73A_WEB_PAGES names the page file.
 async function webTest() {
   const accounts = { admin: envPair("ADMIN"), reader: envPair("READER"), reader2: envPair("READER2") };
   const pbUrl = (process.env.VIEWER_POCKETBASE_URL ?? (JSON.parse(await fs.readFile(configFile ? path.resolve(configFile) : path.resolve("viewer.config.json"), "utf-8")).pocketbaseUrl ?? "")).replace(/\/+$/, "");
@@ -1588,7 +1595,7 @@ async function webTest() {
   check("Book screen /read/d7835263: the metadata line reads '3 pages', the work block reads 'AI translation: 0 of 3 pages. Human translation: 3 of 3 pages.', and the button 'Start reading at Page 1' shows", /\b3 pages\b/.test(text) && text.includes("AI translation: 0 of 3 pages. Human translation: 3 of 3 pages.") && !/Human check/.test(text) && /Start reading at Page 1/.test(text), (text.match(/AI translation:[^.]*\.[^.]*\./) ?? [""])[0]);
   r = await cr.req("/read/left_foot_full");
   text = htvText(r.body);
-  check("Book screen /read/left_foot_full: the work block reads 'AI translation: 6 of 120 pages. Human check: 0 of 6 pages.' with no Human translation line and no v1 line (the v1 folder holds p050 and p051)", text.includes("AI translation: 6 of 120 pages. Human check: 0 of 6 pages.") && !/Human translation/.test(text) && !/\bv1\b|placeholder|Gemini/i.test(text), (text.match(/AI translation:[^.]*\.[^.]*\./) ?? [""])[0]);
+  check("Book screen /read/left_foot_full: 115 of 120 AI pages, none checked, and no Human translation or v1 line", text.includes("AI translation: 115 of 120 pages. Human check: 0 of 115 pages.") && !/Human translation/.test(text) && !/\bv1\b|placeholder|Gemini/i.test(text), (text.match(/AI translation:[^.]*\.[^.]*\./) ?? [""])[0]);
   r = await cr.req("/read/18d4ac29");
   text = htvText(r.body);
   check("Book screen /read/18d4ac29: '1 page' (not '1 pages') and the work block 'AI translation: 1 of 1 page. Human check: 0 of 1 page. Human translation: 1 of 1 page.'", /\b1 page\b/.test(text) && !/1 pages/.test(text) && text.includes("AI translation: 1 of 1 page. Human check: 0 of 1 page. Human translation: 1 of 1 page."), (text.match(/AI translation:[^]*?Human translation:[^.]*\./) ?? [""])[0]);
@@ -1712,38 +1719,41 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
 
   // --- a book page with an Agent text, a book page with only a v1 file, a page with nothing
   r = await cr.req(`/read/left_foot_full?view=page&at=p050`);
-  check("left_foot_full p050 (Agent text, v1 file exists), first layout: the panels are Page image and Agent text, the agent rows show with the AI label, the bar has Image and no Original text, and no v1 text shows", r.status === 200 && same(panelIds(r.body), ["image", "agent"]) && rowKeysIn(r.body, "agent").length >= 5 && /AI translation/.test(panelLabel(r.body, "agent")) && !/v1 Gemini/.test(htvText(r.body)) && /api\/read\/image\/left_foot_full\/p050/.test(r.body) && /data-toolbar="Image:toggle"/.test(r.body) && !/data-toolbar="Original text:toggle"/.test(r.body), `label ${panelLabel(r.body, "agent")}`);
-  r = await cr.req(`/read/left_foot_full?view=page&at=p051`);
-  const t51 = htvText(r.body);
-  check("left_foot_full p051 (no Agent text, v1 file), first layout: the panels are Page image and v1 EN placeholder, the v1 EN panel has 17 rows with the page line 'v1 Gemini translation placeholder.', no AI label", r.status === 200 && same(panelIds(r.body), ["image", "v1en"]) && rowKeysIn(r.body, "v1en").length === 17 && panelLabel(r.body, "v1en") === "v1 Gemini translation placeholder." && !/AI translation/.test(t51) && t51.includes("Kendo is about hidari-te, hidari-koshi, and hidari-ashi.") && !t51.includes("*") && /api\/read\/image\/left_foot_full\/p051/.test(r.body), `panels ${panelIds(r.body)}, rows ${rowKeysIn(r.body, "v1en").length}, label ${panelLabel(r.body, "v1en")}`);
-  check("left_foot_full p051: the v1 row keys have the form left_foot_full/p051/v1/NN", rowKeysIn(r.body, "v1en")[0] === "left_foot_full/p051/v1/01" && rowKeysIn(r.body, "v1en").at(-1) === "left_foot_full/p051/v1/17", rowKeysIn(r.body, "v1en").slice(0, 2).join(","));
+  check("left_foot_full p050 (Agent text, v1 file exists), first layout: the panels are Page image and Agent text, the agent rows show with the AI label, the bar has Image and no Original text, and no v1 text shows", r.status === 200 && same(panelIds(r.body), ["image", "agent"]) && rowKeysIn(r.body, "agent").length >= 5 && /AI translation/.test(panelLabel(r.body, "agent")) && !/Earlier machine/.test(htvText(r.body)) && /api\/read\/image\/left_foot_full\/p050/.test(r.body) && /data-toolbar="Image:toggle"/.test(r.body) && !/data-toolbar="Original text:toggle"/.test(r.body), `label ${panelLabel(r.body, "agent")}`);
+  // 2026-12-08: SMOKE3 S2 logs have agent text on p051, but not on p030 or p035.
+  const v1Page = "left_foot_full/p030";
+  const v1Url = "/read/left_foot_full?view=page&at=p030";
+  r = await cr.req(v1Url);
+  const v1Text = htvText(r.body);
+  check("left_foot_full p030: image and 17 English placeholder rows, with no AI label", r.status === 200 && same(panelIds(r.body), ["image", "v1en"]) && rowKeysIn(r.body, "v1en").length === 17 && panelLabel(r.body, "v1en") === "Earlier machine translation (placeholder)" && !/AI translation/.test(v1Text) && v1Text.includes("Kendo is about hidari-te, hidari-koshi, and hidari-ashi.") && !v1Text.includes("*") && r.body.includes(`/api/read/image/${v1Page}`), `panels ${panelIds(r.body)}, rows ${rowKeysIn(r.body, "v1en").length}, label ${panelLabel(r.body, "v1en")}`);
+  check("left_foot_full p030: the v1 row keys have the form left_foot_full/p030/v1/NN", rowKeysIn(r.body, "v1en")[0] === `${v1Page}/v1/01` && rowKeysIn(r.body, "v1en").at(-1) === `${v1Page}/v1/17`, rowKeysIn(r.body, "v1en").slice(0, 2).join(","));
   await putText(cr, { shown: { book: ["ja"] } });
-  r = await cr.req(`/read/left_foot_full?view=page&at=p051`);
-  check("left_foot_full p051, Original text checked: the v1 JA line shows with the page line 'v1 Gemini placeholder text.' (16 rows, the one-line block has no JA)", same(panelIds(r.body), ["ja"]) && panelLabel(r.body, "ja") === "v1 Gemini placeholder text." && htvText(r.body).includes("剣道は左手・左腰・左足である") && rowKeysIn(r.body, "ja").length === 16, `label ${panelLabel(r.body, "ja")}, rows ${rowKeysIn(r.body, "ja").length}`);
+  r = await cr.req(v1Url);
+  check("left_foot_full p030, Original text checked: 16 JA rows with the earlier machine text label", same(panelIds(r.body), ["ja"]) && panelLabel(r.body, "ja") === "Earlier machine text (placeholder)" && htvText(r.body).includes("剣道は左手・左腰・左足である") && rowKeysIn(r.body, "ja").length === 16, `label ${panelLabel(r.body, "ja")}, rows ${rowKeysIn(r.body, "ja").length}`);
   await putText(cr, { shown: { book: ["image", "ja", "v1en", "v1zh"] } });
-  r = await cr.req(`/read/left_foot_full?view=page&at=p051`);
-  check("left_foot_full p051, all v1 components checked: the panels are Page image, Original text, v1 EN placeholder, v1 ZH placeholder (the ZH panel has 16 rows and the page line 'v1 Gemini translation placeholder.'), and all three text panels share the v1 keys", same(panelIds(r.body), ["image", "ja", "v1en", "v1zh"]) && rowKeysIn(r.body, "v1zh").length === 16 && panelLabel(r.body, "v1zh") === "v1 Gemini translation placeholder." && htvText(panelHtml(r.body, "v1zh")).includes("Kendo在于hidari-te") && rowKeysIn(r.body, "v1zh").every((k) => rowKeysIn(r.body, "v1en").includes(k) && rowKeysIn(r.body, "ja").includes(k)), `panels ${panelIds(r.body)}`);
+  r = await cr.req(v1Url);
+  check("left_foot_full p030, all v1 components checked: the text panels share v1 keys, and ZH has 16 rows with its placeholder label", same(panelIds(r.body), ["image", "ja", "v1en", "v1zh"]) && rowKeysIn(r.body, "v1zh").length === 16 && panelLabel(r.body, "v1zh") === "Earlier machine translation (placeholder)" && htvText(panelHtml(r.body, "v1zh")).includes("Kendo在于hidari-te") && rowKeysIn(r.body, "v1zh").every((k) => rowKeysIn(r.body, "v1en").includes(k) && rowKeysIn(r.body, "ja").includes(k)), `panels ${panelIds(r.body)}`);
   await putText(cr, { pair: true });
-  r = await cr.req(`/read/left_foot_full?view=page&at=p051`);
-  check("left_foot_full p051, Bilingual pairing with the v1 components: Original text merges with v1 EN placeholder (the first EN panel), v1 ZH placeholder stays alone", same(panelIds(r.body), ["image", "pair", "v1zh"]) && countOf(panelHtml(r.body, "pair"), /data-pair/g) === 17, `panels ${panelIds(r.body)}`);
+  r = await cr.req(v1Url);
+  check("left_foot_full p030, bilingual pairing: Original text pairs with the English placeholder, and ZH stays alone", same(panelIds(r.body), ["image", "pair", "v1zh"]) && countOf(panelHtml(r.body, "pair"), /data-pair/g) === 17, `panels ${panelIds(r.body)}`);
   await putText(cr, { pair: false, shown: { book: ["image", "agent"] } });
-  r = await cr.req(`/read/left_foot_full?view=page&at=p051`);
-  check("left_foot_full p051, saved layout Page image + Agent text (no Agent text on this page): the page draws the Page image only, and the note line reads 'Not on this page: Agent text. On this page, in the Components list: Original text, v1 EN placeholder, v1 ZH placeholder.' (unit default D16)", same(panelIds(r.body), ["image"]) && htvText((r.body.match(/<p[^>]*data-page-note[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim() === "Not on this page: Agent text. On this page, in the Components list: Original text, v1 EN placeholder, v1 ZH placeholder.", htvText((r.body.match(/<p[^>]*data-page-note[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim());
+  r = await cr.req(v1Url);
+  check("left_foot_full p030: the saved layout shows only the image and a note that lists the available text", same(panelIds(r.body), ["image"]) && htvText((r.body.match(/<p[^>]*data-page-note[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim() === "Not on this page: Agent text. On this page, in the Components list: Original text, v1 EN placeholder, v1 ZH placeholder.", htvText((r.body.match(/<p[^>]*data-page-note[^>]*>[\s\S]*?<\/p>/) ?? [""])[0]).trim());
   r = await cr.req(`/read/left_foot_full?view=page&at=p050`);
   check("left_foot_full p050 with the same saved layout: Page image and Agent text, no note", same(panelIds(r.body), ["image", "agent"]) && !/data-page-note/.test(r.body));
   await clearLayout(cr);
-  r = await cr.req(`/api/read/page?ids=left_foot_full/p051`);
-  const pg51 = r.json?.pages?.[0];
-  check("API p051: hasText false, hasAgent false, hasHuman false, 17 v1 blocks, the first block has JA, EN, and ZH, the last block has EN only", r.status === 200 && pg51?.hasText === false && pg51.hasAgent === false && pg51.hasHuman === false && pg51.v1?.length === 17 && pg51.v1[0].ja === "剣道は左手・左腰・左足である" && pg51.v1[0].zh === "Kendo在于hidari-te、hidari-koshi与hidari-ashi。" && pg51.v1[16].ja === "" && pg51.v1[16].zh === "", JSON.stringify(pg51?.v1?.[0]));
+  r = await cr.req(`/api/read/page?ids=${v1Page}`);
+  const pg30 = r.json?.pages?.[0];
+  check("API p030: no AI or human text, 17 v1 blocks, and only EN in the last block", r.status === 200 && pg30?.hasText === false && pg30.hasAgent === false && pg30.hasHuman === false && pg30.v1?.length === 17 && pg30.v1[0].ja === "剣道は左手・左腰・左足である" && pg30.v1[0].en !== "" && pg30.v1[0].zh === "Kendo在于hidari-te、hidari-koshi与hidari-ashi。" && pg30.v1[16].en !== "" && pg30.v1[16].ja === "" && pg30.v1[16].zh === "", JSON.stringify(pg30?.v1?.[0]));
   r = await cr.req(`/api/read/page?ids=left_foot_full/p050`);
   check("API p050: hasAgent true, hasHuman false, and the v1 blocks (EN and ZH for a later component) come with the page", r.json?.pages?.[0]?.hasAgent === true && r.json.pages[0].hasHuman === false && r.json.pages[0].v1.length > 5 && r.json.pages[0].v1.every((x) => x.key.startsWith("left_foot_full/p050/v1/")), `v1 ${r.json?.pages?.[0]?.v1?.length}`);
   r = await cr.req(`/read/ogawa_lecture_part1?view=page&at=p281`);
   check("ogawa_lecture_part1 p281 (no text, no v1 file): one panel (Page image) with no Move and no Hide button, the page image, and the line 'No text for this page yet.'", r.status === 200 && same(panelIds(r.body), ["image"]) && /data-no-text/.test(r.body) && htvText(r.body).includes("No text for this page yet.") && /api\/read\/image\/ogawa_lecture_part1\/p281/.test(r.body) && !/data-panel-hide/.test(r.body) && !/data-panel-move/.test(r.body) && !/data-panel-tabs/.test(r.body), `status ${r.status}, panels ${panelIds(r.body)}`);
 
   // --- the v1 path guard
-  r = await cr.req(`/read/left_foot_full?view=page&at=p052`);
-  const api52 = await cr.req(`/api/read/page?ids=left_foot_full/p052`);
-  check("v1 path guard: a file link that leaves the v1 folder (left_foot_full page_052.md) gives no v1 text and no secret, in the page and in the API", r.status === 200 && !/SECRET-OUTSIDE/.test(r.body) && !/SECRET-OUTSIDE/.test(api52.body) && api52.json?.pages?.[0]?.v1?.length === 0 && /No text for this page yet\./.test(htvText(r.body)), `v1 ${api52.json?.pages?.[0]?.v1?.length}`);
+  r = await cr.req(`/read/left_foot_full?view=page&at=p035`);
+  const api35 = await cr.req(`/api/read/page?ids=left_foot_full/p035`);
+  check("v1 path guard: the p035 file link leaves the v1 folder, and no text from it shows in the page or API", r.status === 200 && !/SECRET-OUTSIDE/.test(r.body) && !/SECRET-OUTSIDE/.test(api35.body) && api35.json?.pages?.[0]?.v1?.length === 0 && /No text for this page yet\./.test(htvText(r.body)), `v1 ${api35.json?.pages?.[0]?.v1?.length}`);
   const apiDir = await cr.req(`/api/read/page?ids=ogawa_lecture_part2/p001`);
   const scrollDir = await cr.req(`/read/ogawa_lecture_part2?view=scroll&at=p001`);
   check("v1 path guard: a folder link that leaves the v1 folder (ogawa_lecture_part2) gives no v1 text and no secret", apiDir.status === 200 && !/SECRET-DIR/.test(apiDir.body) && !/SECRET-DIR/.test(scrollDir.body) && apiDir.json?.pages?.[0]?.v1?.length === 0, `v1 ${apiDir.json?.pages?.[0]?.v1?.length}`);
@@ -1751,12 +1761,12 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   check("v1 path guard: a page ID with .. is refused (400 or 403) and shows no text", [400, 403, 404].includes(bad.status) && !/SECRET/.test(bad.body), `status ${bad.status}`);
 
   // --- v1 adds to no count and no search
-  const pre = await cr.req("/read");
+  const v1Book = await cr.req("/read/left_foot_full");
   const sH = await cr.req("/read?q=" + encodeURIComponent("hidari-koshi"));
   const hitsOf = (html) => [...html.matchAll(/data-hit-page="([^"]+)"/g)].map((m) => m[1]);
   const sV = await cr.req("/read?q=" + encodeURIComponent("Kendo在于"));
-  check("v1 placeholder, search: the v1 EN text of p051 ('hidari-koshi') finds no hit on p051, and the v1 ZH text finds no page", !hitsOf(sH.body).includes("left_foot_full/p051") && hitsOf(sV.body).length === 0, `hits ${hitsOf(sH.body).length}`);
-  check("v1 placeholder, counts: the dashboard total is the same with a v1 folder as without (1,151 translated of 14,135) and the p051 and p052 pages add 0", /English: 1,151 of 14,135 pages translated/.test(htvText(pre.body)), "");
+  check("v1 placeholder, search: its EN text gives no hit on p030, and its ZH text gives no page hit", !hitsOf(sH.body).includes(v1Page) && hitsOf(sV.body).length === 0, `hits ${hitsOf(sH.body).length}`);
+  check("v1 placeholder, counts: p030 and p035 are not translated in the index and leave the work total at 115", v1Book.status === 200 && /data-index-page="p030"[^>]*data-has-text="no"/.test(v1Book.body) && /data-index-page="p035"[^>]*data-has-text="no"/.test(v1Book.body) && htvText(v1Book.body).includes("AI translation: 115 of 120 pages."), "");
 
   // --- search finds the kendojidai.com text
   const sW = await cr.req("/read?q=" + encodeURIComponent("Why is kendo all about men"));
@@ -1842,7 +1852,7 @@ async function readTest() {
   const LF = "left_foot_full";
   const P48 = `${LF}/p048`;
   const JA_START = "わたしは剣先を相手の中墨から外さず攻めつづけ、";
-  const EN_START = "I keep applying Seme without letting my Kensen leave the Ai-te's Chūzumi (centerline),";
+  const EN_START = "I keep applying Seme without letting my Kensen leave Ai-te's Chūzumi (centerline),";
   const countOf = (html, re) => (html.match(re) ?? []).length;
   // A term mark splits a text into parts, and the text of the page has a space at each split. Compare without spaces.
   const squash = (t) => t.replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/\s+/g, "");
@@ -2137,11 +2147,12 @@ async function readTest() {
   // --- book screen
   r = await cr.req(`/read/${LF}`);
   text = htvText(r.body);
-  check("Book screen: metadata block, the AI label summary 'AI translation: 6 of 120 pages. Human check: 0 of 6 pages.'", r.status === 200 && /data-book-screen/.test(r.body) && /AI translation: 6 of 120 pages\. Human check: 0 of 6 pages\./.test(text), `status ${r.status}`);
-  check("Book screen: 120 pages are listed, 6 have reader text, 114 show 'No agent translation yet'", countOf(r.body, /data-index-page="p\d+"/g) === 120 && countOf(r.body, /data-has-text="yes"/g) === 6 && countOf(text, /No agent translation yet/g) === 114, `pages ${countOf(r.body, /data-index-page=/g)}, yes ${countOf(r.body, /data-has-text="yes"/g)}, none ${countOf(text, /No agent translation yet/g)}`);
+  // 2026-12-08: SMOKE3 S2 logs and ReaderBook.tsx use 115 of 120 pages with AI text.
+  check("Book screen: metadata block and the AI summary for 115 of 120 pages, none checked", r.status === 200 && /data-book-screen/.test(r.body) && /AI translation: 115 of 120 pages\. Human check: 0 of 115 pages\./.test(text), `status ${r.status}`);
+  check("Book screen: 120 pages are listed, 115 have reader text, and five show 'No English translation yet'", countOf(r.body, /data-index-page="p\d+"/g) === 120 && countOf(r.body, /data-has-text="yes"/g) === 115 && countOf(text, /No English translation yet/g) === 5, `pages ${countOf(r.body, /data-index-page=/g)}, yes ${countOf(r.body, /data-has-text="yes"/g)}, none ${countOf(text, /No English translation yet/g)}`);
   check("Book screen: the page name is the file number 'Page 48'", /Page 48/.test(text));
   check("Book screen: the synopsis has the note 'Written by an AI agent'", /data-synopsis/.test(r.body) && /Written by an AI agent/.test(text));
-  check("Book screen: 'Start reading at Page 46' (no saved place yet)", /data-continue/.test(r.body) && /Start reading at Page 46/.test(text));
+  check("Book screen: 'Start reading at Page 1' (no saved place yet)", /data-continue/.test(r.body) && /Start reading at Page 1\b/.test(text));
   check("Book screen HTML holds no verdict, score, QA, TL_3, or reasoning", !LEAK_HTML.test(r.body));
   r = await cr.req("/read/kendojidai_2014");
   text = htvText(r.body);
@@ -2163,13 +2174,13 @@ async function readTest() {
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
   text = htvText(r.body);
   const rowKeys = [...new Set([...r.body.matchAll(/data-row="([^"]+)"/g)].map((m) => m[1]))];
-  check("Page view p048: 5 rows (T01, T02, L01-L05, L06-L10, L11-L12)", r.status === 200 && rowKeys.length === 5 && rowKeys.some((k) => k.endsWith("/T01-T01")) && rowKeys.some((k) => k.endsWith("/L01-L05")) && rowKeys.some((k) => k.endsWith("/L11-L12")), rowKeys.join(","));
-  check("Page view p048: the English text starts with the ED_3 sentence, the Japanese text is not shown in the EN mode", squash(text).includes(squash(EN_START)) && !squash(text).includes(squash(JA_START)) && countOf(r.body, /\sdata-en(?:=|\s|>)/g) === 5);
+  check("Page view p048: all six row keys match the selected run", r.status === 200 && same(rowKeys.map((k) => k.split("/").at(-1)).sort(), P48_SUFFIXES), rowKeys.join(","));
+  check("Page view p048: the ED_3 sentence shows, and the Japanese text does not show in the EN mode", squash(text).includes(squash(EN_START)) && !squash(text).includes(squash(JA_START)) && countOf(r.body, /\sdata-en(?:=|\s|>)/g) === P48_ROW_COUNT);
   check("Page view p048: the page name 'Page 48' and the AI label 'AI translation, not yet checked by a person'", /data-page-name[^>]*>Page 48</.test(r.body) && /AI translation, not yet checked by a person/.test(text));
-  check("Page view p048: the titles show 'Unification of the Hidari-te, Left Hip, and Left Foot' and 'All Datotsu Are Decided by the Left'", text.includes("Unification of the Hidari-te, Left Hip, and Left Foot") && text.includes("All Datotsu Are Decided by the Left"));
+  check("Page view p048: both ED_3 titles show", text.includes("The Unification of Hidari-te, the Left Hip, and the Left Foot") && text.includes("Hidari (left) Determines All Datotsu (strike or thrust)"));
   check("Page view p048: the term highlight buttons exist (data-term), for the pop-up", countOf(r.body, /data-term="/g) >= 9, `terms ${countOf(r.body, /data-term="/g)}`);
   check("Page view p048: the page controls, the Focus button, and only the band Settings button", /data-page-prev/.test(r.body) && /data-page-next/.test(r.body) && /data-page-box/.test(r.body) && /data-bookmark-toggle/.test(r.body) && /data-focus-enter/.test(r.body) && /data-band-settings-open/.test(r.body) && !/data-settings-open/.test(r.body));
-  check("Page view p048: captions of the page show in a block 'Photo captions' (6 captions and the running head)", /data-extras/.test(r.body) && countOf(r.body, /data-extra="C0\d"/g) === 6 && /Apply Seme with the Left Hip/.test(text) && /The Gokui \(deepest secrets\) of Kendō and the Left Foot/.test(text), `captions ${countOf(r.body, /data-extra="C0\d"/g)}`);
+  check("Page view p048: three photo captions and the running head show", /data-extras/.test(r.body) && countOf(r.body, /data-extra="C0\d"/g) === 3 && /Apply Seme with the left hip/.test(text) && /The Gokui \(deepest secrets\) of Kendō and the Left Foot/.test(text), `captions ${countOf(r.body, /data-extra="C0\d"/g)}`);
   check("Page view p048: the page HTML holds no verdict, score, QA, TL_3, reasoning, or EN form check", !LEAK_HTML.test(r.body));
   check("Page view p048: no own box, no tick box, no Save, no comment box (the reader pages are read only)", !/aria-label="Own translation for /.test(r.body) && !/data-agree=/.test(r.body) && !/data-save=/.test(r.body) && !/Comments \(\d+\)/.test(text));
   check("Page view p048: no 'EN form check' line and no 'Version history'", !/EN form check/.test(text) && !/Version history/.test(text));
@@ -2177,11 +2188,11 @@ async function readTest() {
   check("Settings route: PUT /api/read/settings with shown.book ['ja'] is saved (200)", r.status === 200 && same(r.json?.reader?.shown, { book: ["ja"] }), `status ${r.status}`);
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
   text = htvText(r.body);
-  check("Single language JA: the Japanese lines show (starts with the p048 sentence), no English line", squash(text).includes(squash(JA_START)) && countOf(r.body, /\sdata-ja(?:=|\s|>)/g) === 5 && countOf(r.body, /\sdata-en(?:=|\s|>)/g) === 0 && !text.includes("I keep applying"));
+  check("Single language JA: the Japanese lines show, and no English line shows", squash(text).includes(squash(JA_START)) && countOf(r.body, /\sdata-ja(?:=|\s|>)/g) === P48_ROW_COUNT && countOf(r.body, /\sdata-en(?:=|\s|>)/g) === 0 && !text.includes("I keep applying"));
   r = await put(cr, { shown: { book: ["ja", "agent"] }, pair: true });
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
   text = htvText(r.body);
-  check("Bilingual pairing: each of the 5 rows has a pair of Japanese and English (red bar and blue bar), JA above EN on a phone", countOf(r.body, /\sdata-pair(?:=|\s|>)/g) === 5 && squash(text).includes(squash(JA_START)) && squash(text).includes(squash(EN_START)) && /md:grid-cols-2/.test(r.body) && /border-red-700/.test(r.body) && /border-blue-800/.test(r.body));
+  check("Bilingual pairing: each of the six rows has a JA and EN pair, with JA above EN on a phone", countOf(r.body, /\sdata-pair(?:=|\s|>)/g) === P48_ROW_COUNT && squash(text).includes(squash(JA_START)) && squash(text).includes(squash(EN_START)) && /md:grid-cols-2/.test(r.body) && /border-red-700/.test(r.body) && /border-blue-800/.test(r.body));
   r = await put(cr, { pair: false, shown: { book: ["agent"] }, size: 20, line: 1.9, width: "wide", fontEn: "sans", fontJa: "gothic" });
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
   check("Settings: size 20 px, line height 1.9, and the sans font reach the text", /font-size:\s*20px/.test(r.body) && /line-height:\s*1\.9/.test(r.body) && /Helvetica/.test(r.body), `size ${/font-size:\s*20px/.test(r.body)}`);
@@ -2204,11 +2215,13 @@ async function readTest() {
   // --- scroll view and focus mode
   r = await cr.req(`/read/${LF}?view=scroll&at=p048`);
   const secs = [...new Set([...r.body.matchAll(/data-section="([^"]+)"/g)].map((m) => m[1]))];
-  check("Scroll view: all 120 pages are sections, 5 pages near p048 hold text (p046 to p050), p075 loads later, and the pages with a v1 file (p051, p052 in this test folder) load later too, and the other 112 pages say 'No text for this page yet.'", r.status === 200 && /data-view="scroll"/.test(r.body) && secs.length === 120 && countOf(r.body, /data-lazy="75"/g) === 1 && countOf(r.body, /data-lazy="51"/g) === 1 && countOf(r.body, /data-lazy="52"/g) === 1 && countOf(r.body, /data-row="/g) >= 25 && countOf(htvText(r.body), /No text for this page yet\./g) === 112, `sections ${secs.length}, lazy75 ${countOf(r.body, /data-lazy="75"/g)}, empty ${countOf(htvText(r.body), /No text for this page yet\./g)}`);
+  // 2026-12-08: S2 has 23 rows in p046 to p050. The p030 placeholder leaves four empty pages.
+  check("Scroll view: 120 sections, 23 rows near p048, later loads for p030 and p075, and four empty sections", r.status === 200 && /data-view="scroll"/.test(r.body) && secs.length === 120 && countOf(r.body, /data-lazy="75"/g) === 1 && countOf(r.body, /data-lazy="30"/g) === 1 && countOf(r.body, /data-lazy="51"/g) === 1 && countOf(r.body, /data-lazy="52"/g) === 1 && countOf(r.body, /data-row="/g) === 23 && countOf(htvText(r.body), /No text for this page yet\./g) === 4, `sections ${secs.length}, lazy75 ${countOf(r.body, /data-lazy="75"/g)}, empty ${countOf(htvText(r.body), /No text for this page yet\./g)}`);
   r = await cr.req(`/api/read/page?ids=${LF}/p075`);
   check("Scroll view lazy load: GET /api/read/page for p075 gives the page with text", r.status === 200 && r.json?.pages?.[0]?.hasText === true && r.json.pages[0].rows.length === 13, `rows ${r.json?.pages?.[0]?.rows?.length}`);
-  r = await cr.req(`/api/read/page?ids=${LF}/p051`);
-  check("GET /api/read/page for p051 (no reader_pages record) gives hasText false, no rows, hasAgent false, hasHuman false (the v1 blocks are the test of mode web)", r.status === 200 && r.json?.pages?.[0]?.hasText === false && r.json.pages[0].rows.length === 0 && r.json.pages[0].hasAgent === false && r.json.pages[0].hasHuman === false);
+  // 2026-12-08: S2 has an agent record for p051 and none for p069.
+  r = await cr.req(`/api/read/page?ids=${LF}/p069`);
+  check("GET /api/read/page for p069 gives hasText false, no rows, hasAgent false, and hasHuman false", r.status === 200 && r.json?.pages?.[0]?.hasText === false && r.json.pages[0].rows.length === 0 && r.json.pages[0].hasAgent === false && r.json.pages[0].hasHuman === false);
   r = await cr.req(`/api/read/page?ids=${LF}/p046,mental_full/p014`);
   check("GET /api/read/page for two books in one call gives 400", r.status === 400, `status ${r.status}`);
   r = await cr.req(`/api/read/page?ids=${LF}/p001,${LF}/p002,${LF}/p003,${LF}/p004,${LF}/p005,${LF}/p006,${LF}/p007,${LF}/p008,${LF}/p009`);
@@ -2220,11 +2233,14 @@ async function readTest() {
   check("Focus mode: text only (data-focus-mode), no toolbar, no index, no bottom bar, a button to leave (Esc), the column is 72 characters wide", /data-focus-mode/.test(r.body) && !/data-toolbar-top/.test(r.body) && !/data-index\b/.test(r.body) && !/data-bottom-bar/.test(r.body) && /data-focus-leave/.test(r.body) && /max-width:\s*72ch/.test(r.body));
   await put(cr, { focus: false });
 
-  // --- agree tag (the translator ticked L01-L05 and left the box empty)
+  // --- agree tag (the translator marked the first agent line and left its box empty)
   r = await cr.req(`/api/read/page?ids=${P48}`);
   const page = r.json?.pages?.[0];
-  const rowOf = (suffix) => page?.rows?.find((x) => x.key.endsWith("/" + suffix));
-  check("Agree tag: row L01-L05 is agreed by a translator (agreedByTranslator true), the other rows are not, and the data holds no translator name", rowOf("L01-L05")?.agent?.agreedByTranslator === true && rowOf("L06-L10")?.agent?.agreedByTranslator === false && !/"user"|"userName"|"email"|"translator"/.test(JSON.stringify(page)), JSON.stringify(rowOf("L01-L05")?.agent?.agreedByTranslator));
+  const sourceRows = page?.rows ?? [];
+  const [agreeRow, ownRow] = sourceRows.filter((x) => x.part === "lines" && x.agent?.text?.trim());
+  const titleRow = sourceRows.find((x) => x.part === "block_title" && x.agent?.text?.trim());
+  const versionKind = (key) => key === agreeRow?.key ? "agree" : key === ownRow?.key || key === titleRow?.key ? "own" : "agent";
+  check("Agree tag: only the first agent line is agreed by a translator, and the data holds no translator name", Boolean(agreeRow && ownRow && titleRow) && sourceRows.length === P48_ROW_COUNT && sourceRows.every((x) => x.agent?.agreedByTranslator === (x.key === agreeRow.key)) && !/"user"|"userName"|"email"|"translator"/.test(JSON.stringify(page)), JSON.stringify(agreeRow?.agent?.agreedByTranslator));
   check("Agree tag: the page API has the keys of ReaderPageData only (no verdict, score, panel, reasoning, result, detail, tsIds)", leakKeys(r.json).length === 0, leakKeys(r.json).join(","));
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
   text = htvText(r.body);
@@ -2237,12 +2253,12 @@ async function readTest() {
   check("Admin versions: no version is chosen yet and no page check", r.json?.chosen === null && r.json?.check === null);
   r = await ad.req(`/api/admin/versions?pageId=${P48}&userId=${v1?.userId}&version=1`);
   const prev = r.json?.rows ?? [];
-  check("Admin preview: 5 rows, L01-L05 'agree', L06-L10 'own', T01 'own', and the others 'agent'", r.status === 200 && prev.length === 5 && prev.find((x) => x.key.endsWith("/L01-L05"))?.kind === "agree" && prev.find((x) => x.key.endsWith("/L06-L10"))?.kind === "own" && prev.find((x) => x.key.endsWith("/T01-T01"))?.kind === "own" && prev.find((x) => x.key.endsWith("/L11-L12"))?.kind === "agent", prev.map((x) => x.kind).join(","));
+  check("Admin preview: six rows with agree on the first line, own on the second line and first title, and agent on the rest", r.status === 200 && prev.length === P48_ROW_COUNT && Boolean(agreeRow && ownRow && titleRow) && sourceRows.every((x) => prev.find((p) => p.key === x.key)?.kind === versionKind(x.key)), prev.map((x) => x.kind).join(","));
   r = await cr.req(`/api/admin/versions?pageId=${P48}`);
   check("A reader cannot read the admin version list (403)", r.status === 403, `status ${r.status}`);
   r = await tr1c.req("/api/admin/versions", { method: "POST", json: { action: "choose", pageId: P48, userId: v1?.userId, version: 1 } });
   check("A translator cannot choose a version (403)", r.status === 403, `status ${r.status}`);
-  r = await ad.req("/api/admin/versions", { method: "POST", json: { action: "choose", pageId: "left_foot_full/p051", userId: v1?.userId, version: 1 } });
+  r = await ad.req("/api/admin/versions", { method: "POST", json: { action: "choose", pageId: "left_foot_full/p069", userId: v1?.userId, version: 1 } });
   check("Choosing a version for a page without reader text gives 404", r.status === 404, `status ${r.status}`);
   r = await ad.req("/api/admin/versions", { method: "POST", json: { action: "choose", pageId: P48, userId: v1?.userId, version: 9 } });
   check("Choosing a version that does not exist gives 404", r.status === 404, `status ${r.status}`);
@@ -2256,8 +2272,11 @@ async function readTest() {
   check("PocketBase: exactly one reader_versions record for p048", rvList.json?.totalItems === 1, `total ${rvList.json?.totalItems}`);
   const hum = await cr.req(`/api/read/page?ids=${P48}`);
   const hp = hum.json?.pages?.[0];
-  const hrow = (sfx) => hp?.rows?.find((x) => x.key.endsWith("/" + sfx))?.human;
-  check("Reader data after the choice: hasHuman true; L06-L10 own text; L01-L05 the agreed agent text (kind agree); T02 and L11-L12 the agent text (kind agent)", hp?.hasHuman === true && hrow("L06-L10")?.kind === "own" && /My own words for the second row/.test(hrow("L06-L10")?.text ?? "") && hrow("L01-L05")?.kind === "agree" && (hrow("L01-L05")?.text ?? "").startsWith(EN_START) && hrow("T02-T02")?.kind === "agent" && hrow("L11-L12")?.kind === "agent", JSON.stringify(hp?.rows?.map((x) => x.human?.kind)));
+  const versionText = (row) => row.key === ownRow?.key ? "My own words for the second row." : row.key === titleRow?.key ? "My own title." : row.agent?.text;
+  check("Reader data after the choice: all six rows keep the expected text and source", hp?.hasHuman === true && hp.rows.length === P48_ROW_COUNT && Boolean(agreeRow && ownRow && titleRow) && sourceRows.every((x) => {
+    const human = hp.rows.find((row) => row.key === x.key)?.human;
+    return human?.kind === versionKind(x.key) && human.text === versionText(x);
+  }), JSON.stringify(hp?.rows?.map((x) => x.human?.kind)));
   check("Reader data after the choice: the data holds no translator name, no user ID, no version number", !/translator|"user"|userId|"version"|chosen_by|chosenBy/.test(JSON.stringify(hum.json)), "");
   await put(cr, { shown: { book: ["agent"] } });
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
@@ -2267,11 +2286,11 @@ async function readTest() {
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
   text = htvText(r.body);
   check("Layout with Human version only: the page label reads 'Human translation. Chosen by an admin.' and the own text of the translator shows", /Human translation\. Chosen by an admin\./.test(text) && /My own words for the second row/.test(text) && !/AI translation, not yet checked by a person/.test(text));
-  check("Layout with Human version only: the agreed row shows the agent text with the tag 'AI translation, checked by a translator', and the agent-kind rows carry the tag 'AI translation'", squash(text).includes(squash(EN_START)) && /AI translation, checked by a translator/.test(text) && countOf(r.body, /data-row-tag/g) >= 3, `tags ${countOf(r.body, /data-row-tag/g)}`);
+  check("Layout with Human version only: the agreed row shows the agent text with its translator tag, and the agent rows carry an AI tag", Boolean(agreeRow?.agent?.text) && squash(text).includes(squash(agreeRow?.agent?.text ?? "")) && /AI translation, checked by a translator/.test(text) && countOf(r.body, /data-row-tag/g) >= P48_ROW_COUNT - 2, `tags ${countOf(r.body, /data-row-tag/g)}`);
   check("Layout with Human version only: the human page shows no translator name", !new RegExp(v1?.userName ?? "@@@").test(text));
   await put(cr, { shown: { book: ["agent", "human"] } });
   r = await cr.req(`/read/${LF}?view=page&at=p048`);
-  check("Agent text and Human version both checked on p048: two panels, each with its own page line, and they share the run keys (the rows pair, D12)", same(panelIds(r.body), ["agent", "human"]) && /AI translation, not yet checked by a person/.test(panelLabel(r.body, "agent")) && panelLabel(r.body, "human") === "Human translation. Chosen by an admin." && same(rowKeysIn(r.body, "agent"), rowKeysIn(r.body, "human")) && rowKeysIn(r.body, "agent").length === 5, `panels ${panelIds(r.body)}`);
+  check("Agent text and Human version both checked on p048: two panels, each with its own page line, and they share the run keys (the rows pair, D12)", same(panelIds(r.body), ["agent", "human"]) && /AI translation, not yet checked by a person/.test(panelLabel(r.body, "agent")) && panelLabel(r.body, "human") === "Human translation. Chosen by an admin." && same(rowKeysIn(r.body, "agent"), rowKeysIn(r.body, "human")) && rowKeysIn(r.body, "agent").length === P48_ROW_COUNT, `panels ${panelIds(r.body)}`);
   await put(cr, { shown: { book: ["human"] } });
   r = await cr.req(`/read/${LF}?view=page&at=p049`);
   check("Only Human version checked, on a page with no human version (p049): the first layout shows (Page image and Agent text with the AI label) and no note", same(panelIds(r.body), ["image", "agent"]) && /AI translation, not yet checked by a person/.test(htvText(r.body)) && !/Human translation/.test(htvText(r.body)) && !/data-page-note/.test(r.body), `panels ${panelIds(r.body)}`);
@@ -2292,7 +2311,7 @@ async function readTest() {
   text = htvText(r.body);
   check("With a page check the label reads 'AI translation, checked by a person' and the PST date, for example '(2026-10-27 PST)' (round 82 answer 15)", /AI translation, checked by a person \(\d{4}-\d\d-\d\d PST\)/.test(text) && !/not yet checked by a person/.test(text));
   r = await cr.req(`/read/${LF}`);
-  check("Book screen after the check: 'Human check: 1 of 6 pages.'", /Human check: 1 of 6 pages\./.test(htvText(r.body)));
+  check("Book screen after the check: 'Human check: 1 of 115 pages.'", /Human check: 1 of 115 pages\./.test(htvText(r.body)));
   const wr = await pbCall(pbUrl, "POST", "/api/collections/page_checks/records", cr.token(), { page_id: "x/p001", checked_by: "x" });
   check("PocketBase: a reader cannot write page_checks directly", wr.status === 400 || wr.status === 403, `status ${wr.status}`);
   const wv = await pbCall(pbUrl, "POST", "/api/collections/reader_versions/records", tr1c.token(), { page_id: "x/p001" });
@@ -2674,7 +2693,7 @@ async function parityReaderRows(pbUrl, adminToken) {
   }
   check(`Parity: for each of the ${recs.length} reader_pages records the rows (key, part, JA, ED_3 text, marks without result and detail) and the term entries equal the build of the human-translation-view (htv-build.ts) of the same run`, recs.length === 29 && same === recs.length, diffs.join("; "));
   const p48 = recs.find((x) => x.page_id === "left_foot_full/p048");
-  check("Parity: p048 uses the run 20261029T061734Z-r41 (newest PASS) with 5 rows", p48?.run_id === "20261029T061734Z-r41" && p48.rows.length === 5);
+  check("Parity: p048 uses the newest PASS recorded on 2026-12-08, with six rows", p48?.run_id === "20261123T105040Z-r41" && p48.rows.length === P48_ROW_COUNT);
   check("Parity: a record holds the keys page_id, item_id, n, run_id, rows, terms, extras, agree (and PocketBase fields), and no verdict or score", ["page_id", "item_id", "n", "run_id", "rows", "terms", "extras", "agree"].every((k) => k in (p48 ?? {})) && !("verdict" in p48) && !("score" in p48) && !("panel" in p48));
 }
 
