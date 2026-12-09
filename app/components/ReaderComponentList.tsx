@@ -62,7 +62,7 @@ export default function ReaderComponentList({
       <h3 className="mb-1 mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Added to the panels</h3>
       <Check id="pair" label="Bilingual pairing" note={model.pair.note} checked={model.pair.checked} disabled={model.pair.disabled} onChange={onPair} />
       <Check id="terms" label="Kendo term highlights" note={model.terms.note} checked={model.terms.checked} disabled={model.terms.disabled} onChange={onTerms} />
-      <button type="button" onClick={onReset} data-layout-reset className="mt-3 min-h-[44px] rounded border border-line px-3 text-sm md:min-h-0 md:px-2">
+      <button type="button" onClick={onReset} data-layout-reset className="mt-3 min-h-[44px] rounded border border-line px-3 text-sm md:min-h-0 md:px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         Reset layout
       </button>
     </>

@@ -35,7 +35,7 @@ export default function ThemeSwitch({ theme, onPick }: { theme: ThemeName; onPic
           type="button"
           aria-pressed={theme === o.value}
           onClick={() => onPick(o.value)}
-          className={"rounded border border-line px-2.5 py-1 max-md:min-h-11 " + (theme === o.value ? "bg-accent font-semibold text-white" : "text-foreground")}
+          className={"rounded border border-line px-2.5 py-1 max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " + (theme === o.value ? "bg-accent font-semibold text-white" : "text-foreground")}
         >
           {o.label}
         </button>

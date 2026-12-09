@@ -36,7 +36,7 @@ export default function HtvSignIn({ next, variant = "htv" }: { next: string | nu
 
   return (
     <form onSubmit={submit} className="mx-auto mt-10 max-w-sm space-y-3 rounded border border-line bg-white/70 p-5">
-      <h1 className="text-lg font-semibold">{variant === "reader" ? "Sign in to read" : "Sign in to the human-translation-view"}</h1>
+      <h1 className="text-lg font-semibold">{variant === "reader" ? "Sign in to read" : "Sign in to Translator Mode"}</h1>
       <label className="block text-sm">
         Email
         <input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded border border-line bg-white p-2" />

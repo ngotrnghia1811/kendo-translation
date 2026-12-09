@@ -6,7 +6,7 @@ function Seg<T extends string>({ label, value, options, onPick }: { label: strin
   return (
     <div className="mb-3">
       <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
-      <div role="group" aria-label={label} className="flex flex-wrap overflow-hidden rounded border border-line text-sm">
+      <div role="group" aria-label={label} className="flex flex-wrap rounded border border-line text-sm">
         {options.map((o) => (
           <button
             key={o.value}
@@ -14,7 +14,7 @@ function Seg<T extends string>({ label, value, options, onPick }: { label: strin
             aria-pressed={value === o.value}
             data-setting={`${label}:${o.value}`}
             onClick={() => onPick(o.value)}
-            className={"min-h-[44px] px-3 py-1 disabled:opacity-50 md:min-h-0 " + (value === o.value ? "bg-accent font-semibold text-white" : "text-foreground")}
+            className={"min-h-[44px] px-3 py-1 first:rounded-l-[calc(0.25rem_-_1px)] last:rounded-r-[calc(0.25rem_-_1px)] disabled:opacity-50 md:min-h-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " + (value === o.value ? "bg-accent font-semibold text-white" : "text-foreground")}
           >
             {o.label}
           </button>
@@ -53,7 +53,7 @@ export default function ReaderSettingsRows({ s, onChange, firstVisitTheme }: {
         onClick={() => {
           onChange({ ...READER_DEFAULTS, view: s.view, index: s.index });
         }}
-        className="min-h-[44px] rounded border border-line px-3 text-sm md:min-h-0 md:px-2"
+        className="min-h-[44px] rounded border border-line px-3 text-sm md:min-h-0 md:px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         Reset text settings
       </button>

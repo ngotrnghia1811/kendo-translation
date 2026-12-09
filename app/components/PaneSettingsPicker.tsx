@@ -11,7 +11,7 @@ export default function PaneSettingsPicker({ ids, fields }: { ids: readonly Pane
       <div role="group" aria-label="Panes" className="flex flex-wrap gap-2">
         {ids.map((id) => (
           <button key={id} type="button" aria-pressed={id === selected} onClick={() => setPicked(id)}
-            className="max-w-full rounded border border-line bg-white px-2 py-1 text-left aria-pressed:bg-open aria-pressed:font-semibold max-md:min-h-11">
+            className="max-w-full rounded border border-line bg-white px-2 py-1 text-left aria-pressed:bg-open aria-pressed:font-semibold max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             {PANE_LABELS[id]}
           </button>
         ))}

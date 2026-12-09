@@ -212,7 +212,7 @@ function ColorRow({ id, label, field }: { id: PaneId; label: string; field: "col
               return next;
             })
           }
-          className="text-xs text-accent underline"
+          className="text-xs text-accent underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Use the theme color
         </button>
@@ -318,10 +318,10 @@ export function PaneFields({ id }: { id: PaneId }) {
             </Row>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => reset(id)} className="rounded border border-line px-2 py-0.5" data-pane-reset={id}>
+            <button type="button" onClick={() => reset(id)} className="rounded border border-line px-2 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" data-pane-reset={id}>
               Reset this pane
             </button>
-            <button type="button" onClick={resetAll} className="text-xs text-accent underline" data-pane-reset-all>
+            <button type="button" onClick={resetAll} className="text-xs text-accent underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" data-pane-reset-all>
               Reset all panes
             </button>
           </div>
