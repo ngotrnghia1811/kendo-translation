@@ -1,22 +1,17 @@
 import "server-only";
 import { listDir, readJson, readJsonl } from "./json";
 import { folderToPageId } from "./format";
+import { PILOT, runFoldersOf, scanBookPages } from "./books-scan";
 import { chaptersOf, parseChapterRows } from "./chapters";
 import { parseWebRows, webRowsOfChapter } from "./chain";
 import { isSafeSegment, PathError } from "./safe-path";
-import type { BookDetail, BookPage, BookRow, ChapterWeb } from "./types";
+import type { BookDetail, BookRow, ChapterWeb } from "./types";
 import { cleanTitle, plainTitle, rowsByKey, WEB_ARTICLE } from "./htv-titles";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
 
-const PILOT = "pilot-run";
-
-/** Run folders of a page, newest first. A real run folder starts with the digits of its time stamp. */
-export async function runFoldersOf(pageFolder: string): Promise<string[]> {
-  const names = await listDir(`${PILOT}/${pageFolder}`);
-  return names.filter((n) => /^\d{8}T\d{6}Z/.test(n)).sort().reverse();
-}
+export { runFoldersOf };
 
 async function loadMetadata(): Promise<Map<string, J>> {
   // items.filled.jsonl is the filled file (unit MM). Use it when it exists, else the draft.
@@ -41,26 +36,7 @@ export async function listBooks(): Promise<BookRow[]> {
   const meta = await loadMetadata();
   const allChapters = await loadChapters();
 
-  // Scan pilot-run/<slug>_pNNN/ once.
-  const byId = new Map<string, BookPage[]>();
-  for (const name of await listDir(PILOT)) {
-    const parsed = folderToPageId(name);
-    if (!parsed) continue;
-    const runs = await runFoldersOf(name);
-    if (runs.length === 0) continue;
-    const s = await readJson<J>(`${PILOT}/${name}/${runs[0]}/summary.json`);
-    const q = s?.qa?.QA_3;
-    const list = byId.get(parsed.slug) ?? [];
-    list.push({
-      pageId: `${parsed.slug}/${parsed.page}`,
-      pageName: parsed.page,
-      runFolder: runs[0],
-      verdict: q?.verdict ?? null,
-      score: q?.page_score ?? null,
-    });
-    byId.set(parsed.slug, list);
-  }
-  for (const l of byId.values()) l.sort((a, b) => a.pageId.localeCompare(b.pageId));
+  const byId = await scanBookPages();
 
   const rows: BookRow[] = [];
   const seen = new Set<string>();
@@ -137,7 +113,7 @@ export async function getBookDetail(id: string): Promise<BookDetail | null> {
   let group: BookDetail["group"] | null = entry ? (entry.magazine_year ? "magazine" : "book") : null;
   if (!group) {
     for (const name of await listDir(PILOT)) {
-      if (folderToPageId(name)?.slug === id && (await runFoldersOf(name)).length > 0) {
+      if (!name.startsWith(".") && folderToPageId(name)?.slug === id && (await runFoldersOf(name)).length > 0) {
         group = "article";
         break;
       }
