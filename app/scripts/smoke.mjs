@@ -1476,6 +1476,7 @@ async function htvTest() {
 // no config file, settings from env variables, monitor off. The data comes from PocketBase (the S2 upload).
 
 async function deployTest() {
+  const countOf = (html, re) => (html.match(re) ?? []).length;
   const tr = envPair("TR1");
   const rd = envPair("READER");
   const P = "left_foot_full/p048";
