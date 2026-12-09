@@ -41,9 +41,9 @@ async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>)
 
 /**
  * Read <dir>/<slug>/page_NNN.md of every work folder. The folder name is the slug (the app reads the same folders: lib/reader-v1-files.ts).
- * Skipped without a warning: a file that is no folder in <dir> (SHA256SUMS), a link, and a file in a work folder whose name is no page_<digits>.md.
+ * Skipped without a warning: an entry that is no work folder in <dir>, and a file whose name is no page_<digits>.md.
  * Skipped with one warning: a page file name that is not the exact form (page_051.md, page_1000.md), and a page file that cannot be read,
- * is not valid UTF-8, holds a NUL byte, or has more characters than the field md holds (V1_MD_MAX_CHARS).
+ * is a link, is not valid UTF-8, holds a NUL byte, or exceeds V1_MD_MAX_CHARS.
  * The page ID uses 4 digits for a work whose highest page number is over 999 (the digits of reader_pages, v1PageIdOf).
  */
 export async function loadV1Records(dir: string): Promise<V1Load> {
@@ -93,7 +93,12 @@ export async function loadV1Records(dir: string): Promise<V1Load> {
       const where = `${slug}/${name}`;
       let buf: Buffer;
       try {
-        buf = await fs.readFile(path.join(dir, slug, name));
+        const file = path.join(dir, slug, name);
+        if ((await fs.lstat(file)).isSymbolicLink()) {
+          out.warnings.push(`${where} is a link. The file is skipped.`);
+          return;
+        }
+        buf = await fs.readFile(file);
       } catch (e) {
         out.warnings.push(`${where} cannot be read (${(e as NodeJS.ErrnoException)?.code ?? "read error"}). The file is skipped.`);
         return;
