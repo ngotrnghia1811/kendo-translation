@@ -404,7 +404,8 @@ await check("sign out (row 2): the logout route clears the token cookie and the 
   signIn("adm000000000001", "reader");
   const r = await logoutRoute.POST(jreq("POST", "/api/htv/logout"));
   assert.equal(r.status, 200);
-  assert.deepEqual(ops.map((o) => `${o.op}:${o.name}`).sort(), ["delete:htv_token", "delete:htv_view_as"]);
+  // Unit VW168 (Q-A 5:1.8): sign out also deletes the Remember me marker cookie (htv_session_only).
+  assert.deepEqual(ops.map((o) => `${o.op}:${o.name}`).sort(), ["delete:htv_session_only", "delete:htv_token", "delete:htv_view_as"]);
   assert.equal(await S.getSession(), null);
 });
 

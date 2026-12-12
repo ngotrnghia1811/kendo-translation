@@ -10,6 +10,9 @@ export default function HtvSignIn({ next, variant = "htv" }: { next: string | nu
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Unit VW168 (Q-A 5:1.8): the password is hidden at first, and the Remember me box is ticked at first.
+  const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -18,11 +21,12 @@ export default function HtvSignIn({ next, variant = "htv" }: { next: string | nu
     setBusy(true);
     setError("");
     try {
-      const r = await fetch("/api/htv/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+      const r = await fetch("/api/htv/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, remember }) });
       const j = (await r.json()) as { error?: string; user?: { role?: string } };
       if (!r.ok) {
         setError(j.error ?? "Sign-in failed.");
         setPassword("");
+        setShowPassword(false);
         return;
       }
       router.push(next ?? (j.user?.role === "reader" ? "/read" : "/translate"));
@@ -43,7 +47,25 @@ export default function HtvSignIn({ next, variant = "htv" }: { next: string | nu
       </label>
       <label className="block text-sm">
         Password
-        <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 w-full rounded border border-line bg-white p-2" />
+        <span className="mt-1 flex w-full rounded border border-line bg-white">
+          <input type={showPassword ? "text" : "password"} required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="min-w-0 flex-1 rounded-l bg-transparent p-2" />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-pressed={showPassword}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="rounded-r border-l border-line px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {showPassword ? "Hide" : "Show"}
+          </button>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-1" />
+        <span>
+          Remember me
+          <span className="block text-xs text-muted">Stay signed in on this device.</span>
+        </span>
       </label>
       {error ? (
         <p role="alert" className="text-sm text-red-700">

@@ -1,6 +1,7 @@
 import { jsonResponse } from "@/lib/api";
 import { htvError, readBody } from "@/lib/htv-api";
 import { foreignOrigin } from "@/lib/htv-origin";
+import { wantsRemember } from "@/lib/htv-remember";
 import { clearViewCookie, setTokenCookie } from "@/lib/htv-session";
 import { pbSignIn, userSettings } from "@/lib/pb";
 import { DEFAULT_THEME_READER } from "@/lib/htv-settings";
@@ -22,7 +23,8 @@ export async function POST(req: Request) {
     if (!email || !password) return jsonResponse({ error: "Enter the email and the password." }, 400);
     const r = await pbSignIn(email, password);
     if (!r.ok) return jsonResponse({ error: r.message }, r.status === 503 ? 503 : 401);
-    await setTokenCookie(req, r.token);
+    // Unit VW168 (Q-A 5:1.8): `remember` false (the boolean only) makes a session cookie. A missing value counts as true (ReaderSignUp and old callers).
+    await setTokenCookie(req, r.token, !wantsRemember(body.remember));
     // Unit VW119 (Q-A 3:103.5 row 2): a new sign-in starts in the Admin view, so an old view cookie does not carry over.
     await clearViewCookie();
     // Unit VW120 (Q-A 3:107.5 row 5 and the unit default): a sign-in replaces a view-only link, so the link cookie goes.

@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { PbError, pbRefresh, pbUserOfToken, tokenSecondsLeft } from "./pb";
+import { clearSessionOnlyMarker, isSessionOnly, withoutMaxAge, writeSessionOnlyMarker } from "./htv-remember";
 import type { Role, SessionUser } from "./htv-types";
 import { VIEW_COOKIE, viewOfCookie, viewUser, type ViewAs } from "./view-as";
 import { hasLinkCookie } from "./view-link-cookie";
@@ -92,33 +93,43 @@ export function isSafeNext(next: string | null | undefined): next is string {
   return typeof next === "string" && /^\/(translate|read|admin|profile)(\/[A-Za-z0-9._-]+)*$/.test(next) && !next.includes("..");
 }
 
-/** Cookie options. Secure only on https (a plain http page on this Mac must keep the cookie). */
-export function cookieOptions(req: Request, token: string) {
+/**
+ * Cookie options. Secure only on https (a plain http page on this Mac must keep the cookie).
+ * Unit VW168 (Q-A 5:1.8): with `sessionOnly` true the `maxAge` key is left out, so the cookie ends when the browser closes.
+ */
+export function cookieOptions(req: Request, token: string, sessionOnly = false) {
   const https = new URL(req.url).protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
-  return {
+  const flags = {
     httpOnly: true,
     sameSite: "lax" as const,
     path: "/",
     secure: https,
     maxAge: Math.max(60, tokenSecondsLeft(token)),
   };
+  return sessionOnly ? withoutMaxAge(flags) : flags;
 }
 
-/** Set the token cookie. Call only in a route handler. */
-export async function setTokenCookie(req: Request, token: string): Promise<void> {
-  (await cookies()).set(COOKIE_NAME, token, cookieOptions(req, token));
+/**
+ * Set the token cookie. Call only in a route handler.
+ * Unit VW168: `sessionOnly` true or false comes from the sign-in (the marker cookie is set or deleted). With no value (a token refresh), the marker decides.
+ */
+export async function setTokenCookie(req: Request, token: string, sessionOnly?: boolean): Promise<void> {
+  const only = sessionOnly ?? (await isSessionOnly());
+  (await cookies()).set(COOKIE_NAME, token, cookieOptions(req, token, only));
+  if (sessionOnly !== undefined) await writeSessionOnlyMarker(sessionOnly, cookieOptions(req, token, true));
 }
 
-/** Clear the token cookie. Unit VW119 (Q-A 3:103.5 row 2): sign out also ends a view. */
+/** Clear the token cookie. Unit VW119 (Q-A 3:103.5 row 2): sign out also ends a view. Unit VW168: it also deletes the Remember me marker. */
 export async function clearTokenCookie(): Promise<void> {
   const jar = await cookies();
   jar.delete(COOKIE_NAME);
   jar.delete(VIEW_COOKIE);
+  await clearSessionOnlyMarker();
 }
 
-/** Unit VW119: set the view cookie (route handler only). It has the flags and the lifetime of the token cookie of the same token. */
+/** Unit VW119: set the view cookie (route handler only). It has the flags and the lifetime of the token cookie of the same token. Unit VW168: a session-only sign-in gives a session-only view cookie. */
 export async function setViewCookie(req: Request, token: string, view: ViewAs): Promise<void> {
-  (await cookies()).set(VIEW_COOKIE, view, cookieOptions(req, token));
+  (await cookies()).set(VIEW_COOKIE, view, cookieOptions(req, token, await isSessionOnly()));
 }
 
 /** Unit VW119: clear the view cookie (route handler only). A new sign-in starts in the Admin view, so the login route calls it too. */
