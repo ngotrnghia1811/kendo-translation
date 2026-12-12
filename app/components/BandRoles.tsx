@@ -24,7 +24,7 @@ export default function BandRoles({ info, monitor, onNavigate }: { info: BandInf
           <BandMenu key={b.key} id="admin" label={b.label} active={open === "admin"}>
             {(close) => (
               <BandMenuItems
-                groups={adminMenuGroups(monitor)}
+                groups={adminMenuGroups(monitor, info.waitingReaders)}
                 path={path}
                 onPick={() => {
                   close();

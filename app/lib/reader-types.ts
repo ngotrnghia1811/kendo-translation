@@ -282,7 +282,7 @@ export const PAIR_NEEDS = "Needs Original text and one English text";
 export const KEEP_ONE = "Keep at least one panel";
 /** A page with no Agent text, no Human version, no Original text, and no v1 file (unit default D29). */
 export const NO_PAGE_TEXT = "No text for this page yet.";
-export const WAITING = "Your account waits for approval by an admin.";
+export const WAITING = "Your account waits for approval by an admin for full access.";
 
 export function pageLabel(n: number): string {
   return `Page ${n}`;

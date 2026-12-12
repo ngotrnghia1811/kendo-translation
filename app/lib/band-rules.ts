@@ -1,5 +1,6 @@
 import type { Role } from "./htv-types";
 import { LINK_ADMIN_PATH } from "./view-link";
+import { withWaitingCount } from "./waiting-readers-rules";
 
 /*
  * Unit VW144 step a (plan item P73; owner visual issue c5gnturf5v60pbu of 2026-12-03 11:07 PST: "There should be 3 buttons (Reader - Translator - Admin)",
@@ -18,6 +19,8 @@ export interface BandInfo {
   approved: boolean;
   /** A visitor of a view-only link (unit VW120): no account, no name. */
   link: boolean;
+  /** Unit VW166 (Q-A 5:1.6): the number of readers that wait for approval. Set for a real admin only. null = not read. Missing = old callers. */
+  waitingReaders?: number | null;
 }
 
 export const BAND_SIGNED_OUT: BandInfo = { signedIn: false, role: null, name: "", email: "", approved: false, link: false };
@@ -108,11 +111,11 @@ export function itemOpen(path: string, href: string): boolean {
   }
 }
 
-/** The groups of the Admin menu: the line "Admin home", the group Admin, and (with the Monitor switch on, this Mac only) the group Monitor. */
-export function adminMenuGroups(monitor: boolean): MenuGroup[] {
+/** The groups of the Admin menu: the line "Admin home", the group Admin, and (with the Monitor switch on, this Mac only) the group Monitor. Unit VW166 (Q-A 5:1.6): `waiting` is the number of readers that wait, shown as "Readers (N)". */
+export function adminMenuGroups(monitor: boolean, waiting?: number | null): MenuGroup[] {
   const g: MenuGroup[] = [
     { title: null, items: [{ ...ADMIN_HOME }] },
-    { title: "Admin", items: ADMIN_ITEMS.map((i) => ({ ...i })) },
+    { title: "Admin", items: withWaitingCount(ADMIN_ITEMS, waiting) },
   ];
   if (monitor) g.push({ title: "Monitor (this Mac only)", items: [...MONITOR_ITEMS, BLOG_ITEM].map((i) => ({ ...i })) });
   return g;

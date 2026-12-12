@@ -32,7 +32,7 @@ import { canSeeEnglish } from "@/lib/image-mode"; // unit VW139 (Q-A 3:172.3): o
  * The book screen and the reading view of the reader pages (unit RC1, round 63). VISION-viewer 15.19.3 to 15.19.7.
  *   no ?at     the book screen: the metadata block, the AI label summary, and every page of the book
  *   ?at=p048   the reading view: page view (one page, default) or scroll view (all pages in one scroll), with the toolbar and the side index
- * A reader who waits for approval sees the metadata block and the line "Your account waits for approval by an admin." and no page list, no text.
+ * A reader who waits for approval sees the metadata block and the line "Your account waits for approval by an admin for full access." and no page list, no text.
  * Settings (view, fonts, size, line height, width, focus, index, and the panel layout) are kept in the account (PUT /api/read/settings).
  * Unit RC4 (round 68 answer 5, round 69 answer 13): an account without reader.panelSeen sees the settings panel once, on the first text screen.
  * Unit VW144 step c (Q-A 3:25.3): Escape and Start reading close the first-visit panel and save the mark.

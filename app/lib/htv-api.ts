@@ -82,6 +82,6 @@ export async function readBody(req: Request): Promise<Record<string, unknown>> {
 export async function guardReader(req: Request, opts: { mutating: boolean; allowInView?: boolean; allowLink?: boolean }): Promise<Session | Response> {
   const g = await guard(req, { mutating: opts.mutating, allowInView: opts.allowInView, allowLink: opts.allowLink });
   if (isResponse(g)) return g;
-  if (!g.user.approved) return jsonResponse({ error: "Your account waits for approval by an admin." }, 403);
+  if (!g.user.approved) return jsonResponse({ error: "Your account waits for approval by an admin for full access." }, 403);
   return g;
 }

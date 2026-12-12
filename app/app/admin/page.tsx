@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import AdminHome from "@/components/AdminHome";
 import { requireAdmin } from "@/lib/htv-session";
 import { monitorEnabled } from "@/lib/monitor";
+import { waitingReadersOfSession } from "@/lib/waiting-readers";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin" };
@@ -11,5 +12,7 @@ export const metadata: Metadata = { title: "Admin" };
 export default async function AdminHomePage() {
   const s = await requireAdmin("/admin");
   if ("down" in s) return <p role="alert" className="text-red-700">{s.down}</p>;
-  return <AdminHome monitor={await monitorEnabled()} />;
+  // Unit VW166 (Q-A 5:1.6): the card of the accounts page shows the number of readers that wait for approval. A fault gives null and the card shows no number.
+  const [monitor, waiting] = await Promise.all([monitorEnabled(), waitingReadersOfSession(s)]);
+  return <AdminHome monitor={monitor} waiting={waiting} />;
 }

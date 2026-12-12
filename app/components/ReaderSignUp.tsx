@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 // Sign-up form of the reader pages (unit RC1, round 63 answer 4, Q-A 2026-10-28 l308: "Reader role, not approved").
-// The form posts to /api/read/sign-up, then signs in at once. The new account is a reader that waits for approval by an admin.
+// The form posts to /api/read/sign-up, then signs in at once. The new account is a reader that waits for approval by an admin for full access.
 // The password stays in this form until the post. The browser code never reads a token.
 export default function ReaderSignUp() {
   const router = useRouter();

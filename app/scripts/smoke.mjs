@@ -1638,7 +1638,7 @@ async function toleranceTest() {
   check("Tolerance, search 'seme': six title hits and the exact imported text count", r.status === 200 && /\b6 works by title or author\b/.test(searchSummary) && searchSummary.includes(` · ${seme.text} · `), `${searchSummary} | expected ${seme.text}`);
   r = await wr.req("/read");
   text = htvText(r.body);
-  check("Tolerance, waiting reader: /read answers 200 with the waiting line, the total, the progress lines, and no link to a page", r.status === 200 && text.includes("Your account waits for approval by an admin.") && /342 works, 13,322 pages/.test(text) && countOf(r.body, /<span data-progress="true"/g) > 0 && !/data-start|data-resume|data-article-link/.test(r.body), `status ${r.status}`);
+  check("Tolerance, waiting reader: /read answers 200 with the waiting line, the total, the progress lines, and no link to a page", r.status === 200 && text.includes("Your account waits for approval by an admin for full access.") && /342 works, 13,322 pages/.test(text) && countOf(r.body, /<span data-progress="true"/g) > 0 && !/data-start|data-resume|data-article-link/.test(r.body), `status ${r.status}`);
 
   // the example pages
   r = await cr.req("/read/left_foot_full");
@@ -2055,7 +2055,7 @@ async function readTest() {
   r = await nr.req("/read");
   let text = htvText(r.body);
   // RC4 (round 70): the old checks "the 37 books" and "the book cards show no progress line" changed. The Reader dashboard shows 342 works and their progress to a reader who waits (round 69 answer 9), and no link to a page.
-  check("Waiting reader: /read shows the heading 'Reader dashboard', the line 'Your account waits for approval by an admin.', the total '342 works, 14,135 pages' (RT73a: a web article counts its A4 pages), and the two first-level folds Books (22 works) and Kendo Jidai (320 works)", r.status === 200 && /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && text.includes("Your account waits for approval by an admin.") && /342 works, 14,135 pages/.test(text) && countOf(r.body, /data-fold-level="1"/g) === 2 && /Books[^<]*<\/span>[^<]*<span[^>]*>22 works/.test(r.body.replace(/<!--[\s\S]*?-->/g, "")) && /Kendo Jidai[\s\S]{0,200}320 works/.test(r.body.replace(/<!--[\s\S]*?-->/g, "")), `rows ${countOf(r.body, /data-book="/g)}`);
+  check("Waiting reader: /read shows the heading 'Reader dashboard', the line 'Your account waits for approval by an admin for full access.', the total '342 works, 14,135 pages' (RT73a: a web article counts its A4 pages), and the two first-level folds Books (22 works) and Kendo Jidai (320 works)", r.status === 200 && /<h1[^>]*>Reader dashboard<\/h1>/.test(r.body) && text.includes("Your account waits for approval by an admin for full access.") && /342 works, 14,135 pages/.test(text) && countOf(r.body, /data-fold-level="1"/g) === 2 && /Books[^<]*<\/span>[^<]*<span[^>]*>22 works/.test(r.body.replace(/<!--[\s\S]*?-->/g, "")) && /Kendo Jidai[\s\S]{0,200}320 works/.test(r.body.replace(/<!--[\s\S]*?-->/g, "")), `rows ${countOf(r.body, /data-book="/g)}`);
   const ad = (await login("admin")).c;
   const adminToken = ad.token();
   const baseline = await readerBaseline(pbUrl, adminToken);

@@ -24,7 +24,7 @@ const first = (v: string | string[] | undefined): string => (Array.isArray(v) ? 
 //   /read?open=toc-<slug>   the dashboard with the table of contents of that book drawn on the server (unit VW77e)
 // The month folds send no rows. The browser loads them when a month opens (GET /api/read/month). With all rows the HTML had 2.08 MB.
 // Any signed-in person sees the folds. A reader who waits for approval sees the folds and the progress and no link to a page.
-// The line "Your account waits for approval by an admin." stays. The page text stays closed (rules of PocketBase).
+// The line "Your account waits for approval by an admin for full access." stays. The page text stays closed (rules of PocketBase).
 export default async function ReadList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
   // Unit VW120 (Q-A 3:106.5 row 3): a visitor of a live view-only link reads the same dashboard as an approved reader. A dead link goes to /link-ended.

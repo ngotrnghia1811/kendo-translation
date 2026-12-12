@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ADMIN_CARD_TEXT, ADMIN_ITEMS, BLOG_ITEM, MONITOR_ITEMS, type MenuItem } from "@/lib/band-rules";
+import { withWaitingCount } from "@/lib/waiting-readers-rules";
 
 // Unit VW144 step a (plan item P73, Q-A 3:192.2 "Both": the Admin button opens a menu and its first line "Admin home" opens a page with a card per item).
 // The cards are the same items as the Admin menu (lib/band-rules.ts), so the menu and the page cannot differ. The group Monitor shows on this Mac only (`monitor`).
@@ -28,12 +29,13 @@ function Cards({ items, text }: { items: readonly MenuItem[]; text: Record<strin
   );
 }
 
-export default function AdminHome({ monitor }: { monitor: boolean }) {
+// Unit VW166 (Q-A 5:1.6): `waiting` is the number of readers that wait for approval. The card of the accounts page shows it in the title ("Readers (N)"), as the menu does.
+export default function AdminHome({ monitor, waiting }: { monitor: boolean; waiting?: number | null }) {
   return (
     <div>
       <h1 className="mb-4 text-2xl font-semibold">Admin</h1>
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Admin</h2>
-      <Cards items={ADMIN_ITEMS} text={ADMIN_CARD_TEXT} />
+      <Cards items={withWaitingCount(ADMIN_ITEMS, waiting)} text={ADMIN_CARD_TEXT} />
       {monitor ? (
         <>
           <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted">Monitor (this Mac only)</h2>
