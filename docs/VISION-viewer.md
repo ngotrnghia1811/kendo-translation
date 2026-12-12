@@ -3098,7 +3098,7 @@ Status: open. The code of this design is in section 15.20 (unit RC1).
 
 #### 15.20.1 What was built
 
-- Public pages `/sign-up` and `/sign-in`. A sign-up makes a reader with `approved` false. The person signs in at once and sees the book list and the line "Your account waits for approval by an admin." (RC1 state. The person now sees the Reader dashboard, section 15.25.)
+- Public pages `/sign-up` and `/sign-in`. A sign-up makes a reader with `approved` false. The person signs in at once and sees the book list and the line "Your account waits for approval by an admin for full access." (RC1 state. The person now sees the Reader dashboard, section 15.25.)
 - Reader pages `/read` (37 book cards) and `/read/<book>` (book screen). `?view=page&at=p048` is the page view. `?view=scroll&at=p048` is the scroll view. (RC1 state. `/read` is now the Reader dashboard, section 15.25.)
 - Text modes: single language EN, single language JA, and bilingual pairing (side by side on a wide screen, stacked on a phone). The EN text is the agent text or the human version that an admin chose.
 - Settings per account: text mode, EN text, view, fonts, size, line height, width, focus mode, and index state. The key is `reader` in `user_settings.panes`. The theme stays in `user_settings.theme`.
@@ -3360,7 +3360,7 @@ Older decisions that this design relies on:
 - (RC1 state.) A card shows the EN title, the JA title, the author, the year, the page count, the synopsis with the AI note, and "Continue at Page N". An approved reader also sees "AI translation: N of M pages" `[file: app/components/ReaderList.tsx:21-43]`.
 - (RC1 state.) N counts the pages that have reader text. The code reads every `reader_pages` record to count them `[file: app/lib/pb.ts:482-488]` `[file: app/lib/reader-data.ts:64-72]`.
 - (RC1 state. Closed by unit RC4: the title is "Kendo droplet guard".) The card of the web article `18d4ac29` shows the title "Web article 18d4ac29" `[file: app/components/ReaderList.tsx:23]`. Its `pages` value is 0. So the progress line reads "AI translation: 1 of 0 pages" `[agent inference from app/components/ReaderList.tsx:18,38]`.
-- An unapproved reader sees the cards and the line "Your account waits for approval by an admin." The progress line is hidden `[file: app/app/read/page.tsx:11-27]` `[file: app/components/ReaderList.tsx:38]`.
+- An unapproved reader sees the cards and the line "Your account waits for approval by an admin for full access." The progress line is hidden `[file: app/app/read/page.tsx:11-27]` `[file: app/components/ReaderList.tsx:38]`.
 - `/read` needs a session. If no session exists, the app sends the visitor to `/sign-in?next=%2Fread` `[file: app/lib/htv-session.ts:39-49,63-65]`.
 - (RC1 state. Unit RC4 changed the case of the monitor off, section 15.25.) `/` shows the runs table of the monitor. If the monitor is off, `/` redirects to `/translate` `[file: app/app/page.tsx:9-12]` `[file: app/lib/monitor.ts:20-26]`. The hosted site runs with `VIEWER_MONITOR=off` `[brief of unit DV69]`.
 - (RC1 state. Unit RC4 changed the front door.) A visitor on the hosted site then reaches `/translate/sign-in`, because `requireStaff` uses the sign-in path of the translator side `[file: app/lib/htv-session.ts:14,55-60]`.
@@ -8964,7 +8964,7 @@ This section adds to section 15.41. It holds the facts, the commits and the owne
   - The account part shows the e-mail field read only. The display name takes 1 to 100 characters. The password form takes 8 to 71 characters (71 is the PocketBase limit).
   - Cards by role: admin 4, translator 4, approved reader 3, unapproved reader 0.
   - "Continue reading" lists the newest 20 works. "Bookmarks" lists the newest 50 and shows "Showing the newest N of M." Dates are PST, form YYYY-MM-DD.
-  - A reader who waits for approval sees "Your account waits for approval by an admin." in 3 places.
+  - A reader who waits for approval sees "Your account waits for approval by an admin for full access." in 3 places.
   - After a password change, the route clears the cookie and opens `/sign-in?changed=1`. The page says "Your password was changed. Sign in with the new password."
   - The 404 page has the title "Page not found" and a link to `/read`. It has the reader look in all 5 themes.
   - Staff links on `/translate`: "All books" (when a back link exists), "Read", "Readers" (admin), "Human versions" (admin), then the name link to `/profile` and "Sign out". The name in the Reader bar also links to `/profile`.
@@ -9244,7 +9244,7 @@ Source: the commit texts, the unit records in `/Users/nghiango-mbp/projects/kend
 - A panel moves by its title bar, with a drop marker and a slide, on /page, /read/<book> and /translate/<book>.
 
 ##### 15.43.4 Visual-issue tool (VW118, commit 25bdcc9, plan P53, Q-A 3:99.5, 3:100.2, 3:100.3)
-- A floating icon for translators and admins. The person selects a part of the page, draws, comments and sends.
+- A floating icon for translators, admins and approved readers (VW167, Q-A 5:1.7). The person selects a part of the page, draws, comments and sends.
 - The admin list /admin/issues has "Mark resolved". PocketBase list `visual_issues` (migration 1793300017, server step 8.16).
 
 ##### 15.43.5 View as (VW119, commit acb0a56, plan P56, Q-A 3:103.4, 3:103.5)
@@ -9286,5 +9286,33 @@ Source: the commit texts, the unit records in `/Users/nghiango-mbp/projects/kend
 ##### 15.43.14 Not verified
 - Safari, Firefox, a real phone and a screen reader for these units.
 - The search speed on the live site with a word that is on many pages.
+
+Status: written by aki-main from the commit texts and unit records. The owner has not checked this section.
+
+#### 15.44 Waiting line, admin count, issue icon and sign-in form (VW166, VW167, VW168, 2026-12-11)
+
+##### 15.44.1 Waiting line and admin count (VW166, commit 82882e6, plan P79, Q-A 5:1.5, 5:1.6)
+- Owner words (message of 2026-12-11, Reader dashboard screenshot): "say `Your account waits for approval by an admin for full access`. also admin get no notification for the request".
+- The line now reads "Your account waits for approval by an admin for full access." on the Reader dashboard, /search, /profile, /dictionary and the book screen (constant `WAITING` in `app/lib/reader-types.ts`), in the 403 text of `app/lib/htv-api.ts` and in 2 checks of `app/scripts/smoke.mjs`. The profile line "Waits for approval by an admin" stays.
+- A real admin outside a View as view sees "Readers (N)" in the Admin menu and on the Admin home card when N readers wait for approval. A count of 0 or a failed read shows "Readers". There is no e-mail, because the live PocketBase has no mail account (Q-A 3:58.4).
+- Files: `app/lib/waiting-readers.ts` (one PocketBase read with the admin token, null on any fault), `app/lib/waiting-readers-rules.ts` (label rules), test `app/scripts/vw166-test.mjs`.
+
+##### 15.44.2 Visual issue icon for approved readers (VW167, commit 69f0c02, plan P79, Q-A 5:1.7)
+- Owner words: "I think Reader account missing visual issue button". Owner pick: "Approved readers only", note "and translator if that is not yet" (translators and admins already had the icon).
+- The icon shows for a translator, an admin, an approved reader and a visitor of a view-only link (VW120). A reader that waits for approval gets no icon, and the route /api/issues answers 403.
+- New migration `data/scripts/pocketbase/pb_migrations/1793300022_v2_issue_readers.js` adds the approved reader to the create rule of the list `visual_issues`. It is NOT run on the live PocketBase. Until it runs, "Send issue" of an approved reader gets 403 from PocketBase. The migration runs before the push.
+- Test: `app/scripts/vw167-test.mjs`. The migration passed on a throwaway PocketBase on port 8092 (39 passed, 0 failed).
+
+##### 15.44.3 Sign-in form: Show password and Remember me (VW168, commit 38b1d8b, plan P79, Q-A 5:1.8)
+- Owner words: "Can we add show password and remember me buttons in sign-in page?" Owner pick: "Show password + Remember me ticked".
+- `app/components/HtvSignIn.tsx` serves /sign-in and /translate/sign-in. A text button Show/Hide sits next to the password. The password is hidden at first and cleared again after a failed sign-in.
+- The box Remember me is ticked at first. Ticked: the cookie `htv_token` lives as long as the token, as before. Unticked: a session cookie with no maxAge, and the marker cookie `htv_session_only` (`app/lib/htv-remember.ts`) keeps a token refresh and the view cookie session-only. Sign out deletes the marker.
+- A browser may restore session cookies after a restart. An unticked box is not a sure sign-out. The helper line "Stay signed in on this device." was written by the builder, not by the owner.
+- Test: `app/scripts/vw168-test.mjs`.
+
+##### 15.44.4 Not verified
+- The admin count and the icon in a real browser.
+- A real sign-in cookie without maxAge in a browser, and the token life of 5 days on the live server (only a code comment says 432000 s).
+- The migration 1793300022 on the live server. A real phone.
 
 Status: written by aki-main from the commit texts and unit records. The owner has not checked this section.

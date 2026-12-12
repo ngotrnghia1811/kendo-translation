@@ -459,7 +459,7 @@ The reader pages are the book reading site for readers. Design: `docs/VISION-vie
 
 ### Rules for the data
 
-- A reader that waits for approval sees the Reader dashboard with the progress of each work, and the line "Your account waits for approval by an admin." PocketBase gives it no `reader_pages` record.
+- A reader that waits for approval sees the Reader dashboard with the progress of each work, and the line "Your account waits for approval by an admin for full access." PocketBase gives it no `reader_pages` record.
 - A reader never gets the verdict, the score, the QA fields, the TL_3 panel, the run list, or the reasoning. `page_runs` is closed to readers. The pages read `reader_pages`.
 - The reader pages read PocketBase only. With `runSource` files, run `node scripts/sync-runs.mjs` first. Without a `reader_pages` record a page shows "No agent translation yet".
 - The AI label is always on the page. "AI translation, not yet checked by a person" or "AI translation, checked by a person (date)". The human version shows "Human translation. Chosen by an admin."
