@@ -22,7 +22,7 @@ export function parsePageId(pageId: unknown): { slug: string; page: string; page
  * Guard for a route. A request that changes data must come from the same origin and carry JSON (same rule as /api/pause).
  * Returns the session, or a response with status 401 (not signed in) or 403 (role).
  */
-export async function guard(req: Request, opts: { mutating: boolean; write?: boolean; admin?: boolean; staff?: boolean; allowInView?: boolean; allowLink?: boolean }): Promise<Session | Response> {
+export async function guard(req: Request, opts: { mutating: boolean; write?: boolean; approvedReader?: boolean; admin?: boolean; staff?: boolean; allowInView?: boolean; allowLink?: boolean }): Promise<Session | Response> {
   if (opts.mutating) {
     const foreign = foreignOrigin(req);
     if (foreign) return foreign;
@@ -48,7 +48,8 @@ export async function guard(req: Request, opts: { mutating: boolean; write?: boo
   if (opts.staff && s.user.role === "reader") return jsonResponse({ error: "This view is for translators and admins. Use the reader pages at /read." }, 403);
   // Unit VW119 (Q-A 3:103.5 rows 6 and 7): the write check looks at the real role. A request that changes data is refused above in a view, and the route
   // of the visual issues (not mutating, write: true) must work in the reader view, because the icon stays there.
-  if (opts.write && s.realRole === "reader") return jsonResponse({ error: "Your account can read only." }, 403);
+  // Unit VW167 (Q-A 5:1.7): the route of the visual issues passes `approvedReader`, so an approved reader can send an issue. A reader that waits for approval gets the 403.
+  if (opts.write && s.realRole === "reader" && !(opts.approvedReader && s.user.approved)) return jsonResponse({ error: "Your account can read only." }, 403);
   return s;
 }
 

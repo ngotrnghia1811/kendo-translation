@@ -11,7 +11,7 @@ import { canReportIssue, type IssueInput, type IssueState, type IssueView } from
  * Server side of the visual-issue tool (unit VW118, plan item P53, Q-A 3:98.5 and 3:99.5, rows 5 to 8).
  * Signed-in PocketBase calls for visual_issues sit here. The link send uses visual-issue-link.ts (VW153, Q-A 3:29.6).
  * Every call uses the token of the signed-in user, so the PocketBase rules of the migration 1793300017 apply as the last lock:
- *   create by a translator or admin for the own user, list and view for an admin (a translator: the own issues), update and delete for an admin only.
+ *   create by a translator, an admin, or an approved reader (migration 1793300022) for the own user, list and view for an admin (a translator: the own issues), update and delete for an admin only.
  * The module never logs a token and never returns one. A fault of PocketBase gives a plain PbError with its status.
  */
 
@@ -72,12 +72,13 @@ function failure(a: Answer, fallback: string): PbError {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-/** The icon for translators, admins, and live link visitors (VW153, Q-A 3:29.6 L1). A signed-in account takes priority. */
+/** The icon for approved readers, translators, admins, and live link visitors (VW153, Q-A 3:29.6 L1, VW167, Q-A 5:1.7). A signed-in account takes priority. */
 export async function canReportIssues(): Promise<boolean> {
   try {
     const s = await getSession();
     // Unit VW119 (Q-A 3:103.5 row 7): the real role decides, so the icon stays in every view.
-    if (s) return canReportIssue(s.realRole);
+    // Unit VW167 (Q-A 5:1.7): an approved reader gets the icon. Without a view the flag of the user is the flag of the real account.
+    if (s) return canReportIssue(s.realRole, s.user.approved);
     const link = await getLinkSession();
     return link !== null && link !== "dead";
   } catch {

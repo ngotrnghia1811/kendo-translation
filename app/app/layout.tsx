@@ -27,14 +27,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const monitor = await monitorEnabled();
   // Round 58 answer 6 (Q-A l204): the cookie "theme" sets data-theme on <html> at the server, so the first paint has no jump.
   const theme = await readTheme();
-  // Unit VW118 (Q-A 3:99.5 row 1): the icon of the visual-issue tool shows for a signed-in translator or admin only, on every screen. The client part gets no token and no user (a flag and the theme).
+  // Unit VW118 (Q-A 3:99.5 row 1): the icon of the visual-issue tool shows for a signed-in translator, admin or approved reader (VW167, Q-A 5:1.7), on every screen. The client part gets no token and no user (a flag and the theme).
   // Unit VW119 (Q-A 3:103.5 rows 1 to 3): the two flags for the select "View as" and the band. The call starts first and runs next to the one above (no extra wait).
   // Unit VW144 step a (Q-A 3:192.2, 3:192.3): the same read also gives the top band its role, name and e-mail address (lib/band-info.ts), so the layout makes no second call. viewInfo of VW119 stays for the tests and old callers.
   const viewPending = bandData();
   // Unit VW120 (Q-A 3:107.5 rows 4 and 5): the band of a link visitor shows only for a live link and no signed-in person. A fault hides the band and breaks nothing.
   const linkPending = linkInfo();
   // Unit VW121 (Q-A 3:112.2 rows 1, 2, 5): with the Monitor switch on (this Mac) the icon shows on every page for every visitor, signed out too, and an issue is saved as files.
-  // With the switch off (the live site) nothing changes: the icon shows for a signed-in translator or admin, and an issue goes to PocketBase (VW118).
+  // With the switch off (the live site) nothing changes: the icon shows for a signed-in translator, admin or approved reader, and an issue goes to PocketBase (VW118, VW167).
   const issueTool = await issueToolFlags(monitor);
   const { view: viewData, band } = await viewPending;
   const { admin, view } = viewData;

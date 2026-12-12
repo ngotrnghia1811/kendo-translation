@@ -44,7 +44,7 @@ export async function senderOfRequest(): Promise<Sender> {
   }
 }
 
-/** Rows 1 and 2: the flags for the layout. With the Monitor switch on the tool shows for everyone and saves to the folder. Off: a translator or admin, and PocketBase, as before. */
+/** Rows 1 and 2: the flags for the layout. With the Monitor switch on the tool shows for everyone and saves to the folder. Off: a translator, an admin or an approved reader (VW167), and PocketBase. */
 export async function issueToolFlags(monitor: boolean): Promise<{ show: boolean; local: boolean }> {
   return issueToolMode(monitor, monitor ? false : await canReportIssues());
 }

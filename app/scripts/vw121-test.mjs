@@ -39,10 +39,11 @@ const { renderToStaticMarkup } = req("react-dom/server");
 
 
 // The sha256 of the live files after the accepted VW153 changes (Q-A 3:29.6 and 3:29.7).
+// Unit VW167 (Q-A 5:1.7) changed the three hashes on purpose: the three files got the approved-reader rule. Old values: route 2be4968c, visual-issues 26a62a7a, rules c82df318.
 const BASE = {
-  issuesRoute: "2be4968c4af7b0e0879ee7ee65176b224562937b2048dee68b36404cb9f81412",
-  visualIssues: "26a62a7a320ec535b43512c28b4aff6861d7725ce14c6a8b1ff8275f187632e9",
-  rules: "c82df318a07f97d58fac663058b7d4ab0996148d66b7196de9607a0b751cadbb",
+  issuesRoute: "65452a313bee034dadef773ee30b94b7e03d91771267d38cab6120f038786e72",
+  visualIssues: "d810a1ccf216c0926813b775f6752c352dd25628d3e4390398e12a4170aa20f4",
+  rules: "0c15d606aa3d50482e641f7165389925a750af81db22de559f095b2d6b815143",
 };
 
 const R = await import("../lib/visual-issues-local-rules.ts");
@@ -109,6 +110,7 @@ const USERS = {
   rdr000000000001: { id: "rdr000000000001", email: "reader1@example.test", name: "Made Up Reader", role: "reader", approved: true },
   trn000000000001: { id: "trn000000000001", email: "translator1@example.test", name: "Made Up Translator", role: "translator", approved: true },
   adm000000000001: { id: "adm000000000001", email: "admin1@example.test", name: "Made Up Admin", role: "admin", approved: true },
+  rdw000000000001: { id: "rdw000000000001", email: "reader2@example.test", name: "Made Up Waiting Reader", role: "reader", approved: false }, // unit VW167 (Q-A 5:1.7)
 };
 const tokenOf = (id) => `${b64u({ alg: "HS256" })}.${b64u({ id, exp: Math.floor(Date.now() / 1000) + 3600 })}.sig-${id}`;
 const asUser = (id, view) => {
@@ -167,18 +169,21 @@ await check("issueToolFlags, Monitor switch ON (row 1): the tool shows signed ou
   assert.deepEqual(await L.issueToolFlags(true), { show: true, local: true }, "in a view");
 });
 
-await check("issueToolFlags, Monitor switch OFF (row 2, the live site): as before VW118, a translator and an admin only, and PocketBase (local false)", async () => {
+// Unit VW167 (Q-A 5:1.7) changed this check on purpose: with the switch off an approved reader sees the tool too. A reader that waits for approval does not.
+await check("issueToolFlags, Monitor switch OFF (row 2, the live site): a translator, an admin, and an approved reader, and PocketBase (local false)", async () => {
   monitor(false);
   asUser(null);
   assert.deepEqual(await L.issueToolFlags(false), { show: false, local: false }, "signed out");
+  asUser("rdw000000000001");
+  assert.deepEqual(await L.issueToolFlags(false), { show: false, local: false }, "a reader that waits for approval");
   asUser("rdr000000000001");
-  assert.deepEqual(await L.issueToolFlags(false), { show: false, local: false }, "reader");
+  assert.deepEqual(await L.issueToolFlags(false), { show: true, local: false }, "an approved reader");
   asUser("trn000000000001");
   assert.deepEqual(await L.issueToolFlags(false), { show: true, local: false }, "translator");
   asUser("adm000000000001");
   assert.deepEqual(await L.issueToolFlags(false), { show: true, local: false }, "admin");
-  asUser("rdr000000000001", "translator");
-  assert.deepEqual(await L.issueToolFlags(false), { show: false, local: false }, "a reader with a forged view cookie");
+  asUser("rdw000000000001", "translator");
+  assert.deepEqual(await L.issueToolFlags(false), { show: false, local: false }, "a reader that waits for approval, with a forged view cookie");
 });
 
 await check("issueToolFlags: with the switch on the app does not ask PocketBase at all; with the switch off and PocketBase down the tool is hidden and no page breaks", async () => {

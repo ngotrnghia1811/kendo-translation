@@ -19,7 +19,8 @@ export async function POST(req: Request) {
   try {
     const foreign = foreignOrigin(req);
     if (foreign) return foreign;
-    const g = await guard(req, { mutating: false, write: true });
+    // Unit VW167 (Q-A 5:1.7): `approvedReader` lets an approved reader in. A reader that waits for approval still gets 403.
+    const g = await guard(req, { mutating: false, write: true, approvedReader: true });
     const key = isResponse(g) && g.status === 401 ? await linkKeyOfCookie() : null;
     if (isResponse(g)) {
       if (!key || (await monitorEnabled())) return g;

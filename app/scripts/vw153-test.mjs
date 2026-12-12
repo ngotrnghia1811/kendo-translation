@@ -95,8 +95,10 @@ const reset = () => { jar.clear(); now = stamp; db.exec("DELETE FROM visual_issu
 const callJson = (v, status = 200) => Response.json(v, { status });
 const accountId = "user00000000001";
 let accountRole = "reader";
-const account = (role, view) => {
+let accountApproved = true; // unit VW167 (Q-A 5:1.7): a reader can be approved or can wait for approval
+const account = (role, view, approved = true) => {
   accountRole = role;
+  accountApproved = approved;
   const claims = Buffer.from(JSON.stringify({ id: accountId, exp: 4_000_000_000 })).toString("base64url");
   jar.set("htv_token", `test.${claims}.fake`);
   if (view) jar.set(VIEW_COOKIE, view);
@@ -111,7 +113,7 @@ globalThis.fetch = async (url, init) => {
   const l = links.find((row) => row.key === headers.get(LINK_KEY_HEADER));
   const method = init?.method ?? "GET";
   seen.push(`${method} ${u.pathname}`);
-  if (u.pathname.includes("/users/records/")) return callJson({ id: accountId, name: "Made Up Admin", role: accountRole, approved: true });
+  if (u.pathname.includes("/users/records/")) return callJson({ id: accountId, name: "Made Up Admin", role: accountRole, approved: accountApproved });
   if (u.pathname.includes("/catalog_items/records")) return callJson({ items: active(l) ? [{ id: "book" }] : [] });
   if (u.pathname.endsWith("/issue_link_sender/records")) return callJson({ items: active(l) ? [{ id: l.id, name: l.name, sent_today: count(l.id) }] : [] });
   if (u.pathname.endsWith("/visual_issues/records") && method === "POST") {
@@ -163,7 +165,10 @@ await check("L1: root tool for all reader page kinds and staff, not a signed-in 
     account(role, role === "admin" ? "reader" : undefined);
     assert.equal(await canReportIssues(), true, role);
   }
+  // Unit VW167 (Q-A 5:1.7) changed these lines on purpose: an approved reader has the icon, a reader that waits for approval has none, with or without a link.
   account("reader");
+  assert.equal(await canReportIssues(), true);
+  account("reader", undefined, false);
   assert.equal(await canReportIssues(), false);
   jar.set(LINK_COOKIE, first.key);
   assert.equal(await canReportIssues(), false);
@@ -215,7 +220,7 @@ await check("L3: link requires same origin and signed-in reader cannot send", as
   jar.set(LINK_COOKIE, first.key);
   assert.equal((await issueRoute.POST(request({}, { host: "viewer.example.test" }))).status, 403);
   assert.equal((await issueRoute.POST(request({}, { origin: "https://other.example.test", host: "viewer.example.test" }))).status, 403);
-  account("reader");
+  account("reader", undefined, false); // unit VW167 (Q-A 5:1.7): only a reader that waits for approval is refused
   assert.equal((await issueRoute.POST(request())).status, 403);
   assert.equal(rows(), 0);
 });

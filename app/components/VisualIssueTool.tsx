@@ -8,7 +8,7 @@ import type { ThemeName } from "@/lib/htv-settings";
 
 // Unit VW118 (plan item P53), the visual-issue tool. Owner words (Q-A 3:98.5, 2026-11-19): "Add a visual-issue tool: + a small floating icon
 // + If user click it, they will take screenshot of a specific part of the current page (esc to go back) + then write a comment and draw on the screenshot, then click send issue.
-// + We will store these issue and gradually resolve them". Accepted rows (Q-A 3:99.5): 1 (who sees the icon: the layout renders this part for a signed-in translator or admin only),
+// + We will store these issue and gradually resolve them". Accepted rows (Q-A 3:99.5): 1 (who sees the icon: the layout renders this part for a signed-in translator or admin only; since VW167, Q-A 5:1.7, also for an approved reader),
 // 2 (the icon: a small round button at the bottom right corner, hidden in the screenshot), 3 (capture), 4 (editor), 5 and 6 (the send goes to /api/issues).
 // Steps: idle (the icon) > select (page dimmed, cross cursor) > drag (a box) > capture (a short wait) > editor (the pop-up). Esc goes back at every step (lib/visual-issue-rules.ts stepAfterEscape).
 // While the tool works in a step other than idle, the icon is not drawn. Every part has the attribute data-visual-issue-ui, and the capture leaves out every element that has it.

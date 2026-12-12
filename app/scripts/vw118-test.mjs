@@ -4,7 +4,7 @@
 //   part 1  lib/visual-issue-rules.ts: the pure rules (role gate, page address without host, field limits, Esc steps, box, pen, Undo, Clear, scales, readable labels)
 //   part 2  the limits of the rules equal the numbers of the migration 1793300017 (a fake of the migration object runs the up function)
 //   part 3  the routes with a fake PocketBase (a local http server on 127.0.0.1) and a fake cookie: no session, a reader, a translator, an admin, a forged user and state, the limits
-//   part 4  the role gate of the icon (canReportIssues): translator and admin yes, reader no, no session no, PocketBase down no
+//   part 4  the role gate of the icon (canReportIssues): translator, admin and approved reader yes, a reader that waits for approval no (VW167), no session no, PocketBase down no
 //   part 5  the components as HTML and the sources (every part has the mark that the capture leaves out, Esc at every step, no token goes to the browser, the admin link)
 // Run: cd app && TMPDIR=<unit>/tmp node scripts/vw118-test.mjs. The last line is "<n> passed, <m> failed". Made-up data only (example.test addresses). No real PocketBase, no network.
 import assert from "node:assert/strict";
@@ -316,6 +316,7 @@ const USERS = {
   rdr000000000001: { id: "rdr000000000001", email: "reader1@example.test", name: "Made Up Reader", role: "reader", approved: true },
   trn000000000001: { id: "trn000000000001", email: "translator1@example.test", name: "Made Up Translator", role: "translator", approved: true },
   adm000000000001: { id: "adm000000000001", email: "admin1@example.test", name: "Made Up Admin", role: "admin", approved: true },
+  rdw000000000001: { id: "rdw000000000001", email: "reader2@example.test", name: "Made Up Waiting Reader", role: "reader", approved: false }, // unit VW167 (Q-A 5:1.7)
 };
 const tokenOf = (id) => `${b64u({ alg: "HS256" })}.${b64u({ id, exp: Math.floor(Date.now() / 1000) + 3600 })}.sig-${id}`;
 const asUser = (id) => (globalThis.__vw118Cookie = id ? tokenOf(id) : undefined);
@@ -405,9 +406,10 @@ await check("POST /api/issues: no session gives 401 and nothing reaches PocketBa
   assert.equal(posts().length, 0);
 });
 
-await check("POST /api/issues: a reader gets 403 and nothing is stored (row 1)", async () => {
+// Unit VW167 (Q-A 5:1.7) changed this check on purpose: a reader that waits for approval gets 403. An approved reader can send, see scripts/vw167-test.mjs.
+await check("POST /api/issues: a reader that waits for approval gets 403 and nothing is stored (row 1)", async () => {
   resetSeen();
-  asUser("rdr000000000001");
+  asUser("rdw000000000001");
   const r = await issuesRoute.POST(issueRequest());
   assert.equal(r.status, 403);
   assert.equal(posts().length, 0);
@@ -682,13 +684,16 @@ await check("listIssues: a huge total reads at most 5 pages (1000 issues), a ref
 
 // ---------------------------------------------------------------- part 4: the role gate of the icon (row 1)
 
-await check("canReportIssues (row 1): translator true, admin true, reader false, no session false, a made-up token false", async () => {
+// Unit VW167 (Q-A 5:1.7) changed this check on purpose: an approved reader is true, a reader that waits for approval is false.
+await check("canReportIssues (row 1): translator true, admin true, approved reader true, waiting reader false, no session false, a made-up token false", async () => {
   resetSeen();
   asUser("trn000000000001");
   assert.equal(await V.canReportIssues(), true);
   asUser("adm000000000001");
   assert.equal(await V.canReportIssues(), true);
   asUser("rdr000000000001");
+  assert.equal(await V.canReportIssues(), true);
+  asUser("rdw000000000001");
   assert.equal(await V.canReportIssues(), false);
   asUser(null);
   assert.equal(await V.canReportIssues(), false);

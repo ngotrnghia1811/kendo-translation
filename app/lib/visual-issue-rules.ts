@@ -24,9 +24,12 @@ export const MIN_BOX = 16;
 
 export type IssueState = "open" | "resolved";
 
-/** Row 1 (Q-A 3:99.5): only a signed-in translator or admin sees the icon. A reader does not. */
-export function canReportIssue(role: Role | null | undefined): boolean {
-  return role === "translator" || role === "admin";
+/**
+ * Row 1 (Q-A 3:99.5, Q-A 5:1.7): a signed-in translator, an admin, and an approved reader see the icon. A reader that waits for approval does not.
+ * `approved` is the flag of the real account. A missing flag is not true. In a view the real role is admin, so the flag does not matter there.
+ */
+export function canReportIssue(role: Role | null | undefined, approved?: boolean): boolean {
+  return role === "translator" || role === "admin" || (role === "reader" && approved === true);
 }
 
 // ---------------------------------------------------------------- the page address

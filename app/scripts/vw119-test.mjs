@@ -595,9 +595,10 @@ await check("row 7: the translator view notes 'Viewed as: translator.'; the norm
   assert.equal(postedForms()[0].get("comment"), "A real translator with a forged cookie.", "a forged cookie adds no note");
 });
 
-await check("row 7: a real reader still gets 403 on the issue route, also with a forged cookie; a comment at the limit gets a plain 400 in a view", async () => {
+// Unit VW167 (Q-A 5:1.7) changed this check on purpose: a reader that waits for approval (rdr000000000002) gets 403. An approved reader (rdr000000000001) can send, see scripts/vw167-test.mjs.
+await check("row 7: a real reader that waits for approval still gets 403 on the issue route, also with a forged cookie; a comment at the limit gets a plain 400 in a view", async () => {
   reset();
-  signIn("rdr000000000001", "translator");
+  signIn("rdr000000000002", "translator");
   assert.equal((await issuesRoute.POST(issueRequest())).status, 403);
   assert.equal(postedForms().length, 0);
   reset();
@@ -610,7 +611,8 @@ await check("row 7: a real reader still gets 403 on the issue route, also with a
 
 const VI = await import("../lib/visual-issues.ts");
 const VS = await import("../lib/view-as-server.ts");
-await check("row 7: the icon rule uses the real role: it stays in the reader view and the translator view; a real reader has none", async () => {
+// Unit VW167 (Q-A 5:1.7) changed this check on purpose: an approved reader has the icon, a reader that waits for approval has none.
+await check("row 7: the icon rule uses the real role: it stays in the reader view and the translator view; a real reader has it only when approved", async () => {
   reset();
   signIn("adm000000000001", "reader");
   assert.equal(await VI.canReportIssues(), true);
@@ -621,7 +623,9 @@ await check("row 7: the icon rule uses the real role: it stays in the reader vie
   signIn("trn000000000001");
   assert.equal(await VI.canReportIssues(), true);
   signIn("rdr000000000001", "translator");
-  assert.equal(await VI.canReportIssues(), false);
+  assert.equal(await VI.canReportIssues(), true, "an approved reader, the forged cookie changes nothing");
+  signIn("rdr000000000002", "translator");
+  assert.equal(await VI.canReportIssues(), false, "a reader that waits for approval");
   signIn(null);
   assert.equal(await VI.canReportIssues(), false);
 });
