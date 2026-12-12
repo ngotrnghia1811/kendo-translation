@@ -61,8 +61,8 @@ await check("C2 Reading has a linked tabpanel and its eight rows in order", () =
   assert.doesNotMatch(content, /Theme|Reading settings|<h[1-6]\b/);
 });
 await check("C2 the sliders and Reset keep their limits, markers and phone tap height", () => {
-  assert.match(content, /<input type="range" min="12" max="28" step="0.5" data-setting-size="true" class="w-full max-md:min-h-\[44px\]"/);
-  assert.match(content, /<input type="range" min="1.2" max="2.2" step="0.1" data-setting-line="true" class="w-full max-md:min-h-\[44px\]"/);
+  assert.match(content, /<input type="range" min="12" max="28" step="0.5" data-setting-size="true" class="w-full max-md:min-h-\[44px\] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"/);
+  assert.match(content, /<input type="range" min="1.2" max="2.2" step="0.1" data-setting-line="true" class="w-full max-md:min-h-\[44px\] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"/);
   assert.match(content, /<button[^>]*data-settings-reset="true"[^>]*min-h-\[44px\][^>]*>Reset text settings<\/button>/);
   for (const button of content.matchAll(/<button[^>]*data-setting="[^>]*>/g)) assert.match(button[0], /min-h-\[44px\]/);
 });

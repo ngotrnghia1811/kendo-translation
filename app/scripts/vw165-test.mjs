@@ -21,7 +21,7 @@ for (const file of files) {
   if (controls.length === 0) failures.push(`${file}: no buttons found`);
   for (const { 0: opener, 2: attrs, index } of controls) {
     const line = text.slice(0, index).split("\n").length;
-    if (file === "ReaderComponentList" && /\bdata-components-close\b/.test(attrs)) {
+    if (file === "ReaderComponentList" && /\bdata-components-close\b/.test(attrs) && /\bclassName=\{CLOSE_BUTTON_CLASS\}/.test(attrs)) {
       closeCount++;
       continue;
     }
@@ -39,6 +39,6 @@ const ends = seg.match(/<button\b[\s\S]*?className=\{"([^"]+)"/)?.[1].split(/\s+
 if (!wrapper.includes("rounded") || wrapper.includes("overflow-hidden")) failures.push("Seg: keep the rounded wrapper without clipping the focus outline");
 if (!["first:rounded-l-[calc(0.25rem_-_1px)]", "last:rounded-r-[calc(0.25rem_-_1px)]"].every((name) => ends.includes(name))) failures.push("Seg: round the first and last button ends");
 
-assert.equal(closeCount, 1, "Expected one unchanged Components Close button");
+assert.equal(closeCount, 1, "The Components Close button uses CLOSE_BUTTON_CLASS");
 assert.deepEqual(failures, []);
 console.log(`VW165: both sign-in variants and ${buttonCount} focus-visible button sites pass.`);

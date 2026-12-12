@@ -30,7 +30,7 @@ export default function ReaderSettingsRows({ s, onChange, firstVisitTheme }: {
   onChange: (patch: ReaderSettings) => void;
   firstVisitTheme?: { value: ThemeName; onPick: (theme: ThemeName) => void };
 }) {
-  const sliderClass = firstVisitTheme ? "w-full" : "w-full max-md:min-h-[44px]";
+  const sliderClass = (firstVisitTheme ? "w-full" : "w-full max-md:min-h-[44px]") + " focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
   return (
     <>
       <Seg label="View" value={s.view} options={[{ value: "page", label: "Page view" }, { value: "scroll", label: "Scroll view" }]} onPick={(v) => onChange({ view: v })} />

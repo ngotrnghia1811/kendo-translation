@@ -64,7 +64,7 @@ export default async function TranslateList({ searchParams }: { searchParams: Pr
       {note ? <p className="mb-2 text-sm text-red-700">{note}</p> : null}
       {/* Unit VW158 (Q-A 3:41.3): the list pane is in band Settings. */}
       <div className="mb-3 flex items-start justify-between gap-4">
-        <h1 className="text-xl font-semibold tracking-tight">Books for human translation</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Books</h1>
         <PaneSettingsRegistration ids={["list"]} />
       </div>
       <SearchBox query={search?.query ?? ""} action="/translate" hint={TRANSLATE_SEARCH_HINT} />

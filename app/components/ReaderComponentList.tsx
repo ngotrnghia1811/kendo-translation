@@ -1,5 +1,6 @@
 "use client";
 import { useRef } from "react";
+import { CLOSE_BUTTON_CLASS } from "@/lib/close-button-class";
 import type { ComponentId } from "@/lib/htv-settings";
 import type { ComponentListModel } from "@/lib/reader-layout";
 import { useAnchorPlace } from "./useAnchorPlace";
@@ -17,7 +18,7 @@ import { useAnchorPlace } from "./useAnchorPlace";
 function Check({ id, label, note, checked, disabled, onChange }: { id: string; label: string; note: string; checked: boolean; disabled: boolean; onChange: () => void }) {
   return (
     <label className={"flex min-h-[44px] items-start gap-2 py-1 text-sm md:min-h-0 " + (disabled ? "text-muted" : "")} data-component-row={id}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} data-component-check={id} className="mt-1" />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} data-component-check={id} className="mt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
       <span>
         {label}
         {note ? <span className="block text-xs text-muted">{note}</span> : null}
@@ -51,7 +52,7 @@ export default function ReaderComponentList({
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-base font-semibold">Components</h2>
         {embedded || !onClose ? null : (
-          <button type="button" onClick={onClose} data-components-close className="min-h-[44px] rounded border border-line px-3 text-sm md:min-h-0 md:px-2">
+          <button type="button" onClick={onClose} data-components-close className={CLOSE_BUTTON_CLASS}>
             Close
           </button>
         )}

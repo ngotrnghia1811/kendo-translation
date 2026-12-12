@@ -565,7 +565,7 @@ export default function ReaderBook({
         {content}
         {popup}
         {settingsPanel}
-        <button type="button" onClick={() => save({ focus: false })} data-focus-leave className="fixed bottom-4 right-4 z-50 min-h-[44px] rounded border border-line bg-white px-3 text-sm shadow">
+        <button type="button" onClick={() => save({ focus: false })} data-focus-leave className="fixed bottom-4 right-4 z-50 min-h-[44px] rounded border border-line bg-white px-3 text-sm shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           Leave focus mode (Esc)
         </button>
       </div>

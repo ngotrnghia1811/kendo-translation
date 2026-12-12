@@ -9,6 +9,7 @@ import ReaderSettingsRows from "./ReaderSettingsRows";
 import PaneSettingsPicker from "./PaneSettingsPicker";
 import { BAND_SETTINGS_TABS } from "@/lib/band-settings";
 import { MD_MIN_WIDTH } from "@/lib/anchor-place";
+import { CLOSE_BUTTON_CLASS } from "@/lib/close-button-class";
 import { getPaneSettings, subscribePaneSettings } from "@/lib/pane-settings-store";
 import { closeSettingsPopup, getReadingSettings, getSettingsPopup, noSettings, settingsTabs, subscribeSettings, toggleSettingsPopup, type BandSettingsTab } from "@/lib/reading-settings-store";
 import type { ComponentProps } from "react";
@@ -44,7 +45,7 @@ export function BandSettingsPanel({ panel, theme, onPick, onClose, tabs = BAND_S
             </button>
           ))}
         </div>
-        <button type="button" data-band-settings-close onClick={onClose} className="rounded border border-line px-3 py-1 max-md:min-h-11">Close</button>
+        <button type="button" data-band-settings-close onClick={onClose} className={CLOSE_BUTTON_CLASS}>Close</button>
       </div>
       {tab === "theme" ? (
         <div role="tabpanel" id={`${PANEL_ID}-theme-panel`} aria-labelledby={`${PANEL_ID}-theme-tab`}>
