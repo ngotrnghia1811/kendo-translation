@@ -474,7 +474,7 @@ The reader pages are the book reading site for readers. Design: `docs/VISION-vie
 
 ### S2 and reader_pages
 
-- S2 builds one `reader_pages` record for each page with an agent translation. The run is the run of the admin run mark if that run is open, else the newest open PASS run (round 75 answer 3, round 76 answers 10 and 11). An admin opens a run with "Open to readers" on the run view `/runs/<stamp>`. The collection `reader_opens` holds the opened runs. A page with no open PASS run gets no agent text. A book page loses its record, and a web article page goes back to its `web-ja` record. S2 stops if `reader_opens` is missing.
+- S2 builds one `reader_pages` record for each page with Agent text. An open run mark takes priority. Otherwise, S2 takes an accepted PASS or FAIL page from the newest open book run that has one. The pilot fallback still needs PASS (Q-A 5:12.3, 5:14.2 and 5:14.3). With no eligible page, a book page loses its record and a web article page goes back to `web-ja`. S2 stops if `reader_opens` is missing.
 - The record holds rows, term entries, captions (extras), the group keys with a translator tick (agree), and the folded search columns `search_ja` and `search_en` (unit RC4). It holds no name.
 - Dry run is the default. `--apply` writes. A second run changes nothing. The report lists the count and the sizes in MB.
 - Last test on a throwaway server (unit RC4, with the search columns): 29 records, min 0.01 MB, median 0.03 MB, max 0.06 MB, total 0.88 MB.
@@ -883,3 +883,8 @@ Files:
 - Units VW109 to VW111, book titles: `lib/htv-titles.ts`, `lib/htv-files-titles.ts`, `lib/htv-book-titles.ts`.
 - Unit VW112, folds of the human translation view: `app/translate/page.tsx`, `components/TranslateWork.tsx`, `components/TranslateSearch.tsx`, `lib/translate-dash.ts`, `lib/translate-dash-load.ts`, `lib/reader-toc.ts`.
 - Unit VW113, run settings and page heading offset: `lib/settings-schema.ts`, `components/RunSettingsForm.tsx`, `lib/htv-bar-offset.ts`.
+
+### VW172: Open book pages to readers
+
+- Open only completed phase 4 book runs. This is an owner step. VW172 does not add a check for phase or completion.
+- The Open dialog and the S2 report count PASS and FAIL separately. Readers see no verdict mark. Run S2 after Open or Close to apply the choice to the target site.

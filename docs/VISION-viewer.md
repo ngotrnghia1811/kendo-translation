@@ -5790,7 +5790,7 @@ Design. Round 76 answers 10 and 11 (`.opencode/reminders/qa/qa-memory-2026-11-01
 4. Close `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`: the admin can close a run again with "Close to readers". Other option: an open is final. Cost: a wrong click cannot be undone.
 5. Place of the button `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`: the run view `/runs/<stamp>` on the Monitor dashboard. It shows one row for each book of the run. The status line sits on the page `/translate/<slug>?at=pNNN` (component `HtvPageSection.tsx`), and not on `/page/<slug>/<page>`. It reads "Readers see: run X (opened)" or "Readers see: run X (opened, run mark)" or "Readers see no agent text for this page. No run of this page is open." A fourth text covers an open run without a PASS verdict: "Readers see no agent text for this page. The open run X has no PASS verdict." The line ends with "Readers see a change after the next S2 run." `[file: <V2>/app/lib/reader-opens-rule.ts:48-53]` `[file: <V2>/app/components/HtvPageSection.tsx:269]`.
 6. Confirm dialog `[accepted 2026-11-01 01:03, round 76 answer 11, qa-memory-2026-11-01.md:14]` ("Open dialog counts PASS pages"): Open and Close ask first. Cancel is the first button and has the focus. This is the rule of section 15.27.2. Text of the Open dialog in the code of RT74: title "Open run 20261029T051152Z of left_foot_full to readers?", body "Readers see the Agent text of 5 of 5 pages after the next S2 run. The number counts the pages whose run has the verdict PASS. You can close the run again.", buttons [Cancel] [Open to readers] `[file: <V2>/app/components/ReaderOpenRows.tsx]`. The title holds the stamp of the run view. The number 5 of 5 is the example of RT74 and is Not verified by DZ75. The example text of DZ74 is replaced.
-7. S2 rule `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`. It replaces the old rule "run mark, else newest PASS". The candidate runs of a page are the opened runs. The shown run is one of three:
+7. Historical S2 rule `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`. The pilot fallback keeps this rule. For open book runs, use section 15.47 (VW172).
    - the run of the admin run mark, if that run is open
    - else the newest open PASS run
    - else no agent text
@@ -6385,8 +6385,8 @@ Rules:
 - One click on the button writes one record in `reader_opens` for the whole run: source "book-store", book, and `run_id` (section 15.31.3).
 - The Details view checks the admin sign-in. The API `/api/admin/opens` does this already `[file: <V2>/app/app/api/admin/opens]`. A person who is not the admin sees a sign-in line and no button `[agent inference]` (round 76 answer 11, `qa-memory-2026-11-01.md:14`: "Sign-in line for non-admins (Recommended)").
 - The button opens a confirm dialog. Cancel is the first button and has the focus (section 15.28.2, item 6, line 5792). The same rule holds for the process buttons (round 74 answer 12, line 5590).
-- The dialog counts the PASS pages of the run (round 76 answer 11: "Open dialog counts PASS pages (Recommended)").
-- S2 looks for the run in three places: the book folder (the current run), `archive/<run ID>/` (after a Restart), and `agent-phase-3/` (after the phase move). It shows the PASS pages of an open run only. With `--opens-from URL`, the open records come from that PocketBase and not from the target (unit VW170).
+- The Open dialog counts accepted PASS and FAIL pages of the run separately (VW172, Q-A 5:13.2).
+- S2 looks for the run in the book folder, `archive/<run ID>/`, and `agent-phase-3/`. VW172 takes accepted PASS and FAIL pages from an open book run. With `--opens-from URL`, the open records come from that PocketBase, not from the target (VW170).
 - Pilot runs keep one record for each page (round 76 answer 10, `qa-memory-2026-11-01.md:13`) and keep the button on the run view `/runs/<stamp>`.
 
 Example (invented values). The Details view of `mental_full` after one Restart:
@@ -6403,7 +6403,7 @@ Example (invented values). The Details view of `mental_full` after one Restart:
 
 You press "Open to readers" on the row of run 1. The dialog says that readers see the Agent text of the PASS pages of run 1 after the next S2 run. You press the action button. At the next S2 run, the book screen `/read/mental_full` shows the PASS pages of run 1 as translated. It shows no text of run 2, because run 2 is closed.
 
-The S2 code and the Details view code for this are not built (unit VW77e, named in the brief of DZ77).
+The example above records the earlier design. Do not open either incomplete run in the example. Use the current rule in section 15.47.
 
 ##### 15.31.5 Restart rows on the Monitor dashboard
 
@@ -9371,3 +9371,11 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - The page in a browser: layout, search, refresh, focus rings in the 5 themes, 390 px width, a real phone. Live data.
 
 Status: written by aki-main from the commit text and the unit reports. The owner has not checked this section.
+
+#### 15.47 Open book pages to readers (VW172, 2026-12-13)
+
+- Open only completed phase 4 book runs (Q-A 5:14.2 and 5:14.3). The owner opens and closes runs on this Mac. VW172 does not add a check for phase or completion.
+- An accepted PASS or FAIL page in an open book run can reach readers. A page with no PASS or FAIL verdict does not qualify. Readers see no verdict mark (Q-A 5:12.3 and 5:14.3).
+- An open run mark takes priority. Otherwise, the newest open book run with an eligible page wins. This includes a newer FAIL page over an older PASS page. The pilot fallback still needs PASS (Q-A 5:14.2 and 5:14.3).
+- The Open dialog and the S2 report show separate PASS and FAIL counts (Q-A 5:13.2). The owner runs S2 to apply the choice to the target site.
+- Checked in the Viewer worktree: 24 VW172 checks passed, all 10 faults detected, and TypeScript passed. Not verified: a Reader page with FAIL text in a browser or a real S2 upload.
