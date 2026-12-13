@@ -343,10 +343,10 @@ await check("place 5: the heading of the admin panel shows the title and page nu
   assert.match(none, />made_book_none\/p012<\/h2>/);
 });
 
-await check("place 5: the admin list uses titledPage with the page ID as hover text, and the panel gets the title", async () => {
+await check("place 5: the admin list groups page numbers under book titles and keeps the page ID as hover text, and the panel gets the title", async () => {
   const page = await read("app/admin/versions/page.tsx");
-  assert.match(page, /titledPage\(p\.pageId, titles\[p\.pageId\.split\("\/"\)\[0\]\]\)/);
-  assert.match(page, /title=\{`Page ID \$\{p\.pageId\}`\}/);
+  assert.match(page, /groupVersionPages\(pages, titles, marks\)/);
+  assert.match(await read("components/AdminVersionList.tsx"), /title=\{`Page ID \$\{page\.pageId\}`\}/);
   assert.match(page, /bookTitle=\{titles\[selected\.split\("\/"\)\[0\]\] \?\? ""\}/);
   assert.match(page, /bookTitlesOf\(s\.token,/);
 });
