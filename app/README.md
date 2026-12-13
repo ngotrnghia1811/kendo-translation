@@ -272,11 +272,11 @@ The second command writes. Run the dry run first and read the plan:
 node scripts/sync-runs.mjs --superuser superuser@kendo-translation.local --apply
 ```
 
-- The command asks for the password in a hidden prompt. It never takes the password from an option, an env variable, or a file.
-- The default server is `http://127.0.0.1:8090`. Use `--url` for another server. Plain http works for 127.0.0.1 and localhost only.
+- The command asks for the password in a hidden prompt. It never takes the password from an option, an env variable, or a file. With `--opens-from`, it asks a second hidden prompt for the source password.
+- The default server is `http://127.0.0.1:8090`. Use `--url` for another server. Plain http works for 127.0.0.1 and localhost only. Use `--opens-from URL` with `--opens-superuser EMAIL` (or the env variable `PB_OPENS_SUPERUSER_EMAIL`) to read the open runs and the run marks from another PocketBase, for example the one on this Mac while `--url` names the live server. S2 signs in there once, then only reads. The address names an origin only, such as `http://127.0.0.1:8090` (unit VW170).
 - `--page mental_full/p014` limits the run to one page. The option can repeat.
 - `--list PATH` limits the run to the pages of a list folder, a `list.json` file, or a text file with one page ID per line.
-- `--offline` runs a dry run with no sign-in. The plan then shows "not compared".
+- `--offline` runs a dry run with no sign-in. The plan then shows "not compared". `--offline` stops when `--opens-from` names a different server.
 - A record is created if it is missing, updated if it differs, and left alone if it is equal. A second run changes nothing.
 - A record whose run folder is gone stays on the server. The report lists it as "on the server only".
 - The report prints every size in MB (1 MB is 1,048,576 bytes). Each snapshot must stay below 5 MB.

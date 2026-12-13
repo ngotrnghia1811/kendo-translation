@@ -1455,9 +1455,9 @@ node scripts/sync-runs.mjs --superuser superuser@kendo-translation.local --apply
   - `--page mental_full/p014` takes one page. The option can repeat.
   - `--list PATH` takes the pages of a list. PATH is a list folder with `list.json` (key `pages`), a `.json` file, or a text file with one page ID per line.
   - Example: `--list /Users/nghiango-mbp/git_repo/git_upload/reimplementation-folder/kendo-translation-translator/data/pilot-run/lists/20261028T023006Z`
-- Other options. `--url URL` names the server (default `http://127.0.0.1:8090`, plain http only for 127.0.0.1 and localhost). `--superuser EMAIL` or the env variable `PB_SUPERUSER_EMAIL` names the account. `--data DIR` names the Translator data folder. `--offline` runs a dry run with no sign-in. `--help` shows the text.
-- Password. A hidden prompt asks for it. If stdin is not a terminal, the command reads one line from stdin. The command never reads a password from an option, an env variable, or a file. It never prints the password or the token.
-- Choice of the unit. A dry run signs in by default, because the compare with the server needs it. The option `--offline` skips the compare and prints "not compared".
+- Other options. `--url URL` names the server (default `http://127.0.0.1:8090`, plain http only for 127.0.0.1 and localhost). `--superuser EMAIL` or the env variable `PB_SUPERUSER_EMAIL` names the account. `--data DIR` names the Translator data folder. `--offline` runs a dry run with no sign-in. `--help` shows the text. `--opens-from URL` reads `reader_opens` and `run_marks` from another PocketBase (an origin only) and not from the target. `--opens-superuser EMAIL` or the env variable `PB_OPENS_SUPERUSER_EMAIL` names the account there (unit VW170, Q-A 5:7.3).
+- Password. A hidden prompt asks for it. If stdin is not a terminal, the command reads one line from stdin. The command never reads a password from an option, an env variable, or a file. It never prints the password or the token. With `--opens-from`, a second hidden prompt asks for the source password (two lines from a pipe). The source gets exactly one sign-in POST, then only GET calls.
+- Choice of the unit. A dry run signs in by default, because the compare with the server needs it. The option `--offline` skips the compare and prints "not compared". `--offline` with a different `--opens-from` stops, because that source needs a connection.
 - Safety before any write: the URL rule, the key `snapshot_format`, and the size of each snapshot below 5 MB. If one check fails, the command writes nothing and exits with code 1. A failed write gives exit code 1 and the PocketBase message `[check: S2C 2026-10-28 20:08 run_screen.py smoke]`.
 
 #### 15.15.2 What the counts mean
@@ -5795,7 +5795,7 @@ Design. Round 76 answers 10 and 11 (`.opencode/reminders/qa/qa-memory-2026-11-01
    - else the newest open PASS run
    - else no agent text
 8. A page whose `reader_pages` record holds a run that is no longer open loses the agent text at the next S2 run. A web article page goes back to the Original text record `web-ja`. A book page loses its record. `[accepted 2026-11-01 01:03, round 76 answer 11, qa-memory-2026-11-01.md:14]`.
-9. Readers see a change only after the next S2 run. The admin page views still show all runs. `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`. If the collection `reader_opens` is missing, S2 stops with "Collection reader_opens is missing. Restart PocketBase so that migration 1793300012 runs." `[file: <V2>/app/scripts/sync-runs.mjs:774-776]`.
+9. Readers see a change only after the next S2 run. The admin page views still show all runs. `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`. If the collection `reader_opens` is missing, S2 stops with "Collection reader_opens is missing. Restart PocketBase so that migration 1793300012 runs." `[file: <V2>/app/scripts/sync-runs.mjs:774-776]`. Since unit VW170, S2 can take the open runs and the run marks from another PocketBase with `--opens-from`, so a choice made on this Mac reaches the live site at the next S2 run (Q-A 5:7.3).
 
 Example of the S2 rule (`mental_full` p014, data from the line 3724 of this file). The page has a PASS run `20261026T195046Z-r41` and a newer FAIL run `20261028T023007Z-r41`.
 
@@ -6386,7 +6386,7 @@ Rules:
 - The Details view checks the admin sign-in. The API `/api/admin/opens` does this already `[file: <V2>/app/app/api/admin/opens]`. A person who is not the admin sees a sign-in line and no button `[agent inference]` (round 76 answer 11, `qa-memory-2026-11-01.md:14`: "Sign-in line for non-admins (Recommended)").
 - The button opens a confirm dialog. Cancel is the first button and has the focus (section 15.28.2, item 6, line 5792). The same rule holds for the process buttons (round 74 answer 12, line 5590).
 - The dialog counts the PASS pages of the run (round 76 answer 11: "Open dialog counts PASS pages (Recommended)").
-- S2 looks for the run in three places: the book folder (the current run), `archive/<run ID>/` (after a Restart), and `agent-phase-3/` (after the phase move). It shows the PASS pages of an open run only.
+- S2 looks for the run in three places: the book folder (the current run), `archive/<run ID>/` (after a Restart), and `agent-phase-3/` (after the phase move). It shows the PASS pages of an open run only. With `--opens-from URL`, the open records come from that PocketBase and not from the target (unit VW170).
 - Pilot runs keep one record for each page (round 76 answer 10, `qa-memory-2026-11-01.md:13`) and keep the button on the run view `/runs/<stamp>`.
 
 Example (invented values). The Details view of `mental_full` after one Restart:
@@ -9316,3 +9316,32 @@ Status: written by aki-main from the commit texts and unit records. The owner ha
 - The migration 1793300022 on the live server. A real phone.
 
 Status: written by aki-main from the commit texts and unit records. The owner has not checked this section.
+
+#### 15.45 Books for readers and the S2 options for another PocketBase (VW170, 2026-12-12)
+
+##### 15.45.1 The page `/admin/books` (VW170, commit 9e32dd5, plan P73, Q-A 5:6.3, 5:6.5, 5:7.3)
+- Owner words (Q-A 5:5.1 note): "This should be in the admin pages". Owner words (Q-A 5:6.5 note): "List All Books with their status" and "Admin can unfold specific book for their detail page information". Owner pick: "Accept the design".
+- The page works on this Mac only. `app/app/admin/books/page.tsx` checks the Monitor first and the Admin sign-in second. With the Monitor off, the page is "not found". The live site shows no page, no card and no menu item.
+- The list uses the groups, the status words and the count line of the Monitor Books page. A row shows the title, the status, "N of M pages translated", and the readers label: "None open", "1 run open", "N runs open", or "Open count not available".
+- The open count of all books comes from one read, `listOpensOfSource` in `app/lib/pb.ts`. The count is read when the page loads. A press on Open or Close does not change the label until a reload (Q-A 5:8.3).
+- A row is a native `details` element (`app/components/AdminBooksRow.tsx`). The first unfold loads `/api/admin/books/<slug>` once (`app/app/api/admin/books/[slug]/route.ts`, Monitor check, Admin check, safe book name). The unfold shows Pages done, Page time, Last error, the table "Runs" with the Open and Close buttons (`BookRunsTable`, the same dialog and the same API `/api/admin/opens`), and a link to the Details page `/monitor/<slug>`.
+- The card on the Admin home and the menu item "Books for readers" sit in the group "Monitor (this Mac only)", before "Blog preview" (`LOCAL_ADMIN_ITEMS` in `app/lib/band-rules.ts`).
+- The box "Show on a site" shows two commands: S2 for this Mac, and S2 for the live site with `--opens-from`.
+
+##### 15.45.2 S2 options `--opens-from` and `--opens-superuser` (VW170, Q-A 5:7.3, 5:8.2, 5:8.4)
+- `--opens-from URL` reads `reader_opens` and `run_marks` from another PocketBase, called the opens source, and not from the target of `--url`. The address is an origin only. Plain http works for 127.0.0.1 and localhost only.
+- `--opens-superuser EMAIL` or the env variable `PB_OPENS_SUPERUSER_EMAIL` names the source account. Without one of them, S2 stops with a plain message. A second hidden prompt asks the source password. A pipe gives two lines.
+- The source gets exactly one POST, the superuser sign-in at `/api/collections/_superusers/auth-with-password`. All other calls to the source are GET. S2 never writes to the source. S2 does not follow a redirect from the source and does not print its response text. Owner pick: "Keep the one sign-in POST" (Q-A 5:8.2).
+- The same address for `--url` and `--opens-from` prints one notice and works as before. `--offline` with a different source stops. Without the option S2 is unchanged (a test compares the dry-run plan byte for byte).
+- The dry run prints the line "Opens and run marks come from <address> (N opens, M marks). The lists of <target> are not used." The line does not print with `--apply` (Q-A 5:8.4).
+- Live command: `node scripts/sync-runs.mjs --url https://pb-v2.kendotranslation.com --opens-from http://127.0.0.1:8090 --superuser EMAIL --opens-superuser EMAIL2`. The owner starts it by hand. Run the dry run first.
+
+##### 15.45.3 Tests
+- New: `app/scripts/vw170-test.mjs` (27 checks), `app/scripts/vw170-s2-test.mjs` (13 checks, two local stubs, every call to the source is recorded by method and path), `app/scripts/vw170-mutants.mjs` (9 of 9 faults detected).
+- Old tests changed in place: `app/scripts/vw144a-test.mjs` (menu 12 to 13, card 11 to 12) and `app/scripts/vw148-test.mjs` (local Admin menu 7 to 8).
+
+##### 15.45.4 Not verified
+- The page in a browser: layout, unfold, focus rings in the 5 themes, 390 px width, a real phone.
+- S2 with `--apply` and S2 against a real PocketBase. The tests use local stubs and piped input.
+
+Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.
