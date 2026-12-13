@@ -66,8 +66,10 @@ export interface BookRunRow extends ArchivedRun {
   runId: string | null;
   /** Why the row has no run ID and no button. Null when runId is set. */
   noRunIdReason: string | null;
-  /** Pages of this run that S2 takes: pointer with accepted true and verdict PASS (D2). */
+  /** Pages with accepted true and verdict PASS in the pointer (D2). */
   passPages: number;
+  /** Pages with accepted true and verdict FAIL in the pointer (Q-A 5:12.3). */
+  failPages: number;
   /** Pointer files of this run (the pages that the run wrote). */
   totalPages: number;
 }

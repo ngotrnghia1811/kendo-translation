@@ -12,7 +12,7 @@
 // (web date and print stamp, for the folds of the Reader dashboard). Each reader_pages record gets the folded search columns search_ja and search_en (round 69 answer 10).
 // Unit RC1 (round 63 answer 3, Q-A 2026-10-28 l309): it also fills reader_pages, one record for each page that has an agent translation to show readers.
 // Unit RT74 (round 75 answer 3, qa-memory-2026-10-31.md:53: "Admin opens any run"): only an OPEN run can reach readers. The admin opens a run with the button "Open to readers"
-// (collection reader_opens, migration 1793300012). The shown run of a page is the run of the admin run mark (collection run_marks) if that run is open, else the newest open PASS run,
+// (collection reader_opens, migration 1793300012). For a pilot page, the open run of its mark (collection run_marks) wins, then the newest open pilot run with PASS,
 // else no Agent text. A page whose record holds a run that is not open any more loses the Agent text: a web article page goes back to its Original text record (run_id web-ja),
 // a book page loses its record. Nothing is open by default. Without the collection reader_opens, S2 stops.
 // A record holds the rows (JA text, agent EN text, term marks), the term entries that the marks cite, the captions and the running head (extras),
@@ -31,8 +31,8 @@
 // Unit VW77e part 2 (Q-A 3:11.1 O1 and O2, 3:11.2 D1 to D5): it also reads BOOK RUNS of the book stores <data>/book-store/<book>/ (never paired-dataset, the phase 2 training store).
 // A book run lives in the book folder (current run), in archive/<run ID folder>/ (ended runs), or in agent-phase-3/ (the phase 3 store). The open record of a book run (reader_opens,
 // source "book-store") holds the run ID in the folder form, for example 20261111T183021-0800. S2 takes a page of an OPEN book run only if its pointer pages/<page>.json has
-// accepted true and verdict PASS. The pointer names the page run folder (data/pilot-run/<page>/<run>) that holds the text. Order for a page: the run mark, else the newest open book run
-// with PASS, else the newest open pilot run with PASS, else no Agent text. Pilot runs behave as before (the open record has the source "pilot-run").
+// accepted true and verdict PASS or FAIL (Q-A 5:12.3). The pointer names the page run folder (data/pilot-run/<page>/<run>) that holds the text.
+// The run mark wins, then the newest open book run with a page that S2 takes, then the newest open pilot run with PASS, then no Agent text.
 // Unit VW104 (Q-A 3:44.4 "Show the placeholder on v2", Q-A 3:45.2 "A. PocketBase collection", Q-A 3:45.3 "Rules stay, defaults OK"): it also fills v1_placeholders (migration 1793300016)
 // with one record for each md file of v1: <v1 dir>/<slug>/page_NNN.md (option --v1-dir, default ../data/v1-md from the app folder, or the env variable VIEWER_V1_DIR).
 // A record holds the work (slug), the page number (n), the page ID, the md text, and the SHA-256 of the file. S2 compares the SHA-256 (and the page ID), creates a new page, updates a changed page, and never deletes.
@@ -123,10 +123,10 @@ A file that is not named page_NNN.md (for example SHA256SUMS) is skipped. A dama
 The v1 text goes into no search column and no count, and it does not change the column translated of catalog_items. Migration 1793300016 adds v1_placeholders. Without it, --apply stops and a dry run prints a warning.
 With --offline the server is not read, so every v1 page counts as not compared. The step does not depend on --page or --list. The app reads the collection only in PocketBase mode. On this Mac it keeps reading the files.
 The collection reader_pages gets one record for each selected page with an agent translation to show. Only an OPEN run can show (round 75 answer 3: the admin opens a run with "Open to readers", collection reader_opens).
-The shown run is the run of the admin run mark if that run is open, else the newest open book run with the verdict PASS on the page, else the newest open pilot run with PASS, else no Agent text (unit VW77e, Q-A 3:11.1). A page whose record holds a run that is not open loses it:
+An open run mark wins. Else S2 takes the newest open book run with an accepted PASS or FAIL page, then the newest open pilot run with PASS (Q-A 3:11.1, 5:12.3). If no run qualifies, readers see no Agent text. A page whose record holds a run that is not open loses it:
 a web article page goes back to its Original text record (run_id "web-ja"), a book page loses its record. Migration 1793300012 adds reader_opens. Without it, S2 stops.
 Book runs (unit VW77e, Q-A 3:11.2): S2 looks in the book stores <data>/book-store/<book>/ in 3 places: the book folder (the current run), archive/<run ID folder>/ (ended runs) and agent-phase-3/ (the phase 3 store).
-The run ID of a book run has the folder form, for example 20261111T183021-0800. The open record of a book run has the source "book-store", the book, and that run ID. S2 takes a page of a book run only if its pointer pages/<page>.json has accepted true and verdict "PASS".
+The run ID of a book run has the folder form, for example 20261111T183021-0800. The open record of a book run has the source "book-store", the book, and that run ID. S2 takes a page only if its pointer pages/<page>.json has accepted true and verdict "PASS" or "FAIL".
 The pointer names the page run folder under pilot-run/. The reader_pages record keeps the name of that page run folder, as for a pilot run. S2 never reads book-store/paired-dataset (the phase 2 training run).
 With --offline the server is not read, so the plan counts every run as open. The record holds no verdict, no score, no TL_3 panel, and no reasoning. The report lists the count and the sizes in MB.
 A sentence that crosses a page end (unit VW90): the Translator writes two files (schema cross-page-v1) after the QA_3 PASS of the later page. If the shown run has results/cross_page.json (role first_half, earlier page),
@@ -1003,7 +1003,7 @@ const serverOnly = serverRuns
   : [];
 
 // 3b. reader_pages: the shown run of each selected page (unit RT74, round 75 answer 3). Only an open run can show. The run mark of the admin wins if that run is open.
-// Else the newest open PASS run. Else no Agent text: the page gets no record, and a record that it has is removed (book page) or goes back to the Original text (web article page).
+// Then the newest open book run with an accepted PASS or FAIL page, then the newest open pilot run with PASS. Else a book loses the record or an article returns to Original text.
 const isOpenRun = (book, runId) => openSet === null || openSet.has(openKey(PILOT_SOURCE, book, runId));
 const newestFirst = (a, b) => (a.run.startedUtc < b.run.startedUtc ? 1 : a.run.startedUtc > b.run.startedUtc ? -1 : a.run.runId < b.run.runId ? 1 : a.run.runId > b.run.runId ? -1 : 0);
 const runsByPage = new Map();
@@ -1025,21 +1025,22 @@ for (const r of ownRows) {
   agreedTexts.get(k).add(String(r.ed3_text ?? ""));
 }
 // Unit VW77e (Q-A 3:11.1 O1 and O2, Q-A 3:11.2 D1 to D4). A book run is open when reader_opens holds the record (source "book-store", the book, the run ID in folder form).
-// D2: a page of a book run counts only if its pointer has accepted true and the verdict PASS. The pointer names the page run folder under pilot-run/, and that folder gives the text.
+// D2 and Q-A 5:12.3: the pointer must have accepted true and verdict PASS or FAIL. The page run folder under pilot-run/ gives the text.
 // A pointer whose page run folder is not a finished run here, or is outside --page and --list, gives no candidate (the report counts it).
 const selectedSet = new Set(selected);
 const bookCandsByPage = new Map(); // pageId -> candidates of the open and the closed book runs
-const openBookStored = new Set(); // "pageId|page run folder" of each PASS pointer of an open book run, also when the folder is gone: a stored record of it stays
+const openBookStored = new Set(); // Keep the stored record of an accepted PASS or FAIL page of an open book run, even without the folder.
 const bookReport = []; // one entry for each book run, for the report
 for (const run of bookRuns) {
   const open = run.runId !== null && (openSet === null || openSet.has(openKey(BOOK_RUN_SOURCE, run.book, run.runId)));
-  const rep = { run, open, pass: 0, other: 0, used: 0, outside: 0, lost: [] };
+  const rep = { run, open, pass: 0, fail: 0, other: 0, used: 0, outside: 0, lost: [] };
   for (const p of run.pointers) {
     if (!pointerTakesPage(p)) {
       rep.other++;
       continue;
     }
-    rep.pass++;
+    if (p.verdict === "PASS") rep.pass++;
+    else rep.fail++;
     const name = pageRunNameOf(p.folder);
     if (!name) {
       rep.lost.push(`${p.pageId}: the pointer names no page run folder`);
@@ -1057,7 +1058,7 @@ for (const run of bookRuns) {
     }
     rep.used++;
     if (!bookCandsByPage.has(p.pageId)) bookCandsByPage.set(p.pageId, []);
-    bookCandsByPage.get(p.pageId).push({ source: BOOK_RUN_SOURCE, pageRunId: name, bookRunId: run.runId, verdict: "PASS", x, open });
+    bookCandsByPage.get(p.pageId).push({ source: BOOK_RUN_SOURCE, pageRunId: name, bookRunId: run.runId, verdict: p.verdict, x, open });
   }
   bookReport.push(rep);
 }
@@ -1080,7 +1081,7 @@ for (const [pageId, xs] of [...runsByPage].sort((a, b) => (a[0] < b[0] ? -1 : 1)
     (c) => (c.source === BOOK_RUN_SOURCE ? c.open : isOpenRun(c.x.slug, c.pageRunId)),
   );
   if (!hit) {
-    if (xs.some((x) => isOpenRun(x.slug, x.run.runId)) || bookCands.some((c) => c.open)) readerSkipped.push(`${pageId}: no open PASS run`);
+    if (xs.some((x) => isOpenRun(x.slug, x.run.runId)) || bookCands.some((c) => c.open)) readerSkipped.push(`${pageId}: no open run gives Agent text`);
     else readerNotOpen.push(pageId);
     continue;
   }
@@ -1089,8 +1090,8 @@ for (const [pageId, xs] of [...runsByPage].sort((a, b) => (a[0] < b[0] ? -1 : 1)
   const why =
     hit.why === "run mark"
       ? "run mark (open)"
-      : hit.why === "newest open book-run PASS"
-        ? `newest open book-run PASS (book run ${hit.cand.bookRunId})`
+      : hit.why === "newest open book run"
+        ? `newest open book run (book run ${hit.cand.bookRunId})`
         : markedId
           ? `newest open PASS (${markedHere ? "the marked run is not open" : "the marked run has no finished folder here"})`
           : "newest open PASS";
@@ -1284,9 +1285,9 @@ console.log("");
 }
 console.log("");
 // Unit VW77e: the book runs found in the book stores, and which of them are open (Q-A 3:11.1 and 3:11.2).
-console.log("book runs | book | place | run ID | readers | PASS pages | other pages | used | outside the selection | page run folder missing");
+console.log("book runs | book | place | run ID | readers | PASS pages | FAIL pages | other pages | used | outside the selection | page run folder missing");
 for (const r of bookReport) {
-  console.log(`book runs | ${r.run.book} | ${r.run.place} | ${r.run.runId ?? "no run ID"} | ${r.run.runId === null ? "no button" : openSet === null ? "open (not compared)" : r.open ? "open" : "closed"} | ${r.pass} | ${r.other} | ${r.used} | ${r.outside} | ${r.lost.length}`);
+  console.log(`book runs | ${r.run.book} | ${r.run.place} | ${r.run.runId ?? "no run ID"} | ${r.run.runId === null ? "no button" : openSet === null ? "open (not compared)" : r.open ? "open" : "closed"} | ${r.pass} | ${r.fail} | ${r.other} | ${r.used} | ${r.outside} | ${r.lost.length}`);
   for (const l of r.lost) console.log(`  Warning: ${r.run.book} ${r.run.runId ?? r.run.place}: ${l}`);
 }
 for (const w of bookWarnings) console.log(`Warning: ${w}`);
@@ -1577,8 +1578,8 @@ console.log("book runs (unit VW77e)");
 {
   const openRuns = bookReport.filter((r) => r.open);
   console.log(`  runs found: ${bookReport.length} (open: ${o.offline ? "not compared" : openRuns.length}, closed or without run ID: ${o.offline ? "not compared" : bookReport.length - openRuns.length})`);
-  console.log(`  pages of open book runs that give the Agent text: ${readerPlan.filter((p) => p.why.startsWith("newest open book-run PASS")).length}`);
-  console.log(`  PASS pointers without a finished page run folder: ${bookReport.reduce((t, r) => t + r.lost.length, 0)}`);
+  console.log(`  pages of open book runs that give the Agent text: ${readerPlan.filter((p) => p.why.startsWith("newest open book run")).length}`);
+  console.log(`  PASS or FAIL pointers without a finished page run folder: ${bookReport.reduce((t, r) => t + r.lost.length, 0)}`);
   console.log("  book-store/paired-dataset (phase 2 training run): not read");
 }
 console.log("web articles (unit RT73a)");
@@ -1601,7 +1602,7 @@ compared(word[2], readerDone.unchanged);
 compared(o.apply ? "removed (run not open)" : "would remove (run not open)", readerDone.removed);
 if (o.apply) line("failed", readerDone.failed);
 line("no Agent text: the page has a finished run, but no open run", readerNotOpen);
-line("no Agent text: open run without PASS verdict and no run mark on an open run", readerSkipped);
+line("no Agent text: no open run gives text for the page", readerSkipped);
 if (o.offline) console.log("  Opened runs: not read (--offline). The plan counts every run as open.");
 line("search column reached 100,000 characters and was cut", searchCut);
 line("on the server only (kept)", readerServerOnly);

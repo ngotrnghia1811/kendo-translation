@@ -4,6 +4,7 @@ import type { BookRunRow } from "@/lib/book-detail-rules";
 import { openKey } from "@/lib/reader-opens-rule";
 import { BOOK_RUN_SOURCE } from "@/lib/book-run-rules";
 import { phaseText } from "@/lib/book-status-rules";
+import { openRunBody } from "@/lib/open-run-text";
 import { OpenButton, OpenConfirm, OpenGateLine, changeOpens, readOpensFrom, type OpenLoad, type OpensRead } from "./ReaderOpenRows";
 // Unit VW127 (Q-A 3:122.4 rows 3, 4, 6): the run time in green, the pages done bold, the box names of the prompts with their stage colors. No text changes.
 import { HlCount, HlText, HlTimeText } from "./HlSpan";
@@ -141,7 +142,7 @@ export default function BookRunsTable({ slug, runs, title }: { slug: string; run
       {ask ? (
         <OpenConfirm
           title={ask.open ? `Open the run ${ask.row.runText} of ${bookName} to readers?` : `Close the run ${ask.row.runText} of ${bookName} to readers?`}
-          openBody={`Readers see the Agent text of ${ask.row.passPages} of ${ask.row.totalPages} pages after the next S2 run. The number counts the pages with the verdict PASS. You can close the run again.`}
+          openBody={openRunBody(ask.row.passPages, ask.row.failPages, ask.row.totalPages)}
           open={ask.open}
           busy={busy}
           onCancel={() => setAsk(null)}

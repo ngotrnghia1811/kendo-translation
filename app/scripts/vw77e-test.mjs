@@ -99,11 +99,11 @@ try {
     assert.equal(R.pageRunNameOf("pilot-run/a_p001/r1"), "r1");
     assert.equal(R.pageRunNameOf(null), null);
   });
-  await check("D2: a page counts only with accepted true and verdict PASS", () => {
+  await check("D2: a book page counts only with accepted true and verdict PASS or FAIL", () => {
     const mk = (accepted, verdict) => R.parsePointer({ page_id: "bk/p001", accepted, verdict, folder: "data/pilot-run/bk_p001/r1" });
     assert.equal(R.pointerTakesPage(mk(true, "PASS")), true);
     assert.equal(R.pointerTakesPage(mk(false, "PASS")), false);
-    assert.equal(R.pointerTakesPage(mk(true, "FAIL")), false);
+    assert.equal(R.pointerTakesPage(mk(true, "FAIL")), true);
     assert.equal(R.pointerTakesPage(mk(true, undefined)), false);
     assert.equal(R.pointerTakesPage(mk("true", "PASS")), false);
     assert.equal(R.pointerTakesPage(mk(true, "pass")), false);
@@ -149,14 +149,14 @@ try {
     const pilot = [cand("pilot-run", "pp1", null, "PASS")];
     const r = R.pickReaderCandidate(book, pilot, "pp1", (c) => c.pageRunId !== "pp1");
     assert.equal(r.cand.pageRunId, "pb1");
-    assert.equal(r.why, "newest open book-run PASS");
+    assert.equal(r.why, "newest open book run");
   });
   await check("O1: an open book run with PASS wins over an open pilot run with PASS", () => {
     const book = [cand("book-store", "pb1", "20261111T000000-0800", "PASS")];
     const pilot = [cand("pilot-run", "pp1", null, "PASS")];
     const r = R.pickReaderCandidate(book, pilot, null, allOpen);
     assert.equal(r.cand.source, "book-store");
-    assert.equal(r.why, "newest open book-run PASS");
+    assert.equal(r.why, "newest open book run");
   });
   await check("O2: the newest open book run wins (start time = folder-form run ID); a rerun after a fix wins", () => {
     const book = [
@@ -167,17 +167,17 @@ try {
     assert.equal(R.pickReaderCandidate(book, [], null, allOpen).cand.pageRunId, "pc");
     assert.equal(R.pickReaderCandidate(book, [], null, (c) => c.pageRunId !== "pc").cand.pageRunId, "pb");
   });
-  await check("O1: a book run with FAIL shows nothing from that run; a closed book run falls to the pilot run", () => {
+  await check("O1: an open book FAIL wins. A closed book run falls back to the pilot run", () => {
     const failBook = [cand("book-store", "pb1", "20261111T000000-0800", "FAIL")];
     const pilot = [cand("pilot-run", "pp1", null, "PASS")];
-    assert.equal(R.pickReaderCandidate(failBook, pilot, null, allOpen).cand.pageRunId, "pp1");
-    assert.equal(R.pickReaderCandidate(failBook, [], null, allOpen), null);
+    assert.equal(R.pickReaderCandidate(failBook, pilot, null, allOpen).cand.pageRunId, "pb1");
+    assert.equal(R.pickReaderCandidate(failBook, [], null, allOpen).cand.pageRunId, "pb1");
     const passBook = [cand("book-store", "pb1", "20261111T000000-0800", "PASS")];
     const closed = R.pickReaderCandidate(passBook, pilot, null, (c) => c.source !== "book-store");
     assert.equal(closed.cand.pageRunId, "pp1");
     assert.equal(closed.why, "newest open PASS");
   });
-  await check("O1: no open PASS anywhere gives null (readers see no Agent text)", () => {
+  await check("O1: with no open book candidate or open pilot PASS, readers see no Agent text", () => {
     assert.equal(R.pickReaderCandidate([], [], null, allOpen), null);
     assert.equal(R.pickReaderCandidate([cand("book-store", "pb1", "20261111T000000-0800", "PASS")], [cand("pilot-run", "pp1", null, "FAIL")], null, (c) => c.source === "pilot-run"), null);
   });
@@ -285,12 +285,12 @@ try {
     assert.equal(runs[1].phase, "agent-phase-3");
     assert.equal(runs[1].pagesTotal, 169);
   });
-  await check("D2: pointer files are read; a file that is no pointer counts as bad; PASS counts follow accepted + PASS", async () => {
+  await check("D2: count bad pointers and count accepted PASS and FAIL pages separately", async () => {
     const { runs } = await B.readBookRuns(root, "sample_book");
     assert.equal(runs[0].pointers.length, 3);
     assert.equal(runs[0].badPointers, 1); // broken.json (notes.txt is no .json file)
-    assert.deepEqual(B.passCounts(runs[0]), { pass: 1, total: 3 });
-    assert.deepEqual(B.passCounts(runs[1]), { pass: 1, total: 1 });
+    assert.deepEqual(B.passCounts(runs[0]), { pass: 1, fail: 1, total: 3 });
+    assert.deepEqual(B.passCounts(runs[1]), { pass: 1, fail: 0, total: 1 });
     const p1 = runs[0].pointers.find((p) => p.pageId === "sample_book/p001");
     assert.equal(p1.folder, "pilot-run/sample_book_p001/20261111T190000Z-r41");
   });
@@ -329,7 +329,7 @@ try {
     assert.deepEqual(d.runs.map((r) => r.runId), ["20261111T183021-0800", "20261104T001500-0800", null, "20261101T080000-0800"]);
     assert.equal(d.runs[0].runText, "2026-11-11 18:30 PST");
     assert.equal(d.runs[0].pagesText, "2 of 10");
-    assert.deepEqual([d.runs[0].passPages, d.runs[0].totalPages], [1, 3]);
+    assert.deepEqual([d.runs[0].passPages, d.runs[0].failPages, d.runs[0].totalPages], [1, 1, 3]);
     assert.equal(d.runs[0].promptsEnd, "The run has not ended"); // a run in progress has no end label yet
     assert.equal(d.runs[1].pagesText, "80 of 169");
     assert.equal(d.runs[2].folder, "20261105T093000Z");

@@ -129,7 +129,7 @@ export async function testS2(check = null) {
       basePlan = r.stdout;
       const bytes = r.stdout.replaceAll(dir, "<data>");
       const hash = createHash("sha256").update(bytes).digest("hex");
-      assert.equal(hash, "0f7d27e00002543259cea773899401a0c157c5fd3565dccae42fb3982bed2d7f");
+      assert.equal(hash, "82492615b2c36c92b8b73334e1a2771a7503da0031d646035368d4428e48a58d");
     });
     await runCheck("S2 shows both new options in help", async () => {
       const r = await run(["--help"], { args: [] });

@@ -171,7 +171,9 @@ export async function bookRunExistsOnDisk(dataDir: string, book: string, runId: 
   return runs.some((r) => r.runId === runId);
 }
 
-/** The count of pages that S2 takes from a run (D2) and the count of all pointer files. */
-export function passCounts(run: Pick<BookRunFacts, "pointers">): { pass: number; total: number } {
-  return { pass: run.pointers.filter(pointerTakesPage).length, total: run.pointers.length };
+/** Counts of accepted PASS pointers, accepted FAIL pointers and all pointers (D2). */
+export function passCounts(run: Pick<BookRunFacts, "pointers">): { pass: number; fail: number; total: number } {
+  const taken = run.pointers.filter(pointerTakesPage);
+  const pass = taken.filter((p) => p.verdict === "PASS").length;
+  return { pass, fail: taken.length - pass, total: run.pointers.length };
 }

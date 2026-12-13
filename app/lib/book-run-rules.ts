@@ -4,10 +4,10 @@
 //
 // Words of the owner that the rules rest on:
 //   Round 78 answer 7 (2026-11-01): the run ID is "option 1, but PST time".
-//   Round 76 answer 11: an open run with a FAIL page shows nothing for that page. A closed run is removed at the next S2 run.
+//   Q-A 5:12.3 replaces round 76 answer 11 for open book runs. S2 still removes the text of a closed run when no open run gives text.
 //   Round 78 answer 8: one reader_opens record per book run, with the source "book-store".
-//   Q-A 3:11.1 O1 and O2 (accepted): the run mark first, then the newest open book run with PASS, then the newest open pilot run with PASS. Newest = start time.
-//   Q-A 3:11.2 D1 to D4 (accepted): run ID in folder form, page filter accepted + PASS, no read of paired-dataset, three places.
+//   Q-A 3:11.1 O1 and O2 and Q-A 5:12.3: the run mark, then the newest open book run with an accepted page, then the newest open pilot run with PASS.
+//   Q-A 3:11.2 D1 to D4 and Q-A 5:12.3: folder-form run ID, accepted PASS or FAIL pointers, no read of paired-dataset, three places.
 
 export const BOOK_STORE = "book-store";
 /** D3: the phase 2 training store. It is no book. S2 and the Details view never read it. */
@@ -106,9 +106,9 @@ export function parsePointer(raw: unknown): BookPointer | null {
   };
 }
 
-/** D2: S2 takes a page of a book run only if its pointer has accepted true and the verdict PASS. */
+/** D2 and Q-A 5:12.3: S2 takes a book page with accepted true and a verdict of PASS or FAIL. */
 export function pointerTakesPage(p: BookPointer): boolean {
-  return p.accepted === true && p.verdict === "PASS";
+  return p.accepted === true && (p.verdict === "PASS" || p.verdict === "FAIL");
 }
 
 // ---------------------------------------------------------------- order of the runs of one book (V1)
@@ -159,12 +159,12 @@ export interface ReaderCandidate<T> {
   x: T;
 }
 
-export type PickWhy = "run mark" | "newest open book-run PASS" | "newest open PASS";
+export type PickWhy = "run mark" | "newest open book run" | "newest open PASS";
 
 /**
  * Q-A 3:11.1 O1 and O2. The Agent text that readers see for one page:
  *   1. the run of the admin run mark, if that run is open (also with a FAIL verdict, as before)
- *   2. else the newest open book run with PASS on this page (newest = largest folder-form run ID = latest start time)
+ *   2. else the newest open book run with PASS or FAIL on this page (latest start time, from the folder-form run ID)
  *   3. else the newest open pilot run with PASS (`pilotNewestFirst` order, as today)
  *   4. else null: readers see no Agent text
  * `isOpen` gets the candidate. With no book candidate the result equals pickReaderRun of reader-opens-rule.ts.
@@ -180,9 +180,9 @@ export function pickReaderCandidate<T>(
     if (hit) return { cand: hit, why: "run mark" };
   }
   const books = book
-    .filter((c) => c.verdict === "PASS" && c.bookRunId !== null && isOpen(c))
+    .filter((c) => (c.verdict === "PASS" || c.verdict === "FAIL") && c.bookRunId !== null && isOpen(c))
     .sort((a, b) => (a.bookRunId! < b.bookRunId! ? 1 : a.bookRunId! > b.bookRunId! ? -1 : 0));
-  if (books.length > 0) return { cand: books[0], why: "newest open book-run PASS" };
+  if (books.length > 0) return { cand: books[0], why: "newest open book run" };
   const pilot = pilotNewestFirst.find((c) => c.verdict === "PASS" && isOpen(c));
   return pilot ? { cand: pilot, why: "newest open PASS" } : null;
 }

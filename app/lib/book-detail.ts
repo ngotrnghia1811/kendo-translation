@@ -268,7 +268,7 @@ async function loadRuns(root: string, slug: string): Promise<BookRunRow[]> {
     const ended = r.place !== "current" || r.state === "completed";
     const end = ended ? await endLabels(dirRel, r.phase) : null;
     const cells = promptsCells(start, end);
-    const { pass, total } = passCounts(r);
+    const { pass, fail, total } = passCounts(r);
     const folder = r.place === "archive" ? path.posix.basename(dirRel) : null;
     const t = r.runId ? archiveRunText(r.runId) : folder ? archiveRunText(folder) : { text: NO_RUN_ID_TEXT, isRunId: false };
     out.push({
@@ -287,6 +287,7 @@ async function loadRuns(root: string, slug: string): Promise<BookRunRow[]> {
       promptsStart: cells.start,
       promptsEnd: ended ? cells.end : NOT_ENDED_TEXT,
       passPages: pass,
+      failPages: fail,
       totalPages: total,
     });
   }

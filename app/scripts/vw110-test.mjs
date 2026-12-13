@@ -237,7 +237,7 @@ await check("part 4: the dialog titles of the run view and of the Details screen
 });
 
 await check("part 4: the Runs table of the Details screen still renders with and without a title", () => {
-  const runs = [{ key: "k1", runId: "20261111T183021-0800", runText: "2026-11-11 18:30 PST", runIdForm: true, place: "current", folder: "", phase: "agent-phase-4", pagesText: "2 / 10", promptsStart: "–", promptsEnd: "–", placeText: "Current run", passPages: 1, totalPages: 2, noRunIdReason: "" }];
+  const runs = [{ key: "k1", runId: "20261111T183021-0800", runText: "2026-11-11 18:30 PST", runIdForm: true, place: "current", folder: "", phase: "agent-phase-4", pagesText: "2 / 10", promptsStart: "–", promptsEnd: "–", placeText: "Current run", passPages: 1, failPages: 0, totalPages: 2, noRunIdReason: "" }];
   const a = renderToStaticMarkup(React.createElement(BookRunsTable, { slug: "made_book_one", runs, title: "Made-up Book One" }));
   const b = renderToStaticMarkup(React.createElement(BookRunsTable, { slug: "made_book_one", runs }));
   assert.match(a, /data-book-runs/);
