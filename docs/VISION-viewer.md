@@ -2520,7 +2520,7 @@ Routes (proposal):
 | `/read/<book>?view=page&at=p048` | approved | One page at a time. The same URL form as the human-translation-view `[file: app/components/HtvBook.tsx:21]`. |
 | `/read/<book>?view=scroll&at=p048` | approved | All pages in one scroll, jump to p048. |
 | `/admin/readers` | admin | List of unapproved readers with Approve. Each row shows the PST day of the sign-up, for example "signed up 2026-10-29 PST" (round 85 answer 17). Role change and disable for all users. |
-| `/admin/versions` | admin | Choose one human version for a page. Record the human check of a page. |
+| `/admin/versions` | admin | Choose one human version for a page. Record the human check of a page. The list groups pages by book (unit VW171). |
 
 States of a person:
 
@@ -2726,7 +2726,7 @@ Proposal for the choice (details in section 15.19.8):
 
 - A new collection `reader_versions` holds at most one record for each page. The field `page_id` is unique.
 - The record holds a copy of the rows of the chosen version: `group_key`, `text`, `agree`, `ed3_text`, `ja_text`. It also holds `user` (the translator), `version`, `run_id`, and `chosen_by`.
-- The admin page `/admin/versions` lists the versions of a page (translator name, version number, date, row count, count of ticked rows). The admin picks one and presses "Show to readers". The admin can also press "Remove the choice".
+- The admin page `/admin/versions` lists the versions of a page (translator name, version number, date, row count, count of ticked rows). The admin picks one and presses "Show to readers". The admin can also press "Remove the choice". Since unit VW171 the list groups the pages by book with a page count, a search box and one status label per page (Human shown, Checked or Agent text only). See section 15.46.
 - A copy is needed because an approved reader must read the text and `own_translations` is closed to readers. The copy stays valid if the translator later saves a newer version.
 
 Row rules for a chosen version:
@@ -3104,7 +3104,7 @@ Status: open. The code of this design is in section 15.20 (unit RC1).
 - Settings per account: text mode, EN text, view, fonts, size, line height, width, focus mode, and index state. The key is `reader` in `user_settings.panes`. The theme stays in `user_settings.theme`.
 - Five themes: Light, High-contrast dark, Sepia, Solarized light, and Solarized dark. Constants for the default of each page group: `DEFAULT_THEME_HTV` (light) and `DEFAULT_THEME_READER` (solarized-light) `[file: app/lib/htv-settings.ts:31-32]`.
 - Focus mode (text only, 72 characters wide, Esc leaves), term pop-up without the line "EN form check", photo captions and the running head, bookmarks, and resume at the last page.
-- Admin pages `/admin/readers` (approve, remove approval, disable, enable) and `/admin/versions` (saved human versions, preview, choose, remove the choice, add or remove a page check).
+- Admin pages `/admin/readers` (approve, remove approval, disable, enable) and `/admin/versions` (saved human versions, preview, choose, remove the choice, add or remove a page check). The list groups pages by book (unit VW171, section 15.46).
 - `/translate` sends a reader to `/read`. The route `/api/htv/page` answers a reader with 403. The page views of translators and admins did not change.
 - The sync command S2 builds `reader_pages`. Report: 29 records, min 0.01 MB, median 0.03 MB, max 0.06 MB, total 0.78 MB `[check: RC1 2026-10-29 13:10 node scripts/sync-runs.mjs --apply on port 8092]`.
 
@@ -9085,7 +9085,7 @@ This section adds to section 15.41. It holds the facts, the commits and the owne
 - What the user sees (Q-A 3:76.1, 3:76.2):
   - The Marks card of the TL_3 panel names the book, for example "Made-up Book One, 12 pages read." The book ID is hover text.
   - The titles also show in these places:
-    - The Books view and `/admin/versions`.
+    - The Books view and `/admin/versions`. On `/admin/versions` the group heading holds the book title and a row shows only "Page 12" (unit VW171, Q-A 5:9.2).
     - The Run settings page `/settings/run`.
     - The lines of the JSON viewer, the readable names and the phase 2 articles.
   - The pair chips of the TL_3 panel use the short title (pick "Short title in the chip"). Example form: `94380515/p003 · P01`.
@@ -9345,3 +9345,29 @@ Status: written by aki-main from the commit texts and unit records. The owner ha
 - S2 with `--apply` and S2 against a real PocketBase. The tests use local stubs and piped input.
 
 Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.
+
+#### 15.46 Human versions page `/admin/versions`: full layout fix (VW171, 2026-12-12)
+
+##### 15.46.1 What the Admin sees (VW171, commit 2222105, plan P73, Q-A 5:5.1, 5:6.4, 5:7.4, 5:9.1 to 5:9.3)
+- Owner words (Q-A 5:5.1 note): "also fix this page https://kendotranslation.com/admin/versions - this page have no UI UX". Owner picks: "Full layout fix", "Accept the design".
+- The page has a heading, one intro line and one summary line, for example "4 pages in 3 books. 2 with a human version shown. 2 checked by a person." (`versionListSummary` in `app/lib/version-list-rules.ts`).
+- The list groups pages by book. A group heading shows the book title and the page count, for example "Made-up Book One (2 pages)". A book without a title shows its book ID. A row shows "Page 12" and its status label. The page ID is the hover text (`app/components/AdminVersionList.tsx`).
+- The status labels are "Human shown", "Checked" and "Agent text only". A page can show two labels.
+- The search box "Find a book or a page number" works in the browser. It matches a book title or a book ID without case, and a page number as "12" or "p012". A group without a match is hidden. The book count and the summary line stay full while the Admin types (Q-A 5:9.3).
+- The panel at the right has 3 numbered sections: "1. Page check", "2. Saved human versions", "3. Preview". The routes `/api/admin/versions` and `/api/admin/checks` and all `data-*` attributes stay as before.
+- Two button styles: filled red for "Show to readers" and "Mark as checked by a person", outline for "Preview", "Remove the choice" and "Remove the page check". Every control has a 2 px focus ring and a 44 px height on a phone.
+- On a phone the selected panel comes first. A link "Choose another page" jumps to the list. The groups are open, not collapsible (Q-A 5:9.2).
+- Empty state: "No page has reader text yet. A page appears here after S2 copies an open run."
+
+##### 15.46.2 Refresh after a change (Q-A 5:9.3 "Refresh list after change")
+- After a successful "Show to readers", "Remove the choice", "Mark as checked by a person" or "Remove the page check", the panel calls `router.refresh()` (`app/components/AdminVersionPanel.tsx`, function `post`). The server page reads the marks again, so the status labels and the summary line change at once. A failed request and Preview do not refresh.
+- The search text lives in the list component, and the panel keeps `key={selected}`. The installed Next.js documentation says that `router.refresh()` keeps unaffected client state. Not verified in a browser.
+
+##### 15.46.3 Tests
+- New: `app/scripts/vw171-test.mjs` (18 checks, the four POST buttons run through their real handlers with a stub router that counts refresh calls), `app/scripts/vw171-mutants.mjs` (12 of 12 faults detected).
+- Old test changed in place: `app/scripts/vw111-test.mjs` lines 346 to 349 (they pinned the flat list text).
+
+##### 15.46.4 Not verified
+- The page in a browser: layout, search, refresh, focus rings in the 5 themes, 390 px width, a real phone. Live data.
+
+Status: written by aki-main from the commit text and the unit reports. The owner has not checked this section.

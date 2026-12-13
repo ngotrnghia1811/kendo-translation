@@ -454,7 +454,7 @@ The reader pages are the book reading site for readers. Design: `docs/VISION-vie
 - `/sign-up` makes an account. The account is a reader that waits for approval. The person signs in at once. At most 5 sign-ups come from one address in one hour (units VW101 and VW102, section at the end).
 - `/sign-in` signs in every role. A reader goes to `/read`. A translator and an admin go to `/translate`. `/translate/sign-in` stays.
 - `/read` shows the Reader dashboard (section Reader dashboard, unit RC4). `/read/<book>` shows the book screen. `?view=page&at=p048` shows one page. `?view=scroll&at=p048` shows all pages in one scroll.
-- `/admin/readers` lists the readers that wait for approval. `/admin/versions?page=left_foot_full/p048` chooses the human version and the page check. Only the admin role opens them.
+- `/admin/readers` lists the readers that wait for approval. `/admin/versions?page=left_foot_full/p048` chooses the human version and the page check. Only the admin role opens them. The page `/admin/versions` groups its pages by book, has a search box, and shows the label Human shown, Checked or Agent text only on each page (unit VW171, Q-A 5:9.1).
 - `/translate` sends a reader to `/read`. `GET /api/htv/page` answers a reader with 403.
 
 ### Rules for the data
