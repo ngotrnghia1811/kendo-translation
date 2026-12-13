@@ -275,7 +275,7 @@ node scripts/sync-runs.mjs --superuser superuser@kendo-translation.local --apply
 - The command asks for the password in a hidden prompt. It never takes the password from an option, an env variable, or a file. With `--opens-from`, it asks a second hidden prompt for the source password.
 - The default server is `http://127.0.0.1:8090`. Use `--url` for another server. Plain http works for 127.0.0.1 and localhost only. Use `--opens-from URL` with `--opens-superuser EMAIL` (or the env variable `PB_OPENS_SUPERUSER_EMAIL`) to read the open runs and the run marks from another PocketBase, for example the one on this Mac while `--url` names the live server. S2 signs in there once, then only reads. The address names an origin only, such as `http://127.0.0.1:8090` (unit VW170).
 - `--page mental_full/p014` limits the run to one page. The option can repeat.
-- `--list PATH` limits the run to the pages of a list folder, a `list.json` file, or a text file with one page ID per line.
+- `--list PATH` limits the run to the pages of a list folder, a `list.json` file, or a text file with one page ID per line. `--book NAME` limits the run to one exact book (unit VW173). Never use `--book` with `--page` or `--list`.
 - `--offline` runs a dry run with no sign-in. The plan then shows "not compared". `--offline` stops when `--opens-from` names a different server.
 - A record is created if it is missing, updated if it differs, and left alone if it is equal. A second run changes nothing.
 - A record whose run folder is gone stays on the server. The report lists it as "on the server only".
@@ -888,3 +888,18 @@ Files:
 
 - Open only completed phase 4 book runs. This is an owner step. VW172 does not add a check for phase or completion.
 - The Open dialog and the S2 report count PASS and FAIL separately. Readers see no verdict mark. Run S2 after Open or Close to apply the choice to the target site.
+
+### Upload one book and the live books list (unit VW173)
+
+- Command: `node scripts/sync-runs.mjs --url https://pb-v2.kendotranslation.com --opens-from http://127.0.0.1:8090 --superuser EMAIL --opens-superuser EMAIL2 --book BOOK`. Run it in this app folder. Read the dry run first. Add `--apply` only if the plan matches what you want.
+- `--book BOOK` takes one exact book name. A bad or unknown name stops S2 before the sign-in. S2 stops if you add `--page`, `--list`, or a second `--book`.
+- With `--book`, S2 writes only the page runs, the Reader pages, and the catalog row of that book. It skips the magazine headings, the book ToC, the web articles, the v1 pages, and the system account.
+- On an existing catalog row, S2 updates only the English list of translated pages. It keeps the title and the other fields.
+- S2 never writes `reader_opens` or `run_marks`. `--opens-from` only chooses the Reader pages.
+- The Monitor page `/monitor/<book>` on this Mac shows the block "Upload to the live site". The block shows the dry run command and the `--apply` command. It runs nothing and holds no password.
+- The live page `/admin/books` needs an Admin sign-in. It is read only. It shows Book, Open runs, and Pages readers see.
+  - Open runs counts only open records that exist on the live site. It does not count the open records of this Mac.
+  - Pages readers see counts distinct page numbers with Agent text or a saved Human version. It does not count Original-only pages.
+  - A read that fails shows "Not available". A read that works with no record shows 0.
+- Tests: `app/scripts/vw170-s2-test.mjs` (15 checks with two local stubs) and `app/scripts/vw170-test.mjs` (32 checks).
+- Not verified: the live Admin token, a real upload, a browser, a real phone.

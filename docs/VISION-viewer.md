@@ -9321,11 +9321,11 @@ Status: written by aki-main from the commit texts and unit records. The owner ha
 
 ##### 15.45.1 The page `/admin/books` (VW170, commit 9e32dd5, plan P73, Q-A 5:6.3, 5:6.5, 5:7.3)
 - Owner words (Q-A 5:5.1 note): "This should be in the admin pages". Owner words (Q-A 5:6.5 note): "List All Books with their status" and "Admin can unfold specific book for their detail page information". Owner pick: "Accept the design".
-- The page works on this Mac only. `app/app/admin/books/page.tsx` checks the Monitor first and the Admin sign-in second. With the Monitor off, the page is "not found". The live site shows no page, no card and no menu item.
+- The page works on this Mac only. `app/app/admin/books/page.tsx` checks the Monitor first and the Admin sign-in second. With the Monitor off, the page is "not found". The live site shows no page, no card and no menu item. Unit VW173 changed this for the next live release: the live site then shows a read-only list (section 15.48).
 - The list uses the groups, the status words and the count line of the Monitor Books page. A row shows the title, the status, "N of M pages translated", and the readers label: "None open", "1 run open", "N runs open", or "Open count not available".
 - The open count of all books comes from one read, `listOpensOfSource` in `app/lib/pb.ts`. The count is read when the page loads. A press on Open or Close does not change the label until a reload (Q-A 5:8.3).
 - A row is a native `details` element (`app/components/AdminBooksRow.tsx`). The first unfold loads `/api/admin/books/<slug>` once (`app/app/api/admin/books/[slug]/route.ts`, Monitor check, Admin check, safe book name). The unfold shows Pages done, Page time, Last error, the table "Runs" with the Open and Close buttons (`BookRunsTable`, the same dialog and the same API `/api/admin/opens`), and a link to the Details page `/monitor/<slug>`.
-- The card on the Admin home and the menu item "Books for readers" sit in the group "Monitor (this Mac only)", before "Blog preview" (`LOCAL_ADMIN_ITEMS` in `app/lib/band-rules.ts`).
+- The card on the Admin home and the menu item "Books for readers" sit in the group "Monitor (this Mac only)", before "Blog preview" (`LOCAL_ADMIN_ITEMS` in `app/lib/band-rules.ts`). With the Monitor off, VW173 puts the card and the menu item in the group "Admin".
 - The box "Show on a site" shows two commands: S2 for this Mac, and S2 for the live site with `--opens-from`.
 
 ##### 15.45.2 S2 options `--opens-from` and `--opens-superuser` (VW170, Q-A 5:7.3, 5:8.2, 5:8.4)
@@ -9379,3 +9379,34 @@ Status: written by aki-main from the commit text and the unit reports. The owner
 - An open run mark takes priority. Otherwise, the newest open book run with an eligible page wins. This includes a newer FAIL page over an older PASS page. The pilot fallback still needs PASS (Q-A 5:14.2 and 5:14.3).
 - The Open dialog and the S2 report show separate PASS and FAIL counts (Q-A 5:13.2). The owner runs S2 to apply the choice to the target site.
 - Checked in the Viewer worktree: 24 VW172 checks passed, all 10 faults detected, and TypeScript passed. Not verified: a Reader page with FAIL text in a browser or a real S2 upload.
+
+#### 15.48 One-book upload and the live books list (VW173, 2026-12-13)
+
+##### 15.48.1 S2 option `--book` (VW173, Q-A 5:13.3)
+- Owner pick: "New S2 option --book". `--book NAME` selects one exact book name from the local book list, the book store, or a pilot folder.
+- A bad name, an unknown name, a second `--book`, and `--book` with `--page` or `--list` stop S2 before the sign-in.
+- With `--book`, S2 writes only the page runs, the Reader pages, and the catalog row of that book. It skips the magazine headings, the book ToC, the web articles, the v1 pages, and the system account. A Reader page of another book stops S2 before any write.
+- On an existing catalog row, S2 updates only the English list of translated pages. A missing row is created from the local facts.
+- S2 does not write `reader_opens` or `run_marks`. `--opens-from` only chooses the Reader pages. The commands without `--book` work as before.
+
+##### 15.48.2 The block "Upload to the live site" (VW173, Q-A 5:12.5)
+- Owner pick: "Button shows the commands". The block sits on the Monitor page `/monitor/<book>` on this Mac only (`app/components/BookUploadCommands.tsx`). The Mac Admin list does not show it.
+- The block shows the app folder, the dry run command, and the same command with `--apply`. It runs nothing and holds no password.
+
+##### 15.48.3 The live page `/admin/books` (VW173, Q-A 5:12.4, 5:13.4)
+- Owner picks: "Flow B: open on the Mac" and "Build the live list". Open and Close stay on this Mac. The live page is read only.
+- With the Monitor off, `app/app/admin/books/page.tsx` checks the Admin sign-in first. It then reads the catalog, `reader_opens`, `reader_pages` and `reader_versions` with the Admin session (`loadLiveAdminBooks` in `app/lib/pb.ts`, `app/lib/live-admin-books.ts`).
+- The table has the columns Book, Open runs, and Pages readers see (`app/components/LiveAdminBooks.tsx`).
+- Open runs counts only open records on the live site. S2 does not copy the open records of this Mac. A book can show pages and 0 open runs.
+- Pages readers see counts distinct page numbers with Agent text or a saved Human version. Original-only pages do not count.
+- A failed read shows "Not available" and never 0. A read that works with no record shows 0.
+
+##### 15.48.4 Tests
+- `app/scripts/vw170-s2-test.mjs` (15 checks: the fake apply makes five writes, all for the selected book) and `app/scripts/vw170-test.mjs` (32 checks). Old tests changed in place: `vw144a-test.mjs` and `vw172-test.mjs`.
+- Five test faults were detected: a Reader delete that reaches a neighbor book, a wrong command, a skipped Admin check, a failed read shown as 0, and Original-only pages counted.
+
+##### 15.48.5 Not verified
+- The live Admin token and the live answers of the four collections. A real upload. The pages in a browser or on a phone.
+- The phase and completion rule of Q-A 5:14.2 and 5:14.3 stays an owner step. The app does not check it.
+
+Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.
