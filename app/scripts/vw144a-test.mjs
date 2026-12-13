@@ -73,8 +73,8 @@ await check("Admin menu: first line Admin home to /admin, group Admin with the 4
   assert.deepEqual(off[1].items.map((i) => i.label), ["Readers", "Human versions", "Visual issues", "Links"]);
   const on = R.adminMenuGroups(true);
   assert.deepEqual(on.map((g) => g.title), [null, "Admin", "Monitor (this Mac only)"]);
-  assert.deepEqual(on[2].items.map((i) => i.href), ["/", "/runs", "/books", "/settings/run", "/json", "/monitor/issues", "/admin/blog"]);
-  assert.deepEqual(on[2].items.map((i) => i.label), ["Monitor dashboard", "Lists", "Books", "Run settings", "JSON viewer", "Issues", "Blog preview"]);
+  assert.deepEqual(on[2].items.map((i) => i.href), ["/", "/runs", "/books", "/settings/run", "/json", "/monitor/issues", "/admin/books", "/admin/blog"]);
+  assert.deepEqual(on[2].items.map((i) => i.label), ["Monitor dashboard", "Lists", "Books", "Run settings", "JSON viewer", "Issues", "Books for readers", "Blog preview"]);
 });
 
 await check("the 6 Monitor items are the 6 old tabs of Nav.tsx at 61b6200, and Human translation is no Monitor item (row R3)", () => {
@@ -242,7 +242,7 @@ await check("the band keeps the phone form of unit VW100: the Menu button and th
 await check("the entries of a menu: links with role menuitem, the current page has aria-current page and bold text", () => {
   const html = h(BandMenuItems, { groups: R.adminMenuGroups(true), path: "/admin/versions" });
   const items = [...html.matchAll(/<a\s([^>]*)>(.*?)<\/a>/g)].map((m) => ({ ...attrs(m[1]), text: htmlText(m[2]).trim() }));
-  assert.equal(items.length, 12);
+  assert.equal(items.length, 13);
   assert.ok(items.every((i) => i.role === "menuitem"));
   assert.equal(items[0].text, "Admin home");
   assert.equal(items[0].href, "/admin");
@@ -268,6 +268,7 @@ await check("on /admin only Admin home is the current page, on / only Monitor da
   assert.deepEqual(cur("/books"), ["Books"]);
   assert.deepEqual(cur("/json/made-up"), ["JSON viewer"]);
   assert.deepEqual(cur("/admin/readers"), ["Readers"]);
+  assert.deepEqual(cur("/admin/books"), ["Books for readers"]);
   assert.deepEqual(cur("/admin/links"), ["Links"]);
 });
 
@@ -275,7 +276,7 @@ await check("page /admin: a card per admin page, and the Monitor cards only on t
   const cards = (html) => [...html.matchAll(/<a\s([^>]*data-admin-card[^>]*)>/g)].map((m) => attrs(m[1]).href);
   assert.deepEqual(cards(h(AdminHome, { monitor: false })), ["/admin/readers", "/admin/versions", "/admin/issues", "/admin/links"]);
   const on = h(AdminHome, { monitor: true });
-  assert.equal(cards(on).length, 11);
+  assert.equal(cards(on).length, 12);
   assert.ok(htmlText(on).includes("Monitor (this Mac only)"));
   assert.ok(!htmlText(h(AdminHome, { monitor: false })).includes("Monitor"));
   assert.ok(htmlText(on).includes("<") === false);
@@ -284,7 +285,7 @@ await check("page /admin: a card per admin page, and the Monitor cards only on t
 await check("every admin card has a text and a title that the menu has", () => {
   for (const i of R.ADMIN_ITEMS) assert.ok((R.ADMIN_CARD_TEXT[i.href] ?? "").length > 10, i.href);
   const html = htmlText(h(AdminHome, { monitor: true }));
-  for (const i of [...R.ADMIN_ITEMS, ...R.MONITOR_ITEMS, R.BLOG_ITEM]) assert.ok(html.includes(i.label), i.label);
+  for (const i of [...R.ADMIN_ITEMS, ...R.LOCAL_ADMIN_ITEMS]) assert.ok(html.includes(i.label), i.label);
 });
 
 await check("app/admin/page.tsx: only the admin role (requireAdmin with /admin), force-dynamic, the Monitor flag from monitorEnabled", () => {

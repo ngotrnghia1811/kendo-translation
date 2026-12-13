@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ADMIN_CARD_TEXT, ADMIN_ITEMS, BLOG_ITEM, MONITOR_ITEMS, type MenuItem } from "@/lib/band-rules";
+import { ADMIN_BOOKS_ITEM, ADMIN_CARD_TEXT, ADMIN_ITEMS, BLOG_ITEM, LOCAL_ADMIN_ITEMS, type MenuItem } from "@/lib/band-rules";
 import { withWaitingCount } from "@/lib/waiting-readers-rules";
 
 // Unit VW144 step a (plan item P73, Q-A 3:192.2 "Both": the Admin button opens a menu and its first line "Admin home" opens a page with a card per item).
@@ -11,6 +11,7 @@ const MONITOR_TEXT: Record<string, string> = {
   "/settings/run": "The Run settings of the books.",
   "/json": "The JSON viewer.",
   "/monitor/issues": "The visual issues that were saved on this Mac.",
+  [ADMIN_BOOKS_ITEM.href]: "Open a translated book to readers, or close it.",
   [BLOG_ITEM.href]: "The MAC-RAG blog as a local preview. It is not published.",
 };
 
@@ -39,7 +40,7 @@ export default function AdminHome({ monitor, waiting }: { monitor: boolean; wait
       {monitor ? (
         <>
           <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted">Monitor (this Mac only)</h2>
-          <Cards items={[...MONITOR_ITEMS, BLOG_ITEM]} text={MONITOR_TEXT} />
+          <Cards items={LOCAL_ADMIN_ITEMS} text={MONITOR_TEXT} />
         </>
       ) : null}
     </div>

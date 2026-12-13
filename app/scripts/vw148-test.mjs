@@ -199,10 +199,10 @@ try {
       await w("blog/index.html", html);
     }
   });
-  await check("only Admin Monitor navigation gets a seventh item", () => {
+  await check("only Admin Monitor navigation has eight items", () => {
     const groups = adminMenuGroups(true);
     assert.equal(groups[2].title, "Monitor (this Mac only)");
-    assert.equal(groups[2].items.length, 7);
+    assert.equal(groups[2].items.length, 8);
     assert.deepEqual(groups[2].items.at(-1), { href: "/admin/blog", label: "Blog preview" });
     assert.equal(adminMenuGroups(false).length, 2);
     assert.equal(MONITOR_ITEMS.length, 6);

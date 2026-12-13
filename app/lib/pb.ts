@@ -363,6 +363,12 @@ function openOf(rec: J): ReaderOpen {
   return { source: rec.source === "book-store" ? "book-store" : "pilot-run", book: String(rec.book), runId: String(rec.run_id) };
 }
 
+/** The opened runs of all books in one source. */
+export async function listOpensOfSource(token: string, source: OpenSource): Promise<ReaderOpen[]> {
+  const recs = await listAll(token, "reader_opens", { filter: `source=${q(source)}`, fields: "source,book,run_id" });
+  return recs.map(openOf);
+}
+
 /** The opened runs of one book. */
 export async function listOpensOfBook(token: string, source: OpenSource, book: string): Promise<ReaderOpen[]> {
   const recs = await listAll(token, "reader_opens", { filter: `source=${q(source)} && book=${q(book)}`, fields: "source,book,run_id" });

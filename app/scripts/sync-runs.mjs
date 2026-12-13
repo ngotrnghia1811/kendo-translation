@@ -49,6 +49,7 @@
 import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -99,6 +100,9 @@ Only --apply writes.
 Options:
   --url URL          PocketBase address. Default ${DEFAULT_URL}. Plain http is allowed for 127.0.0.1 and localhost only.
   --superuser EMAIL  Superuser email. Default: the env variable PB_SUPERUSER_EMAIL.
+  --opens-from URL   Read opens and run marks from this PocketBase instead of the target. Use a PocketBase origin.
+  --opens-superuser EMAIL  Source superuser email. Default: the env variable PB_OPENS_SUPERUSER_EMAIL.
+                     S2 asks for the source password after the target password. With a pipe, use two lines.
   --data DIR         Translator data folder. Default: translatorDataDir of viewer.config.json
                      (the file that the env variable VIEWER_CONFIG names, else app/viewer.config.json).
   --page ID          Sync this page only, for example mental_full/p014. Repeat the option for more pages.
@@ -148,6 +152,8 @@ Sizes are in MB (1 MB = 1,048,576 bytes).
 
 function parseArgs(argv) {
   const o = { url: DEFAULT_URL, superuser: process.env.PB_SUPERUSER_EMAIL ?? "", data: "", pages: [], list: "", apply: false, offline: false, help: false, webPages: "", v1Dir: "" };
+  o.opensFrom = "";
+  o.opensSuperuser = process.env.PB_OPENS_SUPERUSER_EMAIL ?? "";
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => {
@@ -157,6 +163,8 @@ function parseArgs(argv) {
     };
     if (a === "--url") o.url = value();
     else if (a === "--superuser") o.superuser = value();
+    else if (a === "--opens-from") o.opensFrom = value();
+    else if (a === "--opens-superuser") o.opensSuperuser = value();
     else if (a === "--data") o.data = value();
     else if (a === "--page") o.pages.push(value());
     else if (a === "--list") o.list = value();
@@ -245,7 +253,8 @@ function v1DirOf(o) {
 // ---------------------------------------------------------------- password
 
 /** Read the password without echo. A terminal gets a hidden prompt. A pipe gives one line from stdin. */
-function readPassword(label) {
+function readPassword(label, lines) {
+  if (lines) return lines.next().then(({ value }) => value ?? "");
   return new Promise((resolve, reject) => {
     const stdin = process.stdin;
     if (stdin.isTTY) {
@@ -294,9 +303,10 @@ function readPassword(label) {
 // ---------------------------------------------------------------- PocketBase calls
 
 class Pb {
-  constructor(base) {
+  constructor(base, source = false) {
     this.base = base;
     this.token = "";
+    this.source = source;
   }
   async call(method, urlPath, body) {
     const headers = { Accept: "application/json" };
@@ -304,11 +314,12 @@ class Pb {
     if (this.token) headers.Authorization = this.token;
     let res;
     try {
-      res = await fetch(this.base + urlPath, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+      res = await fetch(this.base + urlPath, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(120000), ...(this.source ? { redirect: "error" } : {}) });
     } catch (e) {
       throw new Error(`PocketBase at ${this.base} is not reachable (${e?.cause?.code ?? e?.name ?? "network error"}).`);
     }
     const text = await res.text();
+    if (this.source && !res.ok) throw new Error(`Opens source request failed (HTTP ${res.status}).`);
     let data = {};
     try {
       data = text ? JSON.parse(text) : {};
@@ -686,6 +697,17 @@ if (o.help) {
 }
 if (o.apply && o.offline) fail("--apply needs the server. Do not use --apply with --offline.");
 const base = checkUrl(o.url);
+let opensBase = "";
+if (o.opensFrom) {
+  const sourceUrl = new URL(checkUrl(o.opensFrom));
+  if (sourceUrl.username || sourceUrl.password || sourceUrl.pathname !== "/" || sourceUrl.search || sourceUrl.hash) {
+    fail("The opens source URL must name the PocketBase origin without credentials, a path, a query, or a fragment.");
+  }
+  if (sourceUrl.href === new URL(base).href) console.log(`The opens source is the target (${base}). S2 uses the target.`);
+  else opensBase = sourceUrl.origin;
+}
+if (opensBase && !o.opensSuperuser) fail("Name the source superuser with --opens-superuser EMAIL or the env variable PB_OPENS_SUPERUSER_EMAIL.");
+if (opensBase && o.offline) fail("The opens source needs a server connection. Do not use --opens-from with --offline.");
 const dataDir = await dataDirOf(o);
 for (const p of o.pages) if (!PAGE_ID_RULE.test(p)) fail(`Bad page ID ${JSON.stringify(p)}. Use the form mental_full/p014.`);
 const filter = new Set(o.pages);
@@ -823,6 +845,8 @@ const fmt = (n) => Number(n).toLocaleString("en-US");
 
 // 3. Compare with the server.
 const pb = new Pb(base);
+const opensPb = opensBase ? new Pb(opensBase, true) : pb;
+let sourceLists = "";
 let serverRuns = null;
 let serverItems = null;
 let serverChapters = null;
@@ -839,7 +863,9 @@ let sysOwn = null; // its own_translations records: "pageId|groupKey" -> record
 let serverVersions = null; // reader_versions: page ID -> record
 if (!o.offline) {
   if (!o.superuser) fail("Name the superuser with --superuser EMAIL or the env variable PB_SUPERUSER_EMAIL.");
-  let password = await readPassword(`Password for ${o.superuser}: `);
+  const input = opensBase && !process.stdin.isTTY ? createInterface({ input: process.stdin, crlfDelay: Infinity }) : null;
+  const lines = input?.[Symbol.asyncIterator]();
+  let password = await readPassword(`Password for ${o.superuser}: `, lines);
   try {
     await pb.signIn(o.superuser, password);
   } catch (e) {
@@ -847,6 +873,16 @@ if (!o.offline) {
     process.exit(1);
   }
   password = "";
+  if (opensBase) {
+    password = await readPassword(`Source password for ${o.opensSuperuser}: `, lines);
+    input?.close();
+    try {
+      await opensPb.signIn(o.opensSuperuser, password);
+    } catch {
+      fail("Source superuser sign-in failed.");
+    }
+    password = "";
+  }
   try {
     const col = await pb.call("GET", "/api/collections/page_runs");
     const names = new Set((col.fields ?? []).map((f) => f.name));
@@ -874,7 +910,15 @@ if (!o.offline) {
       console.error("Warning: " + text + " The dry run goes on, and every record counts as different.");
     }
     serverReader = new Map((await pb.listAll("reader_pages")).map((r) => [String(r.page_id), r]));
-    marks = new Map((await pb.listAll("run_marks")).map((r) => [String(r.page_id), String(r.run_id)]));
+    if (opensBase) {
+      try {
+        await pb.call("GET", "/api/collections/run_marks");
+      } catch {
+        fail("Collection run_marks is missing on the target.");
+      }
+    }
+    const markRows = await opensPb.listAll("run_marks");
+    marks = new Map(markRows.map((r) => [String(r.page_id), String(r.run_id)]));
     // Unit RT73a: the system account of the web articles, its copy of the kendojidai.com text, and the chosen versions.
     const ownFields = new Set(((await pb.call("GET", "/api/collections/own_translations")).fields ?? []).map((f) => f.name));
     if (webAll.length > 0 && !ownFields.has("facts")) {
@@ -889,7 +933,9 @@ if (!o.offline) {
     } catch {
       fail("Collection reader_opens is missing. Restart PocketBase so that migration 1793300012 runs.");
     }
-    openSet = new Set((await pb.listAll("reader_opens")).map((r) => openKey(String(r.source), String(r.book), String(r.run_id))));
+    const openRows = await opensPb.listAll("reader_opens");
+    openSet = new Set(openRows.map((r) => openKey(String(r.source), String(r.book), String(r.run_id))));
+    if (opensBase) sourceLists = `Opens and run marks come from ${opensBase} (${openRows.length} opens, ${markRows.length} marks). The lists of ${base} are not used.`;
     // Unit VW77e (Q-A 3:10.5 R3): the collection book_toc. --apply stops without it. A dry run warns and shows the ToC rows as not compared.
     try {
       await pb.call("GET", `/api/collections/${TOC_COLLECTION}`);
@@ -1182,6 +1228,7 @@ const itemPlan = items.map((it) => {
 const total = selected.reduce((s, x) => s + x.bytes, 0);
 console.log(`Mode: ${o.apply ? "APPLY (writes to the server)" : "DRY RUN (writes nothing)"}`);
 console.log(`Server: ${base}${o.offline ? " (offline, not compared)" : ""}`);
+if (sourceLists && !o.apply) console.log(sourceLists);
 console.log(`Data: ${dataDir}`);
 console.log(`Selection: ${filtered ? `${filter.size} page ID(s) from --page and --list` : "all pages with a finished run"}`);
 console.log(`Metadata file: ${meta.source}`);
