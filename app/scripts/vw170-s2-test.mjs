@@ -64,6 +64,13 @@ export async function testS2(check = null) {
   let sourceRedirect = false;
   let targetMissing = "";
   let echoFailure = false;
+  let scoped = false;
+  const writes = [];
+  const catalogWrites = [];
+  const neighbor = `${book}_next`;
+  const stored = (id, item_id, n, run_id = oldRun) => ({ id, item_id, n, run_id, page_id: `${item_id}/p00${n}` });
+  const remote = [stored("keep", book, 2), stored("remove", book, 3, newRun), stored("neighbor", neighbor, 3, newRun),
+    { ...stored("mismatch", neighbor, 4), page_id: `${book}/p004` }, stored("update", book, 1, newRun)];
   const openRows = (runIds) => runIds.map((run_id) => ({ source: "book-store", book, run_id }));
   const reply = (res, code, value) => res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify(value));
   const serve = (i) => createServer(async (req, res) => {
@@ -82,13 +89,27 @@ export async function testS2(check = null) {
       if (i && echoFailure) return reply(res, 400, { message: password, data: { token: { message: token } } });
       return reply(res, 200, { token });
     }
-    if (method !== "GET" || req.headers.authorization !== token) return reply(res, 405, {});
+    if (req.headers.authorization !== token) return reply(res, 405, {});
+    if (method !== "GET") {
+      if (i || !scoped) return reply(res, 405, {});
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const row = body ? JSON.parse(body) : null;
+      const knownCatalog = path === `${records("catalog_items")}/catalog`;
+      if (path.startsWith(records("catalog_items"))) catalogWrites.push(row);
+      writes.push([method, path, row?.page_id ?? row?.item_id ?? row?.chapter ?? row?.book ?? row?.slug ?? (knownCatalog ? book : null), row?.run_id ?? row?.translated?.en ?? null]);
+      return reply(res, 200, { id: "created" });
+    }
     const pathname = path.split("?")[0];
     const [, , , collection, type] = pathname.split("/");
     if (!i && collection === targetMissing) return reply(res, 404, {});
     if (type !== "records") return reply(res, 200, { fields: (fields[collection] ?? []).map((name) => ({ name })) });
     const items = collection === "reader_opens" ? openRows(i ? [oldBookRun, newBookRun] : [newBookRun])
-      : collection === "run_marks" ? [{ page_id: page, run_id: i ? oldRun : newRun }] : [];
+      : collection === "run_marks" ? [{ page_id: page, run_id: i ? oldRun : newRun }]
+      : scoped && collection === "reader_pages" ? remote
+      : scoped && collection === "catalog_items" ? [{ id: "catalog", item_id: book, kind: "book", title_en: "Published title", translated: { en: [1, 2, 3] } }]
+      : scoped && collection === "page_runs" ? [{ id: "snap", page_id: page, item_id: book, run_id: oldRun }]
+      : scoped && collection === "reader_versions" ? [{ page_id: `${book}/p003` }] : [];
     return reply(res, 200, { totalPages: 1, items });
   });
   const servers = [serve(0), serve(1)];
@@ -100,6 +121,8 @@ export async function testS2(check = null) {
   const fromSource = ["--opens-from", source, "--opens-superuser", admins[1]];
   const run = (extra = [], { env = {}, input = targetPass, args = normalArgs } = {}) => new Promise((resolve, reject) => {
     calls.forEach((rows) => { rows.length = 0; });
+    writes.length = 0;
+    catalogWrites.length = 0;
     authFailures.fill(false);
     const child = spawn(process.execPath, [script, ...args, ...extra], {
       cwd: appDir, env: { PATH: process.env.PATH, TMPDIR: tmp, LANG: "C", ...env },
@@ -229,6 +252,70 @@ export async function testS2(check = null) {
         checkSourceCalls(calls[1]);
       } finally { echoFailure = false; }
     });
+    await runCheck("S2 rejects invalid, unknown, and conflicting book names before sign-in", async () => {
+      const cases = [
+        [["--book"], /needs a value/], [["--book", ""], /Bad book name/], [["--book", "../outside"], /Bad book name/],
+        [["--book", "book..other"], /Bad book name/], [["--book", "fixture"], /not found in the local data/],
+        [["--book", "FIXTURE_BOOK"], /not found in the local data/], [["--book", book, "--book", book], /only once/],
+        [["--book", book, "--page", page], /--page or --list/], [["--list", "", "--book", book], /--page or --list/],
+      ];
+      for (const [extra, message] of cases) {
+        const r = await run(["--apply", ...extra]);
+        assert.equal(r.status, 2);
+        assert.match(r.stderr, message);
+        assert.equal(calls[0].length + calls[1].length, 0);
+      }
+    });
+    await runCheck("S2 dry run and apply plan only exact-book changes", async () => {
+      scoped = true;
+      const save = async (rel, text) => {
+        const file = join(dir, rel);
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, text);
+      };
+      const jl = (...rows) => rows.map((r) => JSON.stringify(r)).join("\n");
+      const web = "abc01234";
+      const pilot = `pilot-run/${neighbor}_p001/${newRun}`;
+      await save(`${pilot}/summary.json`, JSON.stringify({ qa: { QA_3: { verdict: "PASS" } } }));
+      await save(`${pilot}/results/TS_3.json`, "{}");
+      await save(`${pilot}/results/ED_3.json`, "{}");
+      await save(`book-store/${neighbor}/status.json`, JSON.stringify({ run_id: "2026-11-04T00:15:00-08:00" }));
+      await save(`book-store/${book}/archive/${oldBookRun}/pages/p002.json`, JSON.stringify({ page_id: `${book}/p002`, accepted: true, verdict: "FAIL", folder: `pilot-run/${book}_p002/${oldRun}` }));
+      await save("pilot-sample/book-slugs.json", JSON.stringify({ books: [book, neighbor, "empty_book"].map((slug) => ({ slug, pages: 10 })) }));
+      await save("item-metadata/items.filled.jsonl", jl({ item_id: book, kind: "book" }, { item_id: neighbor, kind: "book" }, { item_id: web, kind: "web-article" }));
+      await save("item-metadata/magazine-chapters.jsonl", jl({ chapter: "fixture_chapter", book: neighbor }));
+      await save("item-metadata/book-toc.jsonl", jl({ book: neighbor, order: 1, level: 1, title_ja: "A title" }));
+      await save("item-metadata/web-pages.jsonl", jl({ item_id: web, page_id: `${web}/p001`, n: 1, ja_rows: [], human_rows: [{ text: "Fixture text" }] }));
+      await save(`v1/${neighbor}/page_001.md`, "Fixture V1 text");
+      const extra = [...fromSource, "--book", book];
+      const dry = await run(extra, both());
+      assert.equal(dry.status, 0, dry.stderr);
+      assert.equal(writes.length, 0);
+      assert.ok(calls[0].slice(1).every(({ method }) => method === "GET"));
+      checkSourceCalls(calls[1]);
+      assert.ok(dry.stdout.includes(`Selection: one book (${book})`));
+      assert.ok(dry.stdout.includes(`${book} | Published title | 2 | update`));
+      assert.ok(dry.stdout.includes(`reader_pages | ${page} | ${oldRun} | run mark (open) |`));
+      assert.ok(dry.stdout.includes(`reader_pages | ${book}/p003 | ${newRun} | remove agent text (run not open)`));
+      assert.ok(!dry.stdout.includes(neighbor));
+      const apply = await run([...extra, "--apply"], both());
+      assert.equal(apply.status, 0, apply.stderr);
+      checkSourceCalls(calls[1]);
+      assert.deepEqual(writes, [
+        ["PATCH", `${records("page_runs")}/snap`, page, oldRun],
+        ["POST", records("page_runs"), page, newRun],
+        ["PATCH", `${records("catalog_items")}/catalog`, book, [1, 2]],
+        ["PATCH", `${records("reader_pages")}/update`, page, oldRun],
+        ["DELETE", `${records("reader_pages")}/remove`, null, null],
+      ]);
+      assert.deepEqual(catalogWrites, [{ translated: { en: [1, 2] } }]);
+      console.log(`Scoped target write trace: ${JSON.stringify(writes)}`);
+      const empty = await run([...fromSource, "--book", "empty_book", "--apply"], both());
+      assert.equal(empty.status, 0, empty.stderr);
+      assert.deepEqual(writes, [["POST", records("catalog_items"), "empty_book", []]]);
+      assert.equal(catalogWrites[0].kind, "book");
+      assert.ok(values.every((value) => ![dry, apply, empty].some((r) => (r.stdout + r.stderr).includes(value))), "S2 exposed a fixture credential");
+    });
   } finally {
     await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
   }
@@ -236,5 +323,5 @@ export async function testS2(check = null) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await testS2();
-  console.log("S2 dry-run stubs closed. 13 checks passed.");
+  console.log("S2 fixture stubs closed. 15 checks passed.");
 }

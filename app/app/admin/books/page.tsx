@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
 import AdminBooksRow from "@/components/AdminBooksRow";
+import LiveAdminBooks from "@/components/LiveAdminBooks";
 import { ADMIN_BOOKS_ITEM } from "@/lib/band-rules";
 import { BOOK_RUN_SOURCE } from "@/lib/book-run-rules";
 import { loadMonitor } from "@/lib/book-status";
 import { groupRows, groupShows, progressText, summarize } from "@/lib/book-status-rules";
 import { requireAdmin } from "@/lib/htv-session";
-import { requireMonitor } from "@/lib/monitor";
-import { listOpensOfSource } from "@/lib/pb";
+import { monitorEnabled } from "@/lib/monitor";
+import { listOpensOfSource, loadLiveAdminBooks } from "@/lib/pb";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: ADMIN_BOOKS_ITEM.label };
 
 export default async function AdminBooksPage() {
-  await requireMonitor();
   const session = await requireAdmin(ADMIN_BOOKS_ITEM.href);
   if ("down" in session) return <p role="alert" className="text-red-700">{session.down}</p>;
+  if (!(await monitorEnabled())) return <LiveAdminBooks books={await loadLiveAdminBooks(session.token)} />;
 
   const data = await loadMonitor();
   const opens = data.ok ? await listOpensOfSource(session.token, BOOK_RUN_SOURCE).catch(() => null) : null;

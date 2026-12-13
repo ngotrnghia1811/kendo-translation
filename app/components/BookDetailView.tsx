@@ -32,6 +32,7 @@ import { listKindWord } from "@/lib/run-view-words";
 import StateLabel from "./StateLabel";
 import RowButtons from "./RowButtons";
 import BookRunsTable from "./BookRunsTable";
+import BookUploadCommands from "./BookUploadCommands";
 import { useLive } from "./useLive";
 import { BookRunWatch } from "./RunStoreParts"; // unit VW85 (Q-A 3:26.3)
 // Unit VW99 (Q-A 3:27.3): the tabs, and the step tree and the training monitor of the book run in their tabs.
@@ -443,6 +444,7 @@ export default function BookDetailView({ initial, settings = null, vectorMapHref
                 <Section part="runs" title={`Runs (${data.runs.length})`}>
                   {data.runs.length === 0 ? <p className="text-sm text-muted">{NO_RUNS_TEXT}</p> : <BookRunsTable slug={slug} runs={data.runs} title={named ? row.title : null} />}
                 </Section>
+                <BookUploadCommands slug={slug} />
               </>
             ) : null}
             {open === "steps" ? (

@@ -62,7 +62,7 @@ const { isTranslatedPage } = await import("../lib/reader-translated.ts");
 const { SEARCH_COLUMN_MAX, searchColumns } = await import("../lib/reader-search.ts");
 const { hasAgentRecord, WEB_RUN_ID, WEB_SYSTEM_EMAIL, WEB_SYSTEM_NAME, WEB_VERSION } = await import("../lib/reader-web.ts");
 const { openKey, PILOT_SOURCE } = await import("../lib/reader-opens-rule.ts");
-const { BOOK_RUN_SOURCE, pickReaderCandidate, pointerTakesPage, pageRunNameOf } = await import("../lib/book-run-rules.ts");
+const { BOOK_RUN_SOURCE, isBookStoreName, pickReaderCandidate, pointerTakesPage, pageRunNameOf } = await import("../lib/book-run-rules.ts");
 const { listBookStoreBooks, passCounts, readBookRuns } = await import("../lib/book-runs.ts");
 const { TOC_COLLECTION, tocRecordEqual, tocRecordOf } = await import("../lib/reader-toc.ts");
 const { CROSS_PAGE_FROM_REL, CROSS_PAGE_REL, crossPageForReader } = await import("../lib/cross-page-reader.ts");
@@ -107,13 +107,15 @@ Options:
                      (the file that the env variable VIEWER_CONFIG names, else app/viewer.config.json).
   --page ID          Sync this page only, for example mental_full/p014. Repeat the option for more pages.
   --list PATH        Sync the pages of a list: a folder with list.json (key pages), a .json file, or a text file with one page ID per line.
+  --book NAME        Sync one exact book slug. Do not use it with --page or --list.
   --apply            Write to PocketBase. Without it the command writes nothing.
   --offline          Dry run without sign-in. It skips the compare with the server.
   --web-pages FILE   Page file of the web articles. Default: <data>/item-metadata/web-pages.jsonl (made by data/scripts/web_pages.py in the Translator folder).
   --v1-dir DIR       Folder of the v1 md files (unit VW104): one subfolder for each work, with the files page_NNN.md. Default: the env variable VIEWER_V1_DIR, else ${V1_DEFAULT_DIR} from the app folder.
   --help             Show this text.
 
-Without --page and --list the command syncs every page with a finished run.
+With --book the command syncs only that book's page runs, Reader pages and catalog row. It skips the magazine, book ToC, web and v1 jobs.
+Without --book, --page or --list the command syncs every page with a finished run. The jobs below describe the mode without --book.
 The collection magazine_chapters always gets all rows of item-metadata/magazine-chapters.jsonl (the month headings of the book screen).
 The collection book_toc always gets all rows of item-metadata/book-toc.jsonl (unit VW77e: the table of contents of 23 books, 1,181 rows, for the book folds of the Reader dashboard /read).
 S2 creates and updates book_toc records. It never deletes one. A damaged row is skipped with one line "Warning: ...". Migration 1793300013 adds book_toc. Without it, --apply stops and a dry run prints a warning.
@@ -151,7 +153,8 @@ Sizes are in MB (1 MB = 1,048,576 bytes).
 // ---------------------------------------------------------------- options
 
 function parseArgs(argv) {
-  const o = { url: DEFAULT_URL, superuser: process.env.PB_SUPERUSER_EMAIL ?? "", data: "", pages: [], list: "", apply: false, offline: false, help: false, webPages: "", v1Dir: "" };
+  const o = { url: DEFAULT_URL, superuser: process.env.PB_SUPERUSER_EMAIL ?? "", data: "", pages: [], list: "", book: null, apply: false, offline: false, help: false, webPages: "", v1Dir: "" };
+  let hasList = false;
   o.opensFrom = "";
   o.opensSuperuser = process.env.PB_OPENS_SUPERUSER_EMAIL ?? "";
   for (let i = 0; i < argv.length; i++) {
@@ -167,7 +170,11 @@ function parseArgs(argv) {
     else if (a === "--opens-superuser") o.opensSuperuser = value();
     else if (a === "--data") o.data = value();
     else if (a === "--page") o.pages.push(value());
-    else if (a === "--list") o.list = value();
+    else if (a === "--list") { hasList = true; o.list = value(); }
+    else if (a === "--book") {
+      if (o.book !== null) fail("Use --book only once.");
+      o.book = value();
+    }
     else if (a === "--web-pages") o.webPages = value();
     else if (a === "--v1-dir") o.v1Dir = value();
     else if (a === "--apply") o.apply = true;
@@ -175,6 +182,7 @@ function parseArgs(argv) {
     else if (a === "--help" || a === "-h") o.help = true;
     else fail(`Unknown option ${a}. Run with --help.`);
   }
+  if (o.book !== null && (o.pages.length || hasList)) fail("Do not use --book with --page or --list.");
   return o;
 }
 
@@ -695,6 +703,9 @@ if (o.help) {
   process.stdout.write(HELP);
   process.exit(0);
 }
+const onlyBook = o.book !== null;
+if (onlyBook && !isBookStoreName(o.book)) fail("Bad book name. Use one exact book slug, for example mental_full.");
+const inBook = (pageId) => PAGE_ID_RULE.test(pageId) && pageId.split("/")[0] === o.book;
 if (o.apply && o.offline) fail("--apply needs the server. Do not use --apply with --offline.");
 const base = checkUrl(o.url);
 let opensBase = "";
@@ -713,14 +724,21 @@ for (const p of o.pages) if (!PAGE_ID_RULE.test(p)) fail(`Bad page ID ${JSON.str
 const filter = new Set(o.pages);
 if (o.list) for (const p of await readListPages(o.list)) filter.add(p);
 const filtered = filter.size > 0;
-if (!(await listDir(path.join(dataDir, PILOT))).length) fail(`No run folders in ${path.join(dataDir, PILOT)}.`);
+const pilotDirs = await listDir(path.join(dataDir, PILOT));
+if (!onlyBook && !pilotDirs.length) fail(`No run folders in ${path.join(dataDir, PILOT)}.`);
 
 // 1. All finished runs of all pages (the full local set), then the selected ones.
-const folders = (await listDir(path.join(dataDir, PILOT))).filter((n) => SEGMENT_RULE.test(n) && folderToPageId(n));
+const folders = pilotDirs.filter((n) => SEGMENT_RULE.test(n) && folderToPageId(n));
+const bookSlugs = await loadBookSlugs(dataDir);
+const storeBooks = await listBookStoreBooks(dataDir);
+if (onlyBook && !bookSlugs.has(o.book) && !storeBooks.includes(o.book) && !folders.some((n) => folderToPageId(n).slug === o.book)) {
+  fail(`Book ${o.book} was not found in the local data.`);
+}
 const localAll = new Map(); // "pageId|runId" -> { pageId, slug, folder, run, summary, dir }
 const runsOfPage = new Map();
 for (const folder of folders) {
   const parsed = folderToPageId(folder);
+  if (onlyBook && parsed.slug !== o.book) continue;
   const pageId = `${parsed.slug}/${parsed.page}`;
   const found = await finishedRunsOf(dataDir, folder);
   runsOfPage.set(pageId, found.length);
@@ -739,6 +757,7 @@ selected.sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : a.
 const termbase = parseTermbase((await readTextFile(path.join(dataDir, "termbase/termbase.draft.jsonl"))) ?? "");
 if (termbase.size === 0) console.error("Warning: the termbase file is missing or empty. The snapshots hold no term entries.");
 const meta = await loadMetadata(dataDir);
+if (onlyBook && ["web-article", "web-capture"].includes(meta.map.get(o.book)?.kind)) fail(`Book ${o.book} is a web item. Use a book slug.`);
 const items = [];
 const problems = [];
 for (const x of selected) {
@@ -773,21 +792,20 @@ for (const x of selected) {
   if (snapshot.snapshot_format !== SNAPSHOT_FORMAT) problems.push(`${x.pageId} run ${x.run.runId}: snapshot_format is missing.`);
   if (bytes >= SNAPSHOT_LIMIT) problems.push(`${x.pageId} run ${x.run.runId}: the snapshot has ${mb(bytes)}. The limit is 5 MB.`);
 }
-const bookSlugs = await loadBookSlugs(dataDir);
-if (bookSlugs.size === 0) console.error("Warning: pilot-sample/book-slugs.json is missing or empty. catalog_items gets the metadata rows and the items of the selected runs.");
-for (const c of meta.clashes) problems.push(`Two metadata rows have one slug: ${c}.`);
+if (!onlyBook && bookSlugs.size === 0) console.error("Warning: pilot-sample/book-slugs.json is missing or empty. catalog_items gets the metadata rows and the items of the selected runs.");
+for (const c of meta.clashes) if (!onlyBook || c.startsWith(`${o.book}: `)) problems.push(`Two metadata rows have one slug: ${c}.`);
 // Unit RC4 (round 69 answer 7): every row of the metadata file (347), the 36 folders, and the item of each selected run. The body comes after the reader plan (it needs the translated pages).
-const slugs = [...new Set([...meta.map.keys(), ...bookSlugs.keys(), ...selected.map((x) => x.slug)])].sort();
-const placements = await loadPlacements(dataDir);
+const slugs = onlyBook ? [o.book] : [...new Set([...meta.map.keys(), ...bookSlugs.keys(), ...selected.map((x) => x.slug)])].sort();
+const placements = onlyBook ? { stamps: new Map(), changed: [] } : await loadPlacements(dataDir);
 for (const slug of slugs) {
   const row = meta.map.get(slug) ?? null;
   items.push({ slug, row, folderPages: bookSlugs.get(slug) ?? 0, placement: placementOf(row, placements.stamps) });
 }
 
-const chapters = await loadChapters(dataDir);
+const chapters = onlyBook ? [] : await loadChapters(dataDir);
 
 // 2a. The table of contents of the books (unit VW77e part 1, Q-A 3:10.5 R3). The collection book_toc always gets all usable rows of book-toc.jsonl.
-const tocLoad = await loadBookToc(dataDir);
+const tocLoad = onlyBook ? { records: [], fileFound: true, skipped: [] } : await loadBookToc(dataDir);
 const tocRecords = tocLoad.records;
 if (!tocLoad.fileFound) console.error("Warning: item-metadata/book-toc.jsonl is missing. The collection book_toc gets no rows.");
 for (const s of tocLoad.skipped) console.error(`Warning: book-toc.jsonl ${s}. The row is skipped.`);
@@ -795,7 +813,7 @@ for (const s of tocLoad.skipped) console.error(`Warning: book-toc.jsonl ${s}. Th
 // 2a1. The v1 placeholder (unit VW104, Q-A 3:44.4, 3:45.2, 3:45.3). The collection v1_placeholders always gets one record for each md file of the v1 folder.
 // The records come from lib/v1-placeholder-sync.ts. The text goes into no search column, no count, and not into catalog_items.translated.
 const v1Dir = v1DirOf(o);
-const v1Load = await loadV1Records(v1Dir);
+const v1Load = onlyBook ? { records: [], dirFound: true, warnings: [], works: 0, bytes: 0 } : await loadV1Records(v1Dir);
 const v1Records = v1Load.records;
 if (!v1Load.dirFound) console.error(`Warning: the v1 folder ${v1Dir} does not exist or cannot be read. The collection ${V1_COLLECTION} gets no records.`);
 for (const w of v1Load.warnings) console.error(`Warning: v1 md ${w}`);
@@ -804,7 +822,7 @@ for (const w of v1Load.warnings) console.error(`Warning: v1 md ${w}`);
 // D4: readBookRuns looks in the book folder (current run), archive/<run ID folder>/ and agent-phase-3/.
 const bookRuns = [];
 const bookWarnings = [];
-for (const book of await listBookStoreBooks(dataDir)) {
+for (const book of storeBooks.filter((book) => !onlyBook || book === o.book)) {
   const found = await readBookRuns(dataDir, book);
   bookRuns.push(...found.runs);
   for (const d of found.duplicates) bookWarnings.push(`${book}: the run ID ${d.runId} appears twice. The copy in ${d.place} is ignored.`);
@@ -814,7 +832,7 @@ for (const book of await listBookStoreBooks(dataDir)) {
 // 2b. Web articles (unit RT73a, round 73; VISION-viewer 15.26.3 and 15.26.13). The page file of the Translator holds one line for each A4 page.
 const webFile = o.webPages ? path.resolve(o.webPages) : path.join(dataDir, "item-metadata/web-pages.jsonl");
 const webAll = [];
-{
+if (!onlyBook) {
   const text = await readTextFile(webFile);
   if (text === null) console.error(`Warning: the page file ${webFile} is missing. The web articles get no pages. Run python3 -B data/scripts/web_pages.py in the Translator folder.`);
   else {
@@ -891,7 +909,7 @@ if (!o.offline) {
     serverRuns = new Map((await pb.listAll("page_runs")).map((r) => [`${r.page_id}|${r.run_id}`, r]));
     serverItems = new Map((await pb.listAll("catalog_items")).map((r) => [String(r.item_id), r]));
     const catalogFields = new Set(((await pb.call("GET", "/api/collections/catalog_items")).fields ?? []).map((f) => f.name));
-    serverChapters = new Map((await pb.listAll("magazine_chapters")).map((r) => [String(r.chapter), r]));
+    if (!onlyBook) serverChapters = new Map((await pb.listAll("magazine_chapters")).map((r) => [String(r.chapter), r]));
     // Unit RC1 (round 63): reader_pages, the run marks, and the agree ticks.
     try {
       await pb.call("GET", "/api/collections/reader_pages");
@@ -937,38 +955,40 @@ if (!o.offline) {
     openSet = new Set(openRows.map((r) => openKey(String(r.source), String(r.book), String(r.run_id))));
     if (opensBase) sourceLists = `Opens and run marks come from ${opensBase} (${openRows.length} opens, ${markRows.length} marks). The lists of ${base} are not used.`;
     // Unit VW77e (Q-A 3:10.5 R3): the collection book_toc. --apply stops without it. A dry run warns and shows the ToC rows as not compared.
-    try {
-      await pb.call("GET", `/api/collections/${TOC_COLLECTION}`);
-    } catch {
-      tocMissing = true;
-      const text = `Collection ${TOC_COLLECTION} is missing. Restart PocketBase so that migration 1793300013 runs.`;
-      if (o.apply) fail(text);
-      console.error("Warning: " + text + " The dry run goes on, and the ToC rows count as not compared.");
-    }
-    if (!tocMissing) serverToc = new Map((await pb.listAll(TOC_COLLECTION, { perPage: 500 })).map((r) => [`${r.book}|${r.order}`, r]));
-    // Unit VW104 (Q-A 3:45.2): the collection v1_placeholders. --apply stops without it. A dry run warns and shows the v1 pages as not compared.
-    // S2 reads the fields that it compares (no md text), 500 records for each call.
-    try {
-      await pb.call("GET", `/api/collections/${V1_COLLECTION}`);
-    } catch {
-      v1Missing = true;
-      const text = `Collection ${V1_COLLECTION} is missing. Restart PocketBase so that migration 1793300016 runs.`;
-      if (o.apply) fail(text);
-      console.error("Warning: " + text + " The dry run goes on, and the v1 pages count as not compared.");
-    }
-    if (!v1Missing) {
-      serverV1 = new Map(
-        (await pb.listAll(V1_COLLECTION, { perPage: 500, fields: "id,slug,n,page_id,sha256" })).map((r) => [
-          v1Key(String(r.slug), Number(r.n)),
-          { id: String(r.id), slug: String(r.slug), n: Number(r.n), page_id: String(r.page_id ?? ""), sha256: String(r.sha256 ?? "") },
-        ]),
-      );
+    if (!onlyBook) {
+      try {
+        await pb.call("GET", `/api/collections/${TOC_COLLECTION}`);
+      } catch {
+        tocMissing = true;
+        const text = `Collection ${TOC_COLLECTION} is missing. Restart PocketBase so that migration 1793300013 runs.`;
+        if (o.apply) fail(text);
+        console.error("Warning: " + text + " The dry run goes on, and the ToC rows count as not compared.");
+      }
+      if (!tocMissing) serverToc = new Map((await pb.listAll(TOC_COLLECTION, { perPage: 500 })).map((r) => [`${r.book}|${r.order}`, r]));
+      // Unit VW104 (Q-A 3:45.2): the collection v1_placeholders. --apply stops without it. A dry run warns and shows the v1 pages as not compared.
+      // S2 reads the fields that it compares (no md text), 500 records for each call.
+      try {
+        await pb.call("GET", `/api/collections/${V1_COLLECTION}`);
+      } catch {
+        v1Missing = true;
+        const text = `Collection ${V1_COLLECTION} is missing. Restart PocketBase so that migration 1793300016 runs.`;
+        if (o.apply) fail(text);
+        console.error("Warning: " + text + " The dry run goes on, and the v1 pages count as not compared.");
+      }
+      if (!v1Missing) {
+        serverV1 = new Map(
+          (await pb.listAll(V1_COLLECTION, { perPage: 500, fields: "id,slug,n,page_id,sha256" })).map((r) => [
+            v1Key(String(r.slug), Number(r.n)),
+            { id: String(r.id), slug: String(r.slug), n: Number(r.n), page_id: String(r.page_id ?? ""), sha256: String(r.sha256 ?? "") },
+          ]),
+        );
+      }
     }
     const qs = (v) => JSON.stringify(String(v)); // a PocketBase filter text
     sysUser = (await pb.listAll("users", { filter: `email=${qs(WEB_SYSTEM_EMAIL)}`, fields: "id,email,disabled" }))[0] ?? null;
     ownRows = await pb.listAll("own_translations", sysUser ? { filter: `user!=${qs(sysUser.id)}` } : {});
     sysOwn = new Map();
-    if (sysUser) for (const r of await pb.listAll("own_translations", { filter: `user=${qs(sysUser.id)}`, perPage: 500, fields: "id,page_id,group_key,item_id,part,ja_text,text,version,facts" })) sysOwn.set(`${r.page_id}|${r.group_key}`, r);
+    if (!onlyBook && sysUser) for (const r of await pb.listAll("own_translations", { filter: `user=${qs(sysUser.id)}`, perPage: 500, fields: "id,page_id,group_key,item_id,part,ja_text,text,version,facts" })) sysOwn.set(`${r.page_id}|${r.group_key}`, r);
     serverVersions = new Map((await pb.listAll("reader_versions")).map((r) => [String(r.page_id), r]));
   } catch (e) {
     console.error("Error: " + e.message);
@@ -980,6 +1000,7 @@ const plan = selected.map((x) => {
   if (!serverRuns) return { x, action: "not compared" };
   const stored = serverRuns.get(`${x.pageId}|${x.run.runId}`);
   if (!stored) return { x, action: "create" };
+  if (onlyBook && stored.item_id !== o.book) fail(`The saved page run ${x.pageId} has a different book slug. No changes were made.`);
   return { x, action: runRecordEqual(stored, x.body) ? "unchanged" : "update", id: stored.id };
 });
 const chapterPlan = chapters.map((c) => {
@@ -999,7 +1020,7 @@ const tocServerOnly = serverToc ? [...serverToc.keys()].filter((k) => !tocKeys.h
 const v1Plan = planV1(v1Records, serverV1); // unit VW104: create a new page, update a changed page (SHA-256 or page ID), leave an equal page
 const v1ServerOnlyKeys = v1ServerOnly(v1Records, serverV1); // S2 never deletes a v1 page
 const serverOnly = serverRuns
-  ? [...serverRuns.values()].filter((r) => !localAll.has(`${r.page_id}|${r.run_id}`) && (!filtered || filter.has(String(r.page_id))))
+  ? [...serverRuns.values()].filter((r) => !localAll.has(`${r.page_id}|${r.run_id}`) && (!filtered || filter.has(String(r.page_id))) && (!onlyBook || (r.item_id === o.book && inBook(r.page_id))))
   : [];
 
 // 3b. reader_pages: the shown run of each selected page (unit RT74, round 75 answer 3). Only an open run can show. The run mark of the admin wins if that run is open.
@@ -1035,6 +1056,7 @@ for (const run of bookRuns) {
   const open = run.runId !== null && (openSet === null || openSet.has(openKey(BOOK_RUN_SOURCE, run.book, run.runId)));
   const rep = { run, open, pass: 0, fail: 0, other: 0, used: 0, outside: 0, lost: [] };
   for (const p of run.pointers) {
+    if (onlyBook && !inBook(p.pageId)) continue;
     if (!pointerTakesPage(p)) {
       rep.other++;
       continue;
@@ -1120,6 +1142,7 @@ for (const [pageId, xs] of [...runsByPage].sort((a, b) => (a[0] < b[0] ? -1 : 1)
   // A search column that reaches the limit was cut. The text after the cut is not searchable. The report lists such pages.
   for (const f of ["search_ja", "search_en"]) if (body[f].length >= SEARCH_COLUMN_MAX) searchCut.push(`${pageId} ${f}`);
   const stored = serverReader?.get(pageId);
+  if (onlyBook && stored && stored.item_id !== o.book) fail(`The saved Reader page ${pageId} has a different book slug. No changes were made.`);
   const action = !serverReader ? "not compared" : !stored ? "create" : readerRecordEqual(stored, body) ? "unchanged" : "update";
   readerPlan.push({ pageId, x: pick, why, body, bytes, action, id: stored?.id });
 }
@@ -1132,6 +1155,7 @@ const readerServerOnly = [];
 if (serverReader) {
   for (const [id, rec] of serverReader) {
     if (readerPlanned.has(id) || webById.has(id) || (filtered && !filter.has(id))) continue;
+    if (onlyBook && (rec.item_id !== o.book || !inBook(id))) continue;
     const agent = hasAgentRecord(rec);
     if (agent && (runsByPage.has(id) || !isStoredOpen(id, String(rec.item_id), String(rec.run_id)))) readerRemove.push({ pageId: id, id: rec.id, runId: String(rec.run_id) });
     else readerServerOnly.push(id);
@@ -1211,8 +1235,14 @@ const planned = new Set([...readerPlan, ...webReaderPlan].map((p) => p.pageId));
 for (const p of readerPlan) countTranslated(p.body, hasAgentRecord(p.body), humanPages.has(p.pageId));
 for (const p of webReaderPlan) countTranslated(p.body, false, humanPages.has(p.pageId));
 const removedIds = new Set(readerRemove.map((r) => r.pageId));
-if (serverReader) for (const [id, rec] of serverReader) if (!planned.has(id)) countTranslated(rec, hasAgentRecord(rec) && !removedIds.has(id), humanPages.has(id));
-for (const it of items) it.body = catalogBody(it.slug, it.row, it.folderPages, [...(translatedBy.get(it.slug) ?? [])].sort((a, b) => a - b), it.placement, webPageCount.get(it.slug) ?? 0);
+if (serverReader) for (const [id, rec] of serverReader) {
+  if (planned.has(id) || (onlyBook && (rec.item_id !== o.book || !inBook(id) || removedIds.has(id)))) continue;
+  countTranslated(rec, hasAgentRecord(rec) && !removedIds.has(id), humanPages.has(id));
+}
+for (const it of items) {
+  it.body = catalogBody(it.slug, it.row, it.folderPages, [...(translatedBy.get(it.slug) ?? [])].sort((a, b) => a - b), it.placement, webPageCount.get(it.slug) ?? 0);
+  if (onlyBook && !it.body.kind) it.body.kind = "book";
+}
 const catalogBytes = items.reduce((t, it) => t + Buffer.byteLength(JSON.stringify(it.body), "utf-8"), 0);
 for (const it of items) {
   const fb = Buffer.byteLength(JSON.stringify(it.body.translated), "utf-8");
@@ -1222,6 +1252,11 @@ const itemPlan = items.map((it) => {
   if (!serverItems) return { it, action: "not compared" };
   const stored = serverItems.get(it.slug);
   if (!stored) return { it, action: "create" };
+  if (onlyBook) {
+    if (["web-article", "web-capture"].includes(stored.kind)) fail(`The saved item ${it.slug} is a web item. No changes were made.`);
+    const translated = { ...stored.translated, en: it.body.translated.en };
+    return { it, action: same(stored.translated, translated) ? "unchanged" : "update", id: stored.id, patch: { translated }, title: stored.title_en || stored.title_ja };
+  }
   return { it, action: catalogRecordEqual(stored, it.body) ? "unchanged" : "update", id: stored.id };
 });
 
@@ -1231,7 +1266,8 @@ console.log(`Mode: ${o.apply ? "APPLY (writes to the server)" : "DRY RUN (writes
 console.log(`Server: ${base}${o.offline ? " (offline, not compared)" : ""}`);
 if (sourceLists && !o.apply) console.log(sourceLists);
 console.log(`Data: ${dataDir}`);
-console.log(`Selection: ${filtered ? `${filter.size} page ID(s) from --page and --list` : "all pages with a finished run"}`);
+console.log(`Selection: ${onlyBook ? `one book (${o.book})` : filtered ? `${filter.size} page ID(s) from --page and --list` : "all pages with a finished run"}`);
+if (onlyBook) console.log("This plan skips the magazine, book ToC, web and v1 jobs.");
 console.log(`Metadata file: ${meta.source}`);
 const webItems = items.filter((it) => it.body.kind === "web-article");
 const stamped = webItems.filter((it) => it.placement?.print_year);
@@ -1251,7 +1287,7 @@ const countsOf = (list) => ({ create: list.filter((p) => p.action === "create").
 // The 36 folders and the items of the selected runs show one line each. The web articles without a run show one summary line (311 lines would hide the rest).
 for (const p of itemPlan) {
   const quiet = p.it.body.kind === "web-article" && !selected.some((x) => x.slug === p.it.slug);
-  if (!quiet) console.log(`${p.it.slug} | ${p.it.body.title_en || p.it.body.title_ja || "(no title: no metadata row has this item_id)"} | ${p.it.body.translated.en.length} | ${p.action}`);
+  if (!quiet) console.log(`${p.it.slug} | ${(p.patch ? p.title : p.it.body.title_en || p.it.body.title_ja) || "(no title: no metadata row has this item_id)"} | ${p.it.body.translated.en.length} | ${p.action}`);
 }
 {
   const quietPlans = itemPlan.filter((p) => p.it.body.kind === "web-article" && !selected.some((x) => x.slug === p.it.slug));
@@ -1374,7 +1410,7 @@ if (o.apply) {
     }
     try {
       if (p.action === "create") await pb.call("POST", "/api/collections/catalog_items/records", p.it.body);
-      else await pb.call("PATCH", `/api/collections/catalog_items/records/${encodeURIComponent(p.id)}`, p.it.body);
+      else await pb.call("PATCH", `/api/collections/catalog_items/records/${encodeURIComponent(p.id)}`, p.patch ?? p.it.body);
       (p.action === "create" ? itemDone.created : itemDone.updated).push(p.it.slug);
     } catch (e) {
       itemDone.failed.push(`${p.it.slug}: ${e.message}`);

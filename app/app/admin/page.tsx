@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import AdminHome from "@/components/AdminHome";
+import { ADMIN_BOOKS_ITEM } from "@/lib/band-rules";
 import { requireAdmin } from "@/lib/htv-session";
 import { monitorEnabled } from "@/lib/monitor";
 import { waitingReadersOfSession } from "@/lib/waiting-readers";
@@ -14,5 +16,16 @@ export default async function AdminHomePage() {
   if ("down" in s) return <p role="alert" className="text-red-700">{s.down}</p>;
   // Unit VW166 (Q-A 5:1.6): the card of the accounts page shows the number of readers that wait for approval. A fault gives null and the card shows no number.
   const [monitor, waiting] = await Promise.all([monitorEnabled(), waitingReadersOfSession(s)]);
-  return <AdminHome monitor={monitor} waiting={waiting} />;
+  if (monitor) return <AdminHome monitor waiting={waiting} />;
+  return (
+    <>
+      <AdminHome monitor={false} waiting={waiting} />
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Link href={ADMIN_BOOKS_ITEM.href} data-admin-card className="block rounded border border-line bg-white p-4 hover:underline">
+          <span className="block text-lg font-semibold">{ADMIN_BOOKS_ITEM.label}</span>
+          <span className="mt-1 block text-sm text-muted">See which pages readers can see on the live site.</span>
+        </Link>
+      </div>
+    </>
+  );
 }

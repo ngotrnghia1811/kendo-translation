@@ -4,6 +4,7 @@ import { signUpHeaders } from "./sign-up-guard";
 import type { ChapterHead, CommentView, HtvRun, Role, SavedRow, SessionUser, TermEntry, VersionInfo } from "./htv-types";
 import type { BookmarkView, DashArticle, DashChapter, DashWork, ReaderBookFacts, ReaderExtra, ReaderFact, ReaderMark, ReaderPageRecord } from "./reader-types";
 import { hasAgentRecord } from "./reader-web";
+import { liveAdminBooksOf, type LiveAdminBook } from "./live-admin-books";
 import { TOC_COLLECTION, tocCountsOf, type TocCount } from "./reader-toc";
 import { rowLinks } from "./cross-page-reader";
 import type { OpenSource, ReaderOpen } from "./reader-opens-rule";
@@ -159,16 +160,41 @@ export async function pbUserOfToken(token: string): Promise<SessionUser | null> 
 
 // ---------------------------------------------------------------- generic list
 
-async function listAll(token: string, collection: string, params: Record<string, string>): Promise<J[]> {
+async function listAll(token: string, collection: string, params: Record<string, string>, strict = false): Promise<J[]> {
   const out: J[] = [];
   for (let page = 1; page < 200; page++) {
     const qs = new URLSearchParams({ perPage: "500", page: String(page), ...params });
     const r = await pbFetch("GET", `/api/collections/${collection}/records?${qs.toString()}`, { token });
     if (!ok(r)) throw failure(r, "PocketBase could not list " + collection + ".");
+    if (strict && (!Array.isArray(r.data?.items) || !Number.isInteger(r.data.totalPages) || r.data.totalPages < 0)) {
+      throw new PbError(502, "PocketBase returned an invalid list for " + collection + ".");
+    }
     out.push(...((r.data.items ?? []) as J[]));
-    if (page >= Number(r.data.totalPages ?? 1)) break;
+    if (page >= Number(r.data.totalPages ?? 1)) return out;
   }
+  if (strict) throw new PbError(502, "PocketBase did not return the full list of " + collection + ".");
   return out;
+}
+
+/** Count live records with the Admin session. Never infer opens from a page record. */
+export async function loadLiveAdminBooks(token: string): Promise<LiveAdminBook[] | null> {
+  const read = (collection: string, fields: string, filter?: string) =>
+    listAll(token, collection, { fields, sort: "id", ...(filter ? { filter } : {}) }, true).catch(() => null);
+  const catalog = await read("catalog_items", "item_id,kind,title_en,title_ja", 'kind="book"');
+  if (catalog === null) return null;
+  const books = new Map<string, string>();
+  for (const row of catalog) {
+    if (row.kind !== "book" || typeof row.item_id !== "string" || !row.item_id) continue;
+    books.set(row.item_id, titleText(cleanTitle(row.title_en), cleanTitle(row.title_ja)) || row.item_id);
+  }
+  if (!books.size) return [];
+
+  const [opens, pages, versions] = await Promise.all([
+    read("reader_opens", "book"),
+    read("reader_pages", "item_id,page_id,n,run_id"),
+    read("reader_versions", "page_id"),
+  ]);
+  return liveAdminBooksOf(books, opens, pages, versions);
 }
 
 // ---------------------------------------------------------------- own translations (saved versions)

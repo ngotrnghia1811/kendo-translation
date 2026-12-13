@@ -118,7 +118,7 @@ export function itemOpen(path: string, href: string): boolean {
 export function adminMenuGroups(monitor: boolean, waiting?: number | null): MenuGroup[] {
   const g: MenuGroup[] = [
     { title: null, items: [{ ...ADMIN_HOME }] },
-    { title: "Admin", items: withWaitingCount(ADMIN_ITEMS, waiting) },
+    { title: "Admin", items: withWaitingCount(monitor ? ADMIN_ITEMS : [...ADMIN_ITEMS, ADMIN_BOOKS_ITEM], waiting) },
   ];
   if (monitor) g.push({ title: "Monitor (this Mac only)", items: LOCAL_ADMIN_ITEMS.map((i) => ({ ...i })) });
   return g;

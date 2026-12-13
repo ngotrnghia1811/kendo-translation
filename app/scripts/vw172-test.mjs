@@ -248,7 +248,7 @@ try {
     assert.equal(status, 0);
     assert.match(stdout, /accepted true and verdict "PASS" or "FAIL"/);
     assert.match(stdout, /newest open pilot run with PASS/);
-    assert.doesNotMatch(stdout, /(?:^|\s)--book(?:\s|$)/m);
+    assert.match(stdout, /^  --book NAME\s+Sync one exact book slug\./m);
   });
 } finally {
   if (server.listening) await new Promise((resolve) => server.close(resolve));

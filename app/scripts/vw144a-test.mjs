@@ -65,12 +65,12 @@ await check("the role buttons are copies: a change of the result does not change
   assert.equal(R.ROLE_BUTTONS[0].label, "Reader");
 });
 
-await check("Admin menu: first line Admin home to /admin, group Admin with the 4 old pages, group Monitor only with the switch on (Q-A 3:192.2 Both, row R3)", () => {
+await check("Admin menu: Admin home first, Books for readers on both sites, Monitor group on this Mac only", () => {
   const off = R.adminMenuGroups(false);
   assert.deepEqual(off.map((g) => g.title), [null, "Admin"]);
   assert.deepEqual(off[0].items, [{ href: "/admin", label: "Admin home" }]);
-  assert.deepEqual(off[1].items.map((i) => i.href), ["/admin/readers", "/admin/versions", "/admin/issues", "/admin/links"]);
-  assert.deepEqual(off[1].items.map((i) => i.label), ["Readers", "Human versions", "Visual issues", "Links"]);
+  assert.deepEqual(off[1].items.map((i) => i.href), ["/admin/readers", "/admin/versions", "/admin/issues", "/admin/links", "/admin/books"]);
+  assert.deepEqual(off[1].items.map((i) => i.label), ["Readers", "Human versions", "Visual issues", "Links", "Books for readers"]);
   const on = R.adminMenuGroups(true);
   assert.deepEqual(on.map((g) => g.title), [null, "Admin", "Monitor (this Mac only)"]);
   assert.deepEqual(on[2].items.map((i) => i.href), ["/", "/runs", "/books", "/settings/run", "/json", "/monitor/issues", "/admin/books", "/admin/blog"]);
