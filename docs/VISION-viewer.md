@@ -4049,12 +4049,12 @@ The config panel edits the settings file. The panel is under the Monitor dashboa
 Page layout:
 
 - At the top, one sentence names the books that run now and says when a change reaches them. Example: "left_foot_full runs now at p051. It reads new values at the start of p052."
-- The left column lists the 7 groups as links (8 before unit VW113, section 15.42.13). The right column shows the groups as forms. Reason: the owner jumps to one value and sees the other groups in context.
+- The left column lists the 8 groups as links (8 before unit VW113, 7 after it, section 15.42.13, and 8 again since unit VW174, section 15.49). The right column shows the groups as forms. Reason: the owner jumps to one value and sees the other groups in context.
 - Each field shows the name and one sentence of plain meaning. It shows the input. It shows the default with a button "Reset". It shows the allowed values, the unit, and the time when a change takes effect.
 - A mark "Changed" shows next to an unsaved field. A mark "Not default" shows next to a saved value that differs from the default.
 - A bar at the bottom shows "3 unsaved changes" with the buttons "Review changes" and "Discard".
 
-The 7 groups (8 before unit VW113). Group 4 was removed, so the groups 5 to 8 below are the groups 4 to 7 in the panel. "Today" is the value of the Translator now. It is also the default, because the settings file does not exist yet. Allowed ranges follow `settings.py` of the Translator (section 15.42.13).
+The 7 groups of unit VW113 (8 before it). Unit VW174 adds the last group "Other models" (section 15.49). Group 4 was removed, so the groups 5 to 8 below are the groups 4 to 7 in the panel. "Today" is the value of the Translator now. It is also the default, because the settings file does not exist yet. Allowed ranges follow `settings.py` of the Translator (section 15.42.13).
 
 | Group | Key | Plain meaning | Today | Allowed | Unit | Takes effect |
 |---|---|---|---|---|---|---|
@@ -4344,7 +4344,7 @@ Tests:
   - Every row of the state table in 15.24.4.2, with the real examples. `mental_full` gives Stopped by failure. `left_foot_full` gives Stopped with 6 of 120 pages. `ogawa_lecture_part2` gives Stopped with an error text.
   - The limits 120 s and 1800 s, at the edge.
   - Relative time.
-  - `validateSettings` for all 21 keys, with a good and a bad value, and the diff.
+  - `validateSettings` for all 21 keys (55 keys since unit VW174), with a good and a bad value, and the diff.
 - Smoke mode `monitor` with a fixture folder that holds copies of the 3 list folders and a `config` folder. It adds fake `status.json` files: running (own pid), stopped unexpectedly (pid of a finished process), stopped by a pause, completed, and a broken file. It checks the rows, the groups, the summary line, and the 404 answers with the monitor off.
 - Settings write tests: the file is written by temp file and rename, with no temp file left. A stale sha1 gives 409. A foreign Origin and a foreign Host give 403. A key that the panel does not know gives an error and no save (Q-A 2:8.5). A save writes one line in the history. No other path in the fixture changes.
 - Pause tests extend the mode `pause`: the list with 3 books shows the dialog, and one pause file per book works. Mark tests: the button writes `request.json` in the book folder and no other file. The same test covers the button Restart on the book row and in Details. A dialog test covers each process button: the dialog opens with the focus on Cancel, and Cancel writes no file `[accepted 2026-10-31 19:21, round 75 answer 12, qa-memory-2026-10-31.md:62]` (DZ73 default 7, "Dialog test").
@@ -9153,9 +9153,9 @@ This section adds to section 15.41. It holds the facts, the commits and the owne
 ##### 15.42.13 Run settings: design corrections (plan item P10)
 
 - State after unit VW113 (files `app/lib/settings-schema.ts` and `<T2>/config/translator-settings.defaults.json`):
-  - The panel has 7 groups and 21 keys. The 8 groups and the 22 keys of section 15.24.11 are history.
+  - The panel has 7 groups and 21 keys here (8 groups and 55 keys since unit VW174, section 15.49). The 8 groups and the 22 keys of section 15.24.11 are history.
   - The group "Cost limit per page" is gone. Owner words: "You dont have to bother about the cost. remove any cost cap".
-- The 7 groups and their keys:
+- The 7 groups and their keys (unit VW174 adds an 8th group, section 15.49):
   - N: `update.N`.
   - Model and effort per level: `levels.0` to `levels.3`, each with `model` and `variant` (8 keys).
   - Box critic model: `box_critic.model`, `box_critic.variant`.
@@ -9408,5 +9408,36 @@ Status: written by aki-main from the commit text and the unit reports. The owner
 ##### 15.48.5 Not verified
 - The live Admin token and the live answers of the four collections. A real upload. The pages in a browser or on a phone.
 - The phase and completion rule of Q-A 5:14.2 and 5:14.3 stays an owner step. The app does not check it.
+
+Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.
+
+#### 15.49 Run settings: group "Other models" (VW174, 2026-12-14)
+
+##### 15.49.1 Why (Where, When, Issue, Solution)
+- Where: the Mac page `/settings/run` and the book settings form.
+- When: since the Translator unit TR129 (commit `943978c` on `v2/translator`, 2026-12-14 08:32 PST).
+- Issue: both pages showed "translator-settings.json: unknown key other_models". No form could save.
+- Solution: unit VW174 (commit `571878a` on `v2/viewer`) teaches the schema the 34 new keys and adds the form group.
+- Owner words (Q-A 5:17.4 note): "I want to be able to see and set all models". Owner picks: Q-A 5:18.4 "Six roles plus retry models", Q-A 5:21.5 "Accept the design", Q-A 5:26.4 builder `openai/gpt-6.2-sol` xhigh, Q-A 5:27.1 accept and commit, Q-A 5:27.4 keep the 7 builder choices.
+
+##### 15.49.2 What changed
+- The panel has 8 groups and 55 keys (21 old keys and 34 new keys). The new group is the last one: "Other models".
+- The key names follow `translator/settings.py` of unit TR129: `other_models.<role>.model|variant` and `retry_models.<row>.model|variant`. The role and row names are in `OTHER_ROLES` and `RETRY_ROWS` of `app/lib/settings-schema.ts`.
+- Table "Roles" (5 rows): Reference diff critic, Critique grouper, Critique group check judge, Prompt rewrite optimizer, Prompt audit judge.
+- Table "Retry and backup models" (12 rows): Judges ladder step 1 to 3, Optimizer ladder step 1 to 3, Parse fallback, Page box fallback, Gemini web page box backup, Sol page box backup, Luna page box backup, QA_3 first retry.
+- Each row has the same model button and Thinking menu as the level rows. The global form and the book settings form show the same group. The global file, the book file, the history file and the revision rule stay as before.
+- All 34 keys take effect at the next list or book start. The Translator reads them once, at the first page of the process (TR129).
+- Defaults: the 5 role defaults come from `outside_grid_agents` of `translator-models.yaml`, and an empty yaml value keeps the value of `translator-settings.defaults.json`. The 12 retry defaults come from the defaults file.
+- The ladder rows hold the alias `claude/<model>` (the first card of `card_failover`). The model button shows it as "(current)". The model list has no entry for an alias (Q-A 5:27.4, choice 6).
+- "Reset all" also writes the defaults of the 34 new keys (Q-A 5:27.4, choice 7). `update.N` stays exempt.
+
+##### 15.49.3 Tests
+- New: `app/scripts/vw174-test.mjs` (16 checks) and `app/scripts/vw174-mutants.mjs` (12 mutations, 12 of 12 caught).
+- Old tests changed in place: `settings-run-test.mjs`, `vw113-test.mjs`, `vw122-test.mjs`, `vw123-test.mjs` (counts 21 to 55 keys and 7 to 8 groups; `vw113-test.mjs` reads a copy of the Translator defaults file).
+- aki-main ran the new test, the mutations, `tsc`, `eslint` and 10 old suites in its own copy at 09:06 PST: 0 failed. Record `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/VW174/review/run.log`.
+
+##### 15.49.4 Not verified
+- A real save from the new form, and a real book start with a changed row.
+- `vw113-test.mjs` has 1 failed check in the sandbox copy (it must read the real QA_3 prompt). `settings-run-test.mjs` fails its Nav check on the unchanged base too.
 
 Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.

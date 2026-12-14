@@ -903,3 +903,10 @@ Files:
   - A read that fails shows "Not available". A read that works with no record shows 0.
 - Tests: `app/scripts/vw170-s2-test.mjs` (15 checks with two local stubs) and `app/scripts/vw170-test.mjs` (32 checks).
 - Not verified: the live Admin token, a real upload, a browser, a real phone.
+
+### Run settings: group "Other models" (unit VW174)
+- The panel `/settings/run` and the book settings form have 8 groups and 55 keys. The last group "Other models" holds the 34 keys `other_models.<role>.model|variant` (5 roles) and `retry_models.<row>.model|variant` (12 retry and backup rows) of Translator unit TR129.
+- Files: `lib/settings-schema.ts` (the 34 fields, `OTHER_ROLES`, `RETRY_ROWS`), `lib/settings-run.ts` (role defaults from `translator-models.yaml`), `lib/settings-layout.ts`, `components/SettingsFields.tsx`.
+- All 34 keys apply at the next list or book start.
+- Tests: `scripts/vw174-test.mjs` (16 checks), `scripts/vw174-mutants.mjs` (12 mutations). The older lines about 21 keys and 7 groups (`No tab and page Run settings`, unit VW113) stay as history.
+- Not verified: a real save from the new form, a real book start with a changed row.
