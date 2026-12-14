@@ -4764,7 +4764,7 @@ Why sentence rows help. A tap on the EN row U004 marks the JA row U004 in the Or
 
 ##### 15.26.5 Components of a page
 
-Components follow vision l180 to l187. A page draws a component only when the page has data for it. The component list shows a component with no data on this page in grey, with a short reason. This applies the owner words "USER CAN VIEW WHAT IS AVAILABLE IN THE VIEWER VISION" (`qa-memory-2026-10-30.md:95`). RT73b default 9 (accepted in round 75 answers 13 and 14, `qa-memory-2026-10-31.md:63-64`): Page image counts as present when the work has page images.
+Components follow vision l180 to l187. A page draws a component only when the page has data for it. The component list shows a component with no data on this page in grey, with a short reason. This applies the owner words "USER CAN VIEW WHAT IS AVAILABLE IN THE VIEWER VISION" (`qa-memory-2026-10-30.md:95`). RT73b default 9 (accepted in round 75 answers 13 and 14, `qa-memory-2026-10-31.md:63-64`): Page image counts as present when the work has page images. Unit VW175 adds the panels `agent_ed0`, `agent_ed1` and `agent_ed2`. ED_3 keeps the id `agent`. Saved layouts still load (section 15.50).
 
 Table. "Yes" means that the page has the data. The cell names the source.
 
@@ -5344,7 +5344,7 @@ Decided: `qa-memory-2026-10-30.md:66` "Chosen by default (Recommended)". `qa-mem
 
 ##### 15.26.13 Storage in PocketBase
 
-Technical default. It changes what the reader sees only through the choices above.
+Technical default. It changes what the reader sees only through the choices above. Unit VW175 adds the collections `book_flags` and `reader_page_stages` with the migration `1793300023_v2_book_flags_stages.js` (section 15.50).
 
 Facts:
 
@@ -5795,7 +5795,7 @@ Design. Round 76 answers 10 and 11 (`.opencode/reminders/qa/qa-memory-2026-11-01
    - else the newest open PASS run
    - else no agent text
 8. A page whose `reader_pages` record holds a run that is no longer open loses the agent text at the next S2 run. A web article page goes back to the Original text record `web-ja`. A book page loses its record. `[accepted 2026-11-01 01:03, round 76 answer 11, qa-memory-2026-11-01.md:14]`.
-9. Readers see a change only after the next S2 run. The admin page views still show all runs. `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`. If the collection `reader_opens` is missing, S2 stops with "Collection reader_opens is missing. Restart PocketBase so that migration 1793300012 runs." `[file: <V2>/app/scripts/sync-runs.mjs:774-776]`. Since unit VW170, S2 can take the open runs and the run marks from another PocketBase with `--opens-from`, so a choice made on this Mac reaches the live site at the next S2 run (Q-A 5:7.3).
+9. Readers see a change only after the next S2 run. The admin page views still show all runs. `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`. If the collection `reader_opens` is missing, S2 stops with "Collection reader_opens is missing. Restart PocketBase so that migration 1793300012 runs." `[file: <V2>/app/scripts/sync-runs.mjs:774-776]`. Since unit VW170, S2 can take the open runs and the run marks from another PocketBase with `--opens-from`, so a choice made on this Mac reaches the live site at the next S2 run (Q-A 5:7.3). Unit VW175: the seven whole-book flags of `book_flags` apply at the next online page load. The early ED text (ED_0 to ED_2) still needs an S2 run (section 15.50).
 
 Example of the S2 rule (`mental_full` p014, data from the line 3724 of this file). The page has a PASS run `20261026T195046Z-r41` and a newer FAIL run `20261028T023007Z-r41`.
 
@@ -9394,8 +9394,8 @@ Status: written by aki-main from the commit text and the unit reports. The owner
 - The block shows the app folder, the dry run command, and the same command with `--apply`. It runs nothing and holds no password.
 
 ##### 15.48.3 The live page `/admin/books` (VW173, Q-A 5:12.4, 5:13.4)
-- Owner picks: "Flow B: open on the Mac" and "Build the live list". Open and Close stay on this Mac. The live page is read only.
-- With the Monitor off, `app/app/admin/books/page.tsx` checks the Admin sign-in first. It then reads the catalog, `reader_opens`, `reader_pages` and `reader_versions` with the Admin session (`loadLiveAdminBooks` in `app/lib/pb.ts`, `app/lib/live-admin-books.ts`).
+- Owner picks: "Flow B: open on the Mac" and "Build the live list". Open and Close stay on this Mac. The live page is read only. Unit VW175 adds the separate Admin page `/admin/books/<book>` with whole-book visibility controls (section 15.50).
+- With the Monitor off, `app/app/admin/books/page.tsx` checks the Admin sign-in first. It then reads the catalog, `reader_opens`, `reader_pages` and `reader_versions` with the Admin session (`loadLiveAdminBooks` in `app/lib/pb.ts`, `app/lib/live-admin-books.ts`). Since unit VW175 each book title in the table links to the Admin only page `/admin/books/<book>`.
 - The table has the columns Book, Open runs, and Pages readers see (`app/components/LiveAdminBooks.tsx`).
 - Open runs counts only open records on the live site. S2 does not copy the open records of this Mac. A book can show pages and 0 open runs.
 - Pages readers see counts distinct page numbers with Agent text or a saved Human version. Original-only pages do not count.
@@ -9439,5 +9439,47 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 ##### 15.49.4 Not verified
 - A real save from the new form, and a real book start with a changed row.
 - `vw113-test.mjs` has 1 failed check in the sandbox copy (it must read the real QA_3 prompt). `settings-run-test.mjs` fails its Nav check on the unchanged base too.
+
+Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.
+
+#### 15.50 Whole-book Admin buttons and ED_0 to ED_2 Reader panels (VW175, 2026-12-14)
+
+##### 15.50.1 Why and owner words
+- Owner words (Q-A 5:18.5 note): "with ED_3 default open to reader and admin can open ED 0 to 2 if needed". (Q-A 5:22.3 note): "We wont open individual page. just whole book, options: ED 0 to 3, placeholder, image (anything else?), each is one button". Q-A 5:23.3 adds "Human version".
+- Owner picks: Q-A 5:24.5 (each opened version is its own Reader panel), Q-A 5:26.5 and 5:27.5 (design first), Q-A 5:28.1 (row alignment A: beside the Original rows), 5:28.2 (the app hides it), 5:28.3 (defaults same as today), 5:28.4 (2 collections now, `book_status` later), 5:28.5 (builder `openai/gpt-6.2-sol` xhigh), 5:29.1 (accept and commit), 5:29.2 (keep the 5 builder defaults), 5:29.3 (image URL exception).
+
+##### 15.50.2 The Admin page `/admin/books/<book>`
+- Only an Admin opens it (`app/app/admin/books/[book]/page.tsx`, `requireAdmin`). A name that is not a book gives "not found".
+- Card "What Readers see" (`app/components/BookFlagCard.tsx`): 7 whole-book buttons: ED_0, ED_1, ED_2, ED_3, Placeholder (the v1 EN and v1 ZH panels), Image (the Page image panel) and Human version. Each button shows the count of pages that have the version. A button with count 0 shows "no page has it yet" and can still be pressed (Q-A 5:29.2).
+- The card shows the last change (who and when, in PST) and the link "Open as a Reader" (View as Reader on `/read/<book>`).
+- The API `app/app/api/admin/book-flags/route.ts` (GET and PUT) is Admin only. The live list `/admin/books` links each book title to this page.
+- Defaults (Q-A 5:28.3): ED_3, Placeholder, Image and Human version on. ED_0, ED_1 and ED_2 off. A missing record or a failed read gives the same defaults, so a Reader page never breaks.
+
+##### 15.50.3 What a Reader sees
+- Each opened ED version is its own panel: `agent_ed0`, `agent_ed1`, `agent_ed2` (names "AI translation ED_0" to "AI translation ED_2"). ED_3 keeps the id `agent` and the name "AI translation".
+- A panel shows only when its flag is on AND the page has that version. The Original text always shows. A Reader, a view-link visitor and an Admin in View as Reader follow the flags. A translator and an Admin in their own view see all the data (`panelFlags` in `app/lib/book-flags.ts`).
+- A hidden panel is not in the Components menu. Its text is not sent to the page, the search or a new offline copy (Q-A 5:29.2). A new panel starts unticked in a saved layout.
+- Row alignment (Q-A 5:28.1): a line of ED_n goes to the Reader row that holds the TS_3 item with the same line number. The code tries the `ja_refs` of the line in order. A line with no twin joins the nearest earlier row, or the first row. The note "aligned by line number" shows once in a panel, only when a line used a later reference or no twin (`app/lib/htv-stages.ts`).
+- Image (Q-A 5:29.3): the flag hides the Page image panel and new offline image downloads. The direct online image routes keep their old access checks, so a known image URL still opens. The `image-en` route stays staff only. Not verified by aki-main: the access rules of the image route files.
+- New offline copies follow the flags. The app cannot recall a copy that already sits on a device.
+
+##### 15.50.4 Data and S2
+- Migration `data/scripts/pocketbase/pb_migrations/1793300023_v2_book_flags_stages.js` (one file, two collections). It is NOT run on any real or live PocketBase.
+  - `book_flags`: one record per book (unique `book`), 7 booleans, `updated_by`. List and view: `(READ_OK) || (LINK_OK)`. Create, update and delete: Admin only. S2 never writes it.
+  - `reader_page_stages`: `page_id`, `stage` (`ed0`, `ed1`, `ed2`), `run_id`, `rows`, `extras`. Unique on (`page_id`, `stage`). Same read rule. Create, update and delete: only S2 (superuser). A version with no lines gets no record.
+  - The flags are applied in the app, not in a PocketBase rule (Q-A 5:28.2).
+- S2 (`app/scripts/sync-runs.mjs`) reads `ED_0.json` to `ED_2.json` and upserts `reader_page_stages`. The dry run report has a new block `reader_stages` with the counts to create, to update, the same and the skipped. S2 deletes a stage record only together with its page, by the existing scoped rule. S2 keeps a stage record when its ED file is empty (Q-A 5:29.2). S2 warns when the collection is missing.
+- A stage record counts for a page only when its `run_id` equals the `run_id` of the page record.
+
+##### 15.50.5 Tests
+- New: `app/scripts/vw175-test.mjs` (42 checks), `app/scripts/vw175-s2-test.mjs` (6 checks), `app/scripts/vw175-mutants.mjs` (21 mutations, 21 of 21 caught), `data/scripts/pocketbase/test_book_flags.py` (45 checks on a throwaway PocketBase 0.39.10 on port 8093).
+- Old tests changed in place: `vw119-test.mjs` and `smoke.mjs` (3 new panel ids), `vw170-s2-test.mjs` (the new `reader_stages` block is left out of the old report hash), `vw172-test.mjs` (66 API routes).
+- aki-main found 2 faults in its own copy and the builder fixed both: the Components menu listed Human, v1 and AI entries with no data at default flags, and the note "aligned by line number" showed on every ED_0 to ED_2 row. Record `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/VW175/review/run.log` (10:45 PST): all new tests, `tsc` and `eslint` pass, 13 old suites give the same result before and after.
+- Code commit `67074d8` on `v2/viewer`, not pushed. Builder: `aki-execute` on `openai/gpt-6.2-sol#xhigh`, session `ses_d8a4a75daffe7XJ91kd6bGvelt`.
+
+##### 15.50.6 Not verified
+- A browser, the 390 px layout, the live site, the live migration and a live S2 run.
+- 16 older suites were not run: VW99, VW101, VW102, VW105, VW112, VW115 to VW117, VW126, VW144b, VW149, VW153, VW157, VW158, VW171, VW113.
+- Search recall past the raw search limits (2000 global, 80 per book), and offline copies that already sit on devices.
 
 Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.

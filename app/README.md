@@ -257,7 +257,7 @@ The script never prints a password or a token. It checks these parts:
 
 ## Sync command S2
 
-The command `scripts/sync-runs.mjs` copies the finished page runs from the run folders on this Mac into the PocketBase collection `page_runs`. It also fills `catalog_items` with all 347 metadata rows (titles, page counts, translated pages, and the placement of the web articles) and `reader_pages` with the reader text and the folded search columns. The deployed app reads these records, because it cannot read this Mac. Section 15.15 of `docs/VISION-viewer.md` holds the details.
+The command `scripts/sync-runs.mjs` copies the finished page runs from the run folders on this Mac into the PocketBase collection `page_runs`. It also fills `catalog_items` with all 347 metadata rows (titles, page counts, translated pages, and the placement of the web articles) and `reader_pages` with the reader text and the folded search columns. The deployed app reads these records, because it cannot read this Mac. Section 15.15 of `docs/VISION-viewer.md` holds the details. Unit VW175: S2 also fills `reader_page_stages` with ED_0 to ED_2 for the Reader pages. The block `reader_stages` of the dry run report lists the counts to create, to update, the same and the skipped. S2 never writes `book_flags`.
 
 Run it in the app folder. The first command is a dry run. It signs in, compares, and writes nothing:
 
@@ -461,7 +461,7 @@ The reader pages are the book reading site for readers. Design: `docs/VISION-vie
 
 - A reader that waits for approval sees the Reader dashboard with the progress of each work, and the line "Your account waits for approval by an admin for full access." PocketBase gives it no `reader_pages` record.
 - A reader never gets the verdict, the score, the QA fields, the TL_3 panel, the run list, or the reasoning. `page_runs` is closed to readers. The pages read `reader_pages`.
-- The reader pages read PocketBase only. With `runSource` files, run `node scripts/sync-runs.mjs` first. Without a `reader_pages` record a page shows "No agent translation yet".
+- The reader pages read PocketBase only. With `runSource` files, run `node scripts/sync-runs.mjs` first. Without a `reader_pages` record a page shows "No agent translation yet". Unit VW175: the collection `book_flags` decides which panels a Reader sees, and `reader_page_stages` holds ED_0 to ED_2. A failed flag read uses the defaults.
 - The AI label is always on the page. "AI translation, not yet checked by a person" or "AI translation, checked by a person (date)". The human version shows "Human translation. Chosen by an admin."
 
 ### Settings and themes
