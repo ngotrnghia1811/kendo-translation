@@ -263,7 +263,7 @@ await check("effort reset: the effort key of a model key is its variant key, and
 });
 
 // ---------------------------------------------------------------- part 4: the layout data
-await check("layout (rows L1, L2, L3): 4 level lines, one box critic line, 5 cards; every one of the 21 fields shows exactly once", () => {
+await check("layout (rows L1, L2, L3): 4 level lines, one box critic line, 5 cards, then Other models; each of the 55 fields shows once", () => {
   const rows = L.levelRows();
   assert.deepEqual(rows.map((r) => r.id), ["levels.0", "levels.1", "levels.2", "levels.3"]);
   assert.deepEqual(rows.map((r) => r.title), ["Level 0", "Level 1", "Level 2", "Level 3"]);
@@ -272,8 +272,8 @@ await check("layout (rows L1, L2, L3): 4 level lines, one box critic line, 5 car
   assert.deepEqual([box.id, box.model.key, box.variant.key], ["box_critic", "box_critic.model", "box_critic.variant"]);
   const cards = L.cards();
   assert.deepEqual(cards.map((c) => c.id), ["g0", "g3-4", "g5-memory", "g5-links", "g6"]);
-  const shown = [...rows.flatMap((r) => [r.model.key, r.variant.key]), box.model.key, box.variant.key, ...cards.flatMap((c) => c.fields.map((f) => f.key))];
-  assert.equal(shown.length, 21); assert.equal(new Set(shown).size, 21);
+  const shown = [...rows.flatMap((r) => [r.model.key, r.variant.key]), box.model.key, box.variant.key, ...cards.flatMap((c) => c.fields.map((f) => f.key)), ...[...L.otherRoleRows(), ...L.retryRows()].flatMap((r) => [r.model.key, r.variant.key])];
+  assert.equal(shown.length, 55); assert.equal(new Set(shown).size, 55);
   assert.deepEqual([...shown].sort(), S.FIELDS.map((f) => f.key).sort());
 });
 await check("layout (row L3): the cards pair the related fields as the owner asked", () => {
@@ -318,7 +318,8 @@ const { default: BookSettingsForm } = await import("../components/BookSettingsFo
 const { default: RunSettingsForm } = await import("../components/RunSettingsForm.tsx");
 const bookHtml = renderToStaticMarkup(h(BookSettingsForm, { slug: BOOK, title: "Breathing: Raising the Power of Life", initialText: J.stringifySettingsJson(await B.readBookSettings(BOOK)) }));
 const globalHtml = renderToStaticMarkup(h(RunSettingsForm, { initialText: J.stringifySettingsJson(await RS.readSettings()), pageLabels: {}, bookLabels: {} }));
-const headers = (html) => [...html.matchAll(/<th[^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => strip(m[1]).trim());
+const levelsTable = (html) => html.match(/<table[^>]*data-levels-table[^>]*>.*?<\/table>/s)[0];
+const headers = (html) => [...levelsTable(html).matchAll(/<th[^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => strip(m[1]).trim());
 const count = (html, re) => (html.match(re) ?? []).length;
 
 await check("one shared part (row L5): both forms draw their fields through components/SettingsFields.tsx, which uses the picker and the Thinking menu; no form has its own field list", () => {
@@ -334,21 +335,21 @@ await check("one shared part (row L5): both forms draw their fields through comp
 await check("the levels table (row L1), book form: one table with the columns Level, Model, Thinking, Global value, State, Use global; 4 level lines and the box critic line", () => {
   assert.deepEqual(headers(bookHtml), ["Level", "Model", "Thinking", "Global value", "State", "Use global"]);
   assert.equal(count(bookHtml, /<table[^>]*data-levels-table/g), 1);
-  assert.deepEqual([...bookHtml.matchAll(/<tr[^>]*data-pair="([^"]+)"/g)].map((m) => m[1]), ["levels.0", "levels.1", "levels.2", "levels.3", "box_critic"]);
+  assert.deepEqual([...levelsTable(bookHtml).matchAll(/<tr[^>]*data-pair="([^"]+)"/g)].map((m) => m[1]), ["levels.0", "levels.1", "levels.2", "levels.3", "box_critic"]);
 });
 await check("the levels table (row L1), global panel: the columns Level, Model, Thinking, State (no global column)", () => {
   assert.deepEqual(headers(globalHtml), ["Level", "Model", "Thinking", "State"]);
   assert.equal(count(globalHtml, /<table[^>]*data-levels-table/g), 1);
-  assert.deepEqual([...globalHtml.matchAll(/<tr[^>]*data-pair="([^"]+)"/g)].map((m) => m[1]), ["levels.0", "levels.1", "levels.2", "levels.3", "box_critic"]);
+  assert.deepEqual([...levelsTable(globalHtml).matchAll(/<tr[^>]*data-pair="([^"]+)"/g)].map((m) => m[1]), ["levels.0", "levels.1", "levels.2", "levels.3", "box_critic"]);
 });
-await check("both pages hold the 21 fields, each once, and the 7 group headings of the schema (the left navigation anchors of the panel keep working)", () => {
+await check("both pages hold the 55 fields, each once, and the 8 group headings of the schema (the left navigation anchors of the panel keep working)", () => {
   for (const [name, html, prefix] of [["book", bookHtml, "book-heading-"], ["global", globalHtml, "heading-"]]) {
-    assert.equal(count(html, /data-field="/g), 21, name);
+    assert.equal(count(html, /data-field="/g), 55, name);
     for (const f of S.FIELDS) assert.equal(count(html, new RegExp(`data-field="${f.key.replaceAll(".", "\\.")}"`, "g")), 1, `${name} ${f.key}`);
-    for (let g = 0; g < 7; g++) assert.equal(count(html, new RegExp(`id="${prefix}${g}"`, "g")), 1, `${name} heading ${g}`);
-    for (let g = 0; g < 7; g++) assert.ok(strip(html).includes(`${g + 1}. ${S.GROUPS[g]}`), `${name} ${S.GROUPS[g]}`);
+    for (let g = 0; g < 8; g++) assert.equal(count(html, new RegExp(`id="${prefix}${g}"`, "g")), 1, `${name} heading ${g}`);
+    for (let g = 0; g < 8; g++) assert.ok(strip(html).includes(`${g + 1}. ${S.GROUPS[g]}`), `${name} ${S.GROUPS[g]}`);
   }
-  for (let g = 0; g < 7; g++) assert.ok(globalHtml.includes(`href="#group-${g}"`) && count(globalHtml, new RegExp(`id="group-${g}"`, "g")) === 1, `group-${g}`);
+  for (let g = 0; g < 8; g++) assert.ok(globalHtml.includes(`href="#group-${g}"`) && count(globalHtml, new RegExp(`id="group-${g}"`, "g")) === 1, `group-${g}`);
   assert.ok(globalHtml.includes('href="#change-history"') && globalHtml.includes('id="change-history"'));
 });
 await check("the model and Thinking controls (rows M1, M6): the button shows '<provider> · <name>', the Thinking button shows the effort, a model with no effort choice says so", () => {

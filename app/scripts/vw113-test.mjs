@@ -27,8 +27,8 @@ const data = path.join(made.root, "data");
 await fs.mkdir(config); await fs.mkdir(data);
 for (const name of ["translator-models.yaml", "translator-settings.defaults.json"]) await fs.copyFile(path.join(T2, "config", name), path.join(config, name));
 const cfgFile = path.join(made.root, "viewer.config.json");
-const useConfig = async (cfgDir) => { await fs.writeFile(cfgFile, JSON.stringify({ translatorDataDir: data, translatorConfigDir: cfgDir, monitor: true })); process.env.VIEWER_CONFIG = cfgFile; };
-await useConfig(config);
+await fs.writeFile(cfgFile, JSON.stringify({ translatorDataDir: data, translatorConfigDir: config, monitor: true }));
+process.env.VIEWER_CONFIG = cfgFile;
 
 const schema = await import("../lib/settings-schema.ts");
 const store = await import("../lib/settings-run.ts");
@@ -42,11 +42,11 @@ await check("schema: no cost field, no cost group, no cost kind", () => {
   assert.equal(schema.FIELDS.some((f) => f.kind === "cost" || /cost/i.test(f.label)), false);
   assert.equal(schema.GROUPS.some((g) => /cost/i.test(g)), false);
   assert.equal(schema.KEY_ORDER.includes("run.max_usd_per_page"), false);
-  assert.equal(schema.FIELDS.length, 21);
+  assert.equal(schema.FIELDS.length, 55);
 });
 
-await check("schema: seven groups in the old order, and the other fields sit in the group of the same name", () => {
-  assert.deepEqual(schema.GROUPS, ["N", "Model and effort per level", "Box critic model", "Jobs and book jobs", "Critic mode", "Memory and link constants", "Call timeout and retries"]);
+await check("schema: seven groups in the old order, then Other models, and the old fields stay in their groups", () => {
+  assert.deepEqual(schema.GROUPS, ["N", "Model and effort per level", "Box critic model", "Jobs and book jobs", "Critic mode", "Memory and link constants", "Call timeout and retries", "Other models"]);
   const want = {
     "update.N": 0,
     "levels.0.model": 1, "levels.0.variant": 1, "levels.1.model": 1, "levels.1.variant": 1, "levels.2.model": 1, "levels.2.variant": 1, "levels.3.model": 1, "levels.3.variant": 1,
@@ -56,11 +56,11 @@ await check("schema: seven groups in the old order, and the other fields sit in 
     "memory.memory_k": 5, "memory.join_page_end": 5, "memory.join_across_title": 5, "links.neighbor_skip_cites": 5, "links.window_lines": 5,
     "calls.call_timeout_s": 6, "calls.max_attempts": 6,
   };
-  assert.deepEqual(Object.fromEntries(schema.FIELDS.map((f) => [f.key, f.group])), want);
+  assert.deepEqual(Object.fromEntries(schema.FIELDS.filter((f) => f.group !== 7).map((f) => [f.key, f.group])), want);
   // Every group has at least one field, so the panel draws no empty group.
   for (let g = 0; g < schema.GROUPS.length; g++) assert.ok(schema.FIELDS.some((f) => f.group === g), `group ${g} is empty`);
   // The order of the keys is the order of settings.py KEY_ORDER.
-  assert.deepEqual(schema.KEY_ORDER, ["update.N", ...[0, 1, 2, 3].flatMap((l) => [`levels.${l}.model`, `levels.${l}.variant`]), "box_critic.model", "box_critic.variant", "run.jobs", "run.book_jobs", "run.critic_mode", "memory.memory_k", "memory.join_page_end", "memory.join_across_title", "links.neighbor_skip_cites", "links.window_lines", "calls.call_timeout_s", "calls.max_attempts"]);
+  assert.deepEqual(schema.KEY_ORDER.slice(0, 21), ["update.N", ...[0, 1, 2, 3].flatMap((l) => [`levels.${l}.model`, `levels.${l}.variant`]), "box_critic.model", "box_critic.variant", "run.jobs", "run.book_jobs", "run.critic_mode", "memory.memory_k", "memory.join_page_end", "memory.join_across_title", "links.neighbor_skip_cites", "links.window_lines", "calls.call_timeout_s", "calls.max_attempts"]);
 });
 
 await check("form: no cost branch is left in the form and no 'cost limit' text sits in the schema or the form", () => {
@@ -114,17 +114,13 @@ await check("store: an old settings file with the key loads with no error, and a
 // ---------------------------------------------------------------- part 3: the real defaults file (read only)
 
 await check("real defaults: translator-settings.defaults.json of the Translator loads with no 'a default is absent' fault", async () => {
-  const realConfig = path.join(T2, "config");
-  await useConfig(realConfig);
-  try {
-    const s = await store.readSettings();
-    assert.equal(s.error, null, String(s.error));
-    assert.equal(Object.keys(s.defaults).length, 21);
-    assert.equal(Object.hasOwn(s.defaults, "run.max_usd_per_page"), false);
-    assert.deepEqual(Object.keys(s.defaults).sort(), [...schema.KEY_ORDER].sort());
-    const raw = JSON.parse(await fs.readFile(path.join(realConfig, "translator-settings.defaults.json"), "utf8"));
-    assert.equal(Object.hasOwn(raw.run ?? {}, "max_usd_per_page"), false, "the Translator file has no cost key since f799ba2");
-  } finally { await useConfig(config); }
+  const s = await store.readSettings();
+  assert.equal(s.error, null, String(s.error));
+  assert.equal(Object.keys(s.defaults).length, 55);
+  assert.equal(Object.hasOwn(s.defaults, "run.max_usd_per_page"), false);
+  assert.deepEqual(Object.keys(s.defaults).sort(), [...schema.KEY_ORDER].sort());
+  const raw = JSON.parse(await fs.readFile(path.join(config, "translator-settings.defaults.json"), "utf8"));
+  assert.equal(Object.hasOwn(raw.run ?? {}, "max_usd_per_page"), false, "the Translator file has no cost key since f799ba2");
 });
 
 await check("old defaults file with the cost key still loads (the key is ignored there too)", async () => {
@@ -133,7 +129,7 @@ await check("old defaults file with the cost key still loads (the key is ignored
   const f = path.join(config, "translator-settings.defaults.json");
   const before = await fs.readFile(f, "utf8");
   await fs.writeFile(f, JSON.stringify(doc));
-  try { const s = await store.readSettings(); assert.equal(s.error, null, String(s.error)); assert.equal(Object.keys(s.defaults).length, 21); }
+  try { const s = await store.readSettings(); assert.equal(s.error, null, String(s.error)); assert.equal(Object.keys(s.defaults).length, 55); }
   finally { await fs.writeFile(f, before); }
 });
 

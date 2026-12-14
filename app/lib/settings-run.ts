@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { loadConfig } from "./config";
 import { settingsFile, resolveInside, isSafeSegment } from "./safe-path";
 import { incrementInteger, parseSettingsJson, stringifySettingsJson, type JsonInteger } from "./settings-json";
-import { CONFLICT, KEY_ORDER, SCHEMA, diffSettings, nestSettings, object, validateSettings, type FlatSettings } from "./settings-schema";
+import { CONFLICT, KEY_ORDER, OTHER_ROLES, SCHEMA, diffSettings, nestSettings, object, validateSettings, type FlatSettings } from "./settings-schema";
 import { readOc2Block } from "./oc2-models"; // unit VW125
 import type { Oc2Block } from "./oc2-models-rules"; // unit VW125
 
@@ -100,6 +100,10 @@ async function defaultsAndModels(root: string) {
   const yaml = yamlValues(await fs.readFile(path.join(root, "translator-models.yaml"), "utf8")).flat;
   for (const lv of [0, 1, 2, 3]) for (const f of ["model", "variant"]) defaults[`levels.${lv}.${f}`] = yaml[`grid_levels.level_${lv}.${f}`] ?? "";
   for (const f of ["model", "variant"]) defaults[`box_critic.${f}`] = yaml[`outside_grid_agents.box-critic.${f}`] ?? "";
+  for (const role of OTHER_ROLES) for (const f of ["model", "variant"]) {
+    const value = yaml[`outside_grid_agents.${role.replaceAll("_", "-")}.${f}`]?.trim();
+    if (value) defaults[`other_models.${role}.${f}`] = value;
+  }
   if (yaml["update.N"] !== undefined) defaults["update.N"] = Number(yaml["update.N"]);
   validateSettings(nestSettings(defaults));
   const models = [...new Set(Object.entries(yaml).filter(([k]) => k.endsWith(".model")).map(([, v]) => v))].sort();

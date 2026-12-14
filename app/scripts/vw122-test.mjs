@@ -94,7 +94,7 @@ const DEFAULTS = Object.fromEntries(S.FIELDS.map((f) => [f.key, f.kind === "mode
 delete DEFAULTS["update.N"];
 await check("effectiveRows: the book file wins, a key that it lacks follows the global file, then the default (rows 4 and 12)", () => {
   const rows = R.effectiveRows({ "levels.2.model": "openai/gpt-6.1-terra" }, { "levels.2.model": "xai/grok-4.7", "levels.2.variant": "low" }, DEFAULTS);
-  assert.equal(rows.length, 21);
+  assert.equal(rows.length, 55);
   const by = Object.fromEntries(rows.map((r) => [r.key, r]));
   assert.equal(by["levels.2.model"].value, "openai/gpt-6.1-terra"); assert.equal(by["levels.2.model"].source, "this book");
   assert.equal(by["levels.2.model"].globalValue, "xai/grok-4.7"); assert.equal(by["levels.2.model"].globalIsDefault, false);
@@ -124,12 +124,12 @@ await check("words: the section title counts the keys, the time is PST, a histor
 
 // ---------------------------------------------------------------- part 2: the file work
 
-await check("read with no book file: no file, no key, sha1 null, all 21 values follow the global file (xai/grok-4.7 low) and show the source global", async () => {
+await check("read with no book file: no file, no key, sha1 null, all 55 values follow the global file or its defaults and show the source global", async () => {
   const snap = await B.readBookSettings(BOOK);
   assert.equal(snap.exists, false); assert.equal(snap.sha1, null); assert.deepEqual({ ...snap.overrides }, {});
   assert.equal(snap.error, null); assert.equal(snap.global_error, null);
   assert.equal(snap.file, "config/book-settings/ki_breath_full_clean.json");
-  assert.equal(snap.effective.length, 21);
+  assert.equal(snap.effective.length, 55);
   const l2 = snap.effective.find((r) => r.key === "levels.2.model");
   assert.equal(l2.value, "xai/grok-4.7"); assert.equal(l2.source, "global"); assert.equal(l2.globalIsDefault, false);
   assert.ok(snap.effective.every((r) => r.source === "global"));
@@ -337,12 +337,12 @@ await check("a link is refused: a book folder that is a symbolic link, and a boo
 
 // ---------------------------------------------------------------- part 3: the route
 
-await check("route GET: the reading has the book file, the global side and 21 effective rows with the source words (the data of the dialogs, row 9)", async () => {
+await check("route GET: the reading has the book file, the global side and 55 effective rows with the source words (the data of the dialogs, row 9)", async () => {
   await B.saveBookSettings(BOOK, L2, (await B.readBookSettings(BOOK)).sha1);
   const res = await get(BOOK);
   assert.equal(res.status, 200); assert.equal(res.headers.get("cache-control"), "no-store");
   const j = await body(res);
-  assert.equal(j.effective.length, 21);
+  assert.equal(j.effective.length, 55);
   assert.deepEqual(Object.fromEntries(j.effective.filter((r) => r.key.startsWith("levels.2")).map((r) => [r.key, [r.value, r.source]])), { "levels.2.model": ["openai/gpt-6.1-terra", "this book"], "levels.2.variant": ["medium", "this book"] });
   assert.ok(j.effective.filter((r) => !r.key.startsWith("levels.2")).every((r) => r.source === "global"));
   const other = await body(await get("left_foot_full"));
@@ -410,10 +410,10 @@ await check("section (row 1): closed, titled 'Run settings of this book (N chang
   const none = await B.readBookSettings("paired-dataset");
   assert.match(strip(renderToStaticMarkup(h(BookSettingsForm, { slug: "paired-dataset", title: null, initialText: J.stringifySettingsJson(none) }))), /Run settings of this book \(0 changed\)/);
 });
-await check("form (rows 1 and 5): the 7 groups of the schema, 21 fields, the real title, the file label, and no group name is typed by hand in the form", async () => {
+await check("form (rows 1 and 5): the 8 groups of the schema, 55 fields, the real title, the file label, and no group name is typed by hand in the form", async () => {
   const html = await formHtml(BOOK); const t = strip(html);
   for (const g of S.GROUPS) assert.ok(t.includes(g), g);
-  assert.equal((html.match(/data-field="/g) ?? []).length, 21);
+  assert.equal((html.match(/data-field="/g) ?? []).length, 55);
   assert.ok(t.includes("Breathing: Raising the Power of Life") && t.includes(BOOK));
   assert.ok(t.includes("config/book-settings/ki_breath_full_clean.json: revision"));
   assert.match(t, /Saves of this book/);
@@ -469,10 +469,10 @@ await check("form with a broken book file (row 11): the error line shows, the fi
   assert.match(html, /<button[^>]*data-save="true"[^>]*disabled=""/);
   assert.match(t, /Run settings of this book \(0 changed\)/);
 });
-await check("dialog list (row 9): the Run, Resume and Restart dialogs list 21 values, each with 'this book' or 'global' (level 2 this book, level 3 global)", async () => {
+await check("dialog list (row 9): the Run, Resume and Restart dialogs list 55 values, each with 'this book' or 'global' (level 2 this book, level 3 global)", async () => {
   const snap = await B.readBookSettings(BOOK);
   const html = renderToStaticMarkup(h(ValuesView, { snap, error: null }));
-  assert.equal((html.match(/data-value-row="/g) ?? []).length, 21);
+  assert.equal((html.match(/data-value-row="/g) ?? []).length, 55);
   assert.match(html, /data-value-row="levels\.2\.model" data-source="this book"/); assert.match(html, /data-value-row="levels\.2\.variant" data-source="this book"/);
   assert.match(html, /data-value-row="levels\.3\.model" data-source="global"/);
   const t = strip(html);
@@ -497,12 +497,12 @@ await check("dialog list: a book N shows in the list with the source 'this book'
 
 // ---------------------------------------------------------------- part 5: the sources
 
-await check("the global panel files are reused, not changed: settings-run, settings-schema, settings-json and safe-path are byte for byte as at the base HEAD f05d89a (unit VW123 changed RunSettingsForm on purpose: it uses the shared fields)", () => {
+await check("the book form reuses the global panel files: the hash pins account for accepted changes since f05d89a", () => {
   // The sha256 of the files that must stay as they are (measured at the base f05d89a before the unit).
   const BASE = {
-    // unit VW125 (Q-A 3:118.2 row 1): settings-run.ts changed on purpose. It adds the field `oc2` (the list of all oc2 models) to the snapshot. Base sha256 was 6004b65bbc7944a6c5a7643310a9505054957a92eae0d97ad7bd5525e45be54e.
-    "lib/settings-run.ts": "62b1e3d61ee42a3a0de96071458944a225f0ce6b192be09f00c712d0eadfd161",
-    "lib/settings-schema.ts": "8ad07b654a9b2c1265d87d386f065f5cde3b4ed3d1b43234810f4e03a01fc995",
+    // Unit VW174: settings-run.ts reads the five role defaults from YAML. settings-schema.ts accepts the 34 keys.
+    "lib/settings-run.ts": "b039f5539bf80a1f88dee1b40df4668c1bcca6b54bb032ae1738fce9d57ce1a5",
+    "lib/settings-schema.ts": "5514d92eccaab99e3360fd7bcb69eaff02f7e0d6354d03aee7d59a902a197e80",
     "lib/settings-json.ts": "87a8f7b4b0b06e29a320e524a6806fb62bfdb1e389b53763b9265aebbfc13199",
     // unit VW140 (Q-A 3:179.1 part A): safe-path.ts changed on purpose. It reads the cached config and keeps the real path of the data folder 5 seconds. Base sha256 was f3fd638eefe3d3a31e137d947bac4ce05ccb4c4d10b682e7a625010bcfbcd696.
     // unit VW146 (Q-A 3:6.1): safe-path.ts changed on purpose. It accepts a link whose real path is inside a folder of the key allowedDataRoots. Previous sha256 was 43c3769ee11f12c2d7479e24dfc736084fe910efc3e536d2208cd9fb6cc66389.

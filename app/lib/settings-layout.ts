@@ -2,7 +2,7 @@
 // Pure layout data for the two Run settings pages (the form on /monitor/<book> and the panel on /settings/run).
 // Both pages build their fields from this data and from FIELDS and GROUPS of lib/settings-schema.ts, so a field is never copied by name into a component.
 // A new file, because the dev server keeps old module instances (VW77a).
-import { FIELDS, type Field, type FlatSettings, type Scalar } from "./settings-schema";
+import { FIELDS, OTHER_ROLES, RETRY_ROWS, type Field, type FlatSettings, type Scalar } from "./settings-schema";
 import { DEFAULT_EFFORT, effortAfterModelChange } from "./model-efforts";
 import { effortAfterModelChangeFor } from "./oc2-efforts"; // unit VW125
 import type { Catalog } from "./oc2-models-rules"; // unit VW125
@@ -26,9 +26,18 @@ export function boxCriticRow(): PairRow {
   return { id: "box_critic", title: "Box critic", model: byKey("box_critic.model"), variant: byKey("box_critic.variant") };
 }
 
-/** The group numbers (0-based, of GROUPS) that the levels table and the box critic line show. */
+function modelRow(id: string): PairRow {
+  const model = byKey(`${id}.model`);
+  return { id, title: model.label.slice(0, -" model".length), model, variant: byKey(`${id}.variant`) };
+}
+
+export function otherRoleRows(): PairRow[] { return OTHER_ROLES.map((role) => modelRow(`other_models.${role}`)); }
+export function retryRows(): PairRow[] { return RETRY_ROWS.map((row) => modelRow(`retry_models.${row}`)); }
+
+/** The group numbers (0-based, of GROUPS) for the model pairs. */
 export const LEVEL_GROUP = 1;
 export const BOX_GROUP = 2;
+export const OTHER_GROUP = 7;
 
 /** A card of fields side by side (row L3). `groups` are the 0-based GROUPS that the card shows. `part` names the second half of a split group. */
 export type Card = { id: string; groups: number[]; part: string | null; fields: Field[] };
@@ -60,7 +69,7 @@ export function cards(): Card[] {
  */
 export function storedEffortsFor(model: string, sources: readonly FlatSettings[]): string[] {
   const out = new Set<string>();
-  for (const row of [...levelRows(), boxCriticRow()]) {
+  for (const row of [...levelRows(), boxCriticRow(), ...otherRoleRows(), ...retryRows()]) {
     for (const src of sources) {
       const effort = src[row.variant.key];
       if (src[row.model.key] === model && typeof effort === "string" && effort !== "" && effort !== DEFAULT_EFFORT) out.add(effort);

@@ -53,7 +53,7 @@ async function check(name, fn) { await fn(); count++; console.log("PASS " + name
 const outcome = (promise) => promise.then((value) => ({ status: "fulfilled", value }), (reason) => ({ status: "rejected", reason }));
 const defaultsDoc = JSON.parse(await fs.readFile(path.join(config, "translator-settings.defaults.json"), "utf8"));
 const defaults = schema.validateSettings(defaultsDoc);
-ok("all 21 keys and all seven groups (unit VW113: the cost limit is gone)", () => { assert.equal(schema.FIELDS.length, 21); assert.equal(new Set(schema.FIELDS.map((f) => f.group)).size, 7); assert.equal(schema.GROUPS.length, 7); assert.deepEqual(Object.keys(defaults).sort(), [...schema.KEY_ORDER].sort()); });
+ok("all 55 keys and all eight groups (unit VW174: Other models)", () => { assert.equal(schema.FIELDS.length, 55); assert.equal(new Set(schema.FIELDS.map((f) => f.group)).size, 8); assert.equal(schema.GROUPS.length, 8); assert.deepEqual(Object.keys(defaults).sort(), [...schema.KEY_ORDER].sort()); });
 const cases = [];
 for (const f of schema.FIELDS) {
   cases.push(JSON.stringify(schema.nestSettings({ [f.key]: defaults[f.key] })));
@@ -74,7 +74,7 @@ cases.push('', '{', '[', '{"a" 1}', '{"a":}', '[1,]', '{"a":1,}', '{"a":1} 2', '
 const python = String.raw`
 import ast,json,re,sys,types
 source=open(sys.argv[1],encoding='utf8').read()
-names={'SCHEMA','FILE_NAME','CRITIC_MODES','LEVELS','VARIANT_RE','TOP_KEYS','GROUPS','KEY_ORDER','RETIRED_KEYS'}
+names={'SCHEMA','FILE_NAME','CRITIC_MODES','LEVELS','VARIANT_RE','TOP_KEYS','GROUPS','KEY_ORDER','RETIRED_KEYS','OTHER_ROLES','LADDER_ROWS','RETRY_CONSTANTS','RETRY_ROWS','MODEL_FIELDS','OTHER_KEYS','RETRY_KEYS','START_MODEL_KEYS'}
 tree=ast.parse(source)
 nodes=[n for n in tree.body if (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in names for t in n.targets)) or (isinstance(n,ast.FunctionDef) and n.name in {'_is_int','check_value','flatten'})]
 env={'json':json,'re':re,'SettingsError':ValueError,'C':types.SimpleNamespace(MODEL_ID_RE=re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.:@-]+(/[A-Za-z0-9_.:@-]+)*$'))}

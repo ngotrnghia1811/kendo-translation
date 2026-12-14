@@ -12,7 +12,7 @@ import { parseSettingsJson } from "@/lib/settings-json";
 import { optionText } from "@/lib/readable-names";
 import { HlText } from "./HlSpan"; // Unit VW127 (Q-A 3:122.4)
 import { FIELDS, GROUPS, effect, type Field, type FlatSettings, type Scalar } from "@/lib/settings-schema";
-import { BOX_GROUP, LEVEL_GROUP, boxCriticRow, cards, levelRows, storedEffortsFor, type Card, type PairRow } from "@/lib/settings-layout";
+import { BOX_GROUP, LEVEL_GROUP, OTHER_GROUP, boxCriticRow, cards, levelRows, otherRoleRows, retryRows, storedEffortsFor, type Card, type PairRow } from "@/lib/settings-layout";
 import { listLine, type Catalog, type Oc2Block } from "@/lib/oc2-models-rules"; // unit VW125
 import ModelPicker from "./ModelPicker";
 import ThinkingMenu from "./ThinkingMenu";
@@ -107,10 +107,10 @@ export default function SettingsFields(p: SettingsFieldsProps) {
   const th = "px-2 py-2 text-left text-xs font-semibold uppercase text-muted max-lg:hidden";
   const td = "px-2 py-2 align-top max-lg:block max-lg:px-0 max-lg:py-1 max-lg:before:block max-lg:before:text-xs max-lg:before:font-semibold max-lg:before:text-muted max-lg:before:content-[attr(data-label)]";
 
-  function pairRow(row: PairRow) {
+  function pairRow(row: PairRow, firstHeader = "Level") {
     const parts: [Field, string][] = [[row.model, "Model"], [row.variant, "Thinking"]];
     return <tr key={row.id} data-pair={row.id} className="border-t border-line align-top max-lg:block max-lg:py-3">
-      <th scope="row" data-label="Level" className="whitespace-nowrap px-2 py-2 text-left align-top font-semibold max-lg:block max-lg:px-0">{row.title}</th>
+      <th scope="row" data-label={firstHeader} className="whitespace-nowrap px-2 py-2 text-left align-top font-semibold max-lg:block max-lg:px-0">{row.title}</th>
       <td data-label="Model" className={td}>{cell(row.model, "Model", control_(row.model))}</td>
       <td data-label="Thinking" className={td}>{cell(row.variant, "Thinking", control_(row.variant))}</td>
       {p.extraColumns.map((col) => <td key={col.id} data-label={col.header} className={td}>
@@ -121,6 +121,20 @@ export default function SettingsFields(p: SettingsFieldsProps) {
 
   const seen = new Set<number>();
   const headingId = (g: number) => { if (seen.has(g)) return undefined; seen.add(g); return p.headingPrefix + g; };
+
+  function otherTable(title: string, firstHeader: string, rows: PairRow[]) {
+    const id = `${p.headingPrefix}${OTHER_GROUP}-${firstHeader.toLowerCase()}`;
+    return <div className="mt-3">
+      <h4 id={id} className="font-semibold">{title}</h4>
+      <table aria-labelledby={id} className="mt-2 w-full border-collapse text-sm max-lg:block">
+        <thead className="max-lg:hidden"><tr>
+          <th scope="col" className={th}>{firstHeader}</th><th scope="col" className={th}>Model</th><th scope="col" className={th}>Thinking</th>
+          {p.extraColumns.map((col) => <th key={col.id} scope="col" className={th}>{col.header}</th>)}
+        </tr></thead>
+        <tbody className="max-lg:block">{rows.map((row) => pairRow(row, firstHeader))}</tbody>
+      </table>
+    </div>;
+  }
 
   function fieldBox(f: Field) {
     const id = p.idPrefix + f.key;
@@ -153,6 +167,7 @@ export default function SettingsFields(p: SettingsFieldsProps) {
   const all = cards();
   const levelIds = headingId(LEVEL_GROUP);
   const boxId = headingId(BOX_GROUP);
+  const otherId = headingId(OTHER_GROUP);
   const effectText = effect(levelRows()[0].model.key).toLowerCase();
   return <div className="min-w-0 space-y-4" data-settings-fields>
     {all.filter((c) => c.id === "g0").map(cardBox)}
@@ -166,7 +181,7 @@ export default function SettingsFields(p: SettingsFieldsProps) {
           <th scope="col" className={th}>Level</th><th scope="col" className={th}>Model</th><th scope="col" className={th}>Thinking</th>
           {p.extraColumns.map((col) => <th key={col.id} scope="col" className={th}>{col.header}</th>)}
         </tr></thead>
-        <tbody className="max-lg:block">{levelRows().map(pairRow)}</tbody>
+        <tbody className="max-lg:block">{levelRows().map((row) => pairRow(row))}</tbody>
         <tbody className="max-lg:block">
           <tr className="max-lg:block"><td colSpan={3 + p.extraColumns.length} className="px-2 pb-1 pt-4 max-lg:block max-lg:px-0"><h3 id={boxId} className="text-base font-semibold"><span id={boxId ? `${p.sectionPrefix}${BOX_GROUP}` : undefined} className="scroll-mt-6">{BOX_GROUP + 1}. {GROUPS[BOX_GROUP]}</span></h3></td></tr>
           {pairRow(boxCriticRow())}
@@ -174,5 +189,11 @@ export default function SettingsFields(p: SettingsFieldsProps) {
       </table>
     </section>
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">{all.filter((c) => c.id !== "g0").map(cardBox)}</div>
+    <section id={otherId ? `${p.sectionPrefix}${OTHER_GROUP}` : undefined} aria-labelledby={otherId} className="min-w-0 scroll-mt-6 rounded border border-line bg-stone-50 p-3">
+      <h3 id={otherId} className="text-base font-semibold">{OTHER_GROUP + 1}. {GROUPS[OTHER_GROUP]}</h3>
+      <p className="mt-1 text-sm text-muted">One line for each role and each retry or backup row. The model and the effort of the chosen model take effect: next list or book start.</p>
+      {otherTable("Roles", "Role", otherRoleRows())}
+      {otherTable("Retry and backup models", "Row", retryRows())}
+    </section>
   </div>;
 }
