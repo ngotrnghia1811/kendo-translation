@@ -1,16 +1,9 @@
 import Link from "next/link";
-import { PST_OFFSET_S } from "@/lib/pst";
+import { exactPst } from "@/lib/pst-more";
 import { isSafePagePath } from "@/lib/visual-issue-rules";
 import { HlCount, HlTimeText } from "./HlSpan";
 
 // Unit VW153 (Q-A 3:29.7): both cards show the same metadata in one paragraph.
-function exactPst(created: string): string {
-  const utc = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(created) ? created.replace(" ", "T") : created;
-  if (!utc.endsWith("Z")) return "";
-  const ms = Date.parse(utc);
-  return Number.isFinite(ms) ? `${new Date(ms - PST_OFFSET_S * 1000).toISOString().slice(0, 23).replace("T", " ")} PST` : "";
-}
-
 export default function IssueMeta({ sender, role, linkName, view, created, oldTime, page, label, width, theme, local }: {
   sender: string; role?: string; linkName?: string; view?: string; created: string; oldTime?: string;
   page: string; label: string; width: number; theme: string; local?: boolean;

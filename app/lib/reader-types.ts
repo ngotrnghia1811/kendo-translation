@@ -3,6 +3,7 @@
 // a QA field, a TL_3 panel, or reasoning (VISION-viewer l232 and l239).
 import type { TermEntry } from "./htv-types";
 import type { ReaderFact } from "./reader-web";
+import type { BookFlags, StageKey } from "./book-flags";
 
 export type { ReaderFact };
 
@@ -52,6 +53,17 @@ export interface ReaderExtra {
   kind: "caption" | "running_head";
   ja: string;
   en: string;
+}
+
+export interface ReaderStageRow {
+  key: string;
+  text: string;
+  aligned?: boolean;
+}
+
+export interface ReaderStage extends Pick<ReaderPageRecord, "pageId" | "runId" | "extras"> {
+  stage: StageKey;
+  rows: ReaderStageRow[];
 }
 
 /** The record of the collection reader_pages, in the camel case of the app. */
@@ -106,6 +118,7 @@ export interface ReaderPageData {
   name: string;
   hasText: boolean;
   rows: ReaderViewRow[];
+  stages?: Partial<Record<StageKey, Pick<ReaderStage, "rows" | "extras">>>;
   terms: Record<string, TermEntry>;
   extras: ReaderExtra[];
   /** True when the page has a human version: an admin chose one, or it is the default choice (the kendojidai.com text of a web article). */
@@ -223,6 +236,8 @@ export interface DashChapter extends ReaderChapter {
 }
 
 export interface ReaderBookIndex extends ReaderBookFacts {
+  /** The effective book flags of this view. Old offline copies have no flags. */
+  panelFlags?: BookFlags;
   /** Digits of a page ID: 3, or 4 when the book has more than 999 pages. */
   digits: number;
   /** True when the item has page images: a book or a magazine year with pages. The web article has none (unit RC2, round 65), also now that it has A4 pages (unit RT73a). */

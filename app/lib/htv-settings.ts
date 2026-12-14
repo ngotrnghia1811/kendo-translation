@@ -148,10 +148,10 @@ export interface PaneSettings {
  * Components of the reader panels (unit RT73b, round 73c answer 4, VISION-viewer 15.26.6). A component is one item in the list that the reader checks.
  * "enorig" (EN-original) has no data now (vision l108 to l110). The sanitizer accepts its ID, so a later unit needs no change here (15.26.5).
  */
-export const COMPONENT_IDS = ["image", "ja", "agent", "human", "v1en", "v1zh", "enorig"] as const;
+export const COMPONENT_IDS = ["image", "ja", "agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh", "enorig"] as const;
 export type ComponentId = (typeof COMPONENT_IDS)[number];
 /** Order of the panels without a saved order (unit default D6). */
-export const DEFAULT_COMPONENT_ORDER: ComponentId[] = ["image", "ja", "agent", "human", "v1en", "v1zh"];
+export const DEFAULT_COMPONENT_ORDER: ComponentId[] = ["image", "ja", "agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"];
 /** Width of a reader panel in px. A panel with no saved width shares the free width of the row (unit default D8). */
 export const PANEL_WIDTH = { min: 280, max: 720 };
 /** A work with page images (books, magazine years) or without (the web articles). The saved checked list is one list for each kind (unit default D15). */

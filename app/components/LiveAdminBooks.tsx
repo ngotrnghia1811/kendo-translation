@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ADMIN_BOOKS_ITEM } from "@/lib/band-rules";
 import type { LiveAdminBook } from "@/lib/live-admin-books";
 
@@ -21,7 +22,7 @@ export default function LiveAdminBooks({ books }: { books: LiveAdminBook[] | nul
               <tbody>
                 {books.map(({ slug, title, opens, pages }) => (
                   <tr key={slug} className="border-b border-line">
-                    <th scope="row" className="wrap-anywhere p-2 text-left font-medium">{title}</th>
+                    <th scope="row" className="wrap-anywhere p-2 text-left font-medium"><Link className="underline" href={`/admin/books/${encodeURIComponent(slug)}`}>{title}</Link></th>
                     <td className="p-2 text-right tabular-nums">{opens ?? "Not available"}</td>
                     <td className="p-2 text-right tabular-nums">{pages ?? "Not available"}</td>
                   </tr>

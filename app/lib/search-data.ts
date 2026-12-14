@@ -4,6 +4,7 @@ import { DICT_MIN_CHARS, dictExact, dictItemView, dictQuery, exactOnly, orderHit
 import { isHidden, matchWorks } from "./reader-folds";
 import type { SessionUser } from "./htv-types";
 import type { DashWork, ReaderPageRecord } from "./reader-types";
+import { filterBookSearchHits, flagsForBookSearch, searchHumanText, searchPageSource } from "./search-book-flags";
 import {
   BOOK_HIT_CAP,
   QUERY_MAX,
@@ -32,7 +33,7 @@ import {
  * Every read uses the token of the signed-in person (or the link key of a view-only visitor), so the PocketBase rules are the gate:
  *   - reader_pages holds only the pages that an admin opened for readers, and a reader who waits for approval cannot read it (rule READ_OK).
  *   - This module adds two more rules: the hidden works never match (the Reader dashboard rule isHidden), and a waiting reader gets no page search at all.
- * The Reader dashboard search in reader-data.ts stays as it was.
+ * Both search paths apply the whole-book flags before they show text.
  */
 
 /** Result of a read that the rules may refuse. A refusal gives the fallback and no error (the same rule as reader-data.ts). */
@@ -47,8 +48,6 @@ async function soft<T>(fallback: T, f: () => Promise<T>): Promise<T> {
 
 /** True when the error says that the time limit of the search passed. */
 const isTimeout = (e: unknown): boolean => e instanceof PbError && e.status === 504;
-
-const humanTextsOf = (v: ReaderHumanVersion | undefined): string[] => (v?.rows ?? []).map((r) => r.text).filter(Boolean);
 
 const titleOf = (w: DashWork): string => w.titleEn || w.titleJa || w.slug;
 
@@ -89,7 +88,7 @@ export async function loadSearch(token: string, user: SessionUser, rawQuery: str
       pages = { hits: [], capped: false };
     }
   }
-  const hits = (pages?.hits ?? []).filter((h) => bySlug.has(h.itemId));
+  const { hits, flags } = await filterBookSearchHits(token, user.role, bySlug, (pages?.hits ?? []).filter((h) => bySlug.has(h.itemId)), folded);
   // Unit VW126: the Dictionary tab. A person who may read page text may read the dictionary list too (the same rule READ_OK). The tab All does not count the entries.
   // A query in double quotes is an exact search (owner note Q-A 3:127.4).
   const dictExactOn = dictExact(rawQuery);
@@ -136,8 +135,10 @@ export async function loadSearch(token: string, user: SessionUser, rawQuery: str
     if ("w" in x) return workItem(x.w, folded);
     if ("entry" in x) return dictItemView(x.entry, dictFolded, query);
     const w = bySlug.get(x.hit.itemId)!;
-    const rec = recs.get(x.hit.pageId);
-    const human = humanTextsOf(versions.get(x.hit.pageId));
+    const record = recs.get(x.hit.pageId);
+    const f = flags.get(x.hit.itemId);
+    const rec = record ? searchPageSource(record, f) : undefined;
+    const human = searchHumanText(versions.get(x.hit.pageId), f);
     const line = rec ? firstLineHit(rec, human, folded) : null;
     const digits = x.hit.pageId.length - x.hit.pageId.lastIndexOf("/p") - 2;
     const plain = rec ? [...rec.rows.map((r) => r.ed3), ...rec.extras.map((e) => e.en), ...human].filter(Boolean).join(" ") : "";
@@ -163,7 +164,7 @@ export async function loadSearch(token: string, user: SessionUser, rawQuery: str
     items,
     pageSearch: pages !== null,
     dictionarySearch,
-    capped: Boolean(pages?.capped),
+    capped: Boolean(pages?.capped) && flags.size === 0,
     timedOut,
   };
 }
@@ -183,6 +184,7 @@ export async function loadBookSearch(token: string, user: SessionUser, slug: str
   const all = await catalogWorks(token);
   const work = all.find((w) => w.slug === slug);
   if (!work || isHidden(work, all)) return base;
+  const flags = await flagsForBookSearch(token, user.role, work);
 
   let found: Awaited<ReturnType<typeof searchBookPages>> = { records: [], more: false };
   try {
@@ -197,9 +199,9 @@ export async function loadBookSearch(token: string, user: SessionUser, slug: str
   const versions = ids.length ? await soft(new Map<string, ReaderHumanVersion>(), () => readerVersionRecords(token, ids)) : new Map<string, ReaderHumanVersion>();
   const groups: BookGroup[] = [];
   let total = 0;
-  let more = found.more;
+  let more = found.more && !flags;
   for (const rec of found.records) {
-    const lines = lineHits(rec, humanTextsOf(versions.get(rec.pageId)), folded);
+    const lines = lineHits(searchPageSource(rec, flags), searchHumanText(versions.get(rec.pageId), flags), folded);
     if (!lines.length) continue;
     const room = BOOK_HIT_CAP - total;
     if (lines.length > room) more = true;
@@ -210,8 +212,8 @@ export async function loadBookSearch(token: string, user: SessionUser, slug: str
     }
     if (total >= BOOK_HIT_CAP) {
       // A later page that also holds the words makes the list longer than the cap.
-      if (found.records.indexOf(rec) < found.records.length - 1) more = true;
-      break;
+      if (!flags && found.records.indexOf(rec) < found.records.length - 1) more = true;
+      if (more) break;
     }
   }
   return { ...base, groups, total, more };

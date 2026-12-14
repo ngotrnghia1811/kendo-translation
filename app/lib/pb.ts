@@ -2,7 +2,8 @@ import "server-only";
 import { loadConfig, loadSignUpKey } from "./config";
 import { signUpHeaders } from "./sign-up-guard";
 import type { ChapterHead, CommentView, HtvRun, Role, SavedRow, SessionUser, TermEntry, VersionInfo } from "./htv-types";
-import type { BookmarkView, DashArticle, DashChapter, DashWork, ReaderBookFacts, ReaderExtra, ReaderFact, ReaderMark, ReaderPageRecord } from "./reader-types";
+import type { BookmarkView, DashArticle, DashChapter, DashWork, ReaderBookFacts, ReaderExtra, ReaderFact, ReaderMark, ReaderPageRecord, ReaderStage } from "./reader-types";
+import { mergeBookFlags, STAGE_KEYS, type BookFlag, type BookFlags, type StageKey } from "./book-flags";
 import { hasAgentRecord } from "./reader-web";
 import { liveAdminBooksOf, type LiveAdminBook } from "./live-admin-books";
 import { TOC_COLLECTION, tocCountsOf, type TocCount } from "./reader-toc";
@@ -10,7 +11,7 @@ import { rowLinks } from "./cross-page-reader";
 import type { OpenSource, ReaderOpen } from "./reader-opens-rule";
 import type { PaneSettings, ThemeName } from "./htv-settings";
 import { isTheme } from "./htv-settings";
-import { pstDateOfPb } from "./pst-more";
+import { exactPst, pstDateOfPb } from "./pst-more";
 import { cleanTitle, titleText } from "./htv-titles";
 import { authHeadersOf } from "./view-link";
 import { DICT_BRIEF_FIELDS, DICT_COLLECTION, DICT_PER_SCREEN, type DictBrief, type DictEntryView } from "./dictionary-core";
@@ -174,6 +175,80 @@ async function listAll(token: string, collection: string, params: Record<string,
   }
   if (strict) throw new PbError(502, "PocketBase did not return the full list of " + collection + ".");
   return out;
+}
+
+export interface BookFlagState { flags: BookFlags; lastChange: string }
+
+function bookFlagState(row: J): BookFlagState {
+  const sender = String(row?.expand?.updated_by?.name || "(no name)");
+  const time = exactPst(String(row?.updated ?? ""), false);
+  return { flags: mergeBookFlags(row), lastChange: row ? `Last change: ${sender} on ${time || "(no time)"}` : "No change yet. Readers see the defaults." };
+}
+
+async function bookFlagRecord(token: string, book: string, expand: boolean): Promise<J> {
+  const qs = new URLSearchParams({ perPage: "1", skipTotal: "1", filter: `book=${q(book)}`, ...(expand ? { expand: "updated_by" } : {}) });
+  const r = await pbFetch("GET", `/api/collections/book_flags/records?${qs}`, { token });
+  if (!ok(r) || !Array.isArray(r.data?.items)) throw new PbError(503, "Could not read what Readers see. Check the database and try again.");
+  return r.data.items[0] ?? null;
+}
+
+export async function bookFlagStateOf(token: string, book: string): Promise<BookFlagState> {
+  return bookFlagState(await bookFlagRecord(token, book, true));
+}
+
+export async function readBookFlags(token: string, book: string): Promise<BookFlags> {
+  return mergeBookFlags(await bookFlagRecord(token, book, false).catch(() => null));
+}
+
+export async function searchBookFlags(token: string): Promise<Map<string, BookFlags>> {
+  const rows = await listAll(token, "book_flags", { sort: "book" }, true).catch(() => []);
+  return new Map(rows.map((r) => [String(r.book), mergeBookFlags(r)]));
+}
+
+export async function saveBookFlag(token: string, book: string, flag: BookFlag, value: boolean, actor: string): Promise<BookFlagState> {
+  const path = "/api/collections/book_flags/records";
+  const change = { [flag]: value, updated_by: actor };
+  let prior = await bookFlagRecord(token, book, false);
+  const patch = () => pbFetch("PATCH", `${path}/${encodeURIComponent(String(prior.id))}?expand=updated_by`, { token, body: change });
+  let r = prior ? await patch() : await pbFetch("POST", `${path}?expand=updated_by`, { token, body: { book, ...mergeBookFlags(null), ...change } });
+  // A second Admin can create the record after the first read. Do not overwrite their other flags.
+  if (!prior && r.status === 400) {
+    prior = await bookFlagRecord(token, book, false);
+    if (prior) r = await patch();
+  }
+  if (!ok(r) || !r.data?.id) throw new PbError(503, "Could not save what Readers see. Try again.");
+  return bookFlagState(r.data);
+}
+
+export async function readerStageRecords(token: string, ids: string[], stages: StageKey[]): Promise<ReaderStage[]> {
+  if (!ids.length || !stages.length) return [];
+  const filter = `(${ids.map((id) => `page_id=${q(id)}`).join(" || ")}) && (${stages.map((id) => `stage=${q(id)}`).join(" || ")})`;
+  const records = await listAll(token, "reader_page_stages", { filter }, true);
+  return records.flatMap((r) => stages.includes(r.stage) && ids.includes(r.page_id) && Array.isArray(r.rows) ? [{
+    pageId: r.page_id, stage: r.stage, runId: String(r.run_id ?? ""),
+    rows: r.rows.flatMap((x: J) => typeof x?.key === "string" && typeof x?.text === "string" ? [{ key: x.key, text: x.text, ...(x.aligned === true ? { aligned: true } : {}) }] : []),
+    extras: Array.isArray(r.extras) ? r.extras : [],
+  }] : []);
+}
+
+export async function bookFlagCounts(token: string, book: string): Promise<{ total: number | null; counts: Partial<Record<BookFlag, number | null>> }> {
+  const prefix = `page_id~${q(book + "/p")}`;
+  const read = (collection: string, fields: string, filter: string) => listAll(token, collection, { fields, filter, sort: "id" }, true).catch(() => null);
+  const [pages, versions, stages, placeholders] = await Promise.all([
+    read("reader_pages", "item_id,page_id,n,run_id", `item_id=${q(book)}`),
+    read("reader_versions", "page_id", prefix),
+    read("reader_page_stages", "page_id,stage", prefix),
+    read("v1_placeholders", "page_id", `slug=${q(book)}`),
+  ]);
+  const belongs = (r: J) => typeof r.page_id === "string" && r.page_id.startsWith(`${book}/p`) && /^p\d+$/.test(r.page_id.slice(book.length + 1));
+  const unique = (rows: J[] | null, keep = belongs) => rows === null ? null : new Set(rows.filter(keep).map((r) => r.page_id)).size;
+  const total = liveAdminBooksOf(new Map([[book, book]]), null, pages, versions?.filter(belongs) ?? null)[0].pages;
+  const counts: Partial<Record<BookFlag, number | null>> = {
+    ed3: pages === null ? null : new Set(pages.filter((r) => r.item_id === book && Number.isInteger(Number(r.n)) && Number(r.n) > 0 && hasAgentRecord({ run_id: r.run_id })).map((r) => Number(r.n))).size,
+    human: unique(versions), placeholder: unique(placeholders),
+  };
+  for (const stage of STAGE_KEYS) counts[stage] = unique(stages, (r) => r.stage === stage && belongs(r));
+  return { total, counts };
 }
 
 /** Count live records with the Admin session. Never infer opens from a page record. */

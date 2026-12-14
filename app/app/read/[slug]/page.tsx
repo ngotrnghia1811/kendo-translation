@@ -49,7 +49,7 @@ export default async function ReadBook({ params, searchParams }: { params: Promi
     if (at !== null) {
       // Unit RT73a: the scroll view also loads pages that have only Original text rows or a v1 file (dataPages), not only the translated pages.
       const nums = view === "page" ? [at] : index.dataPages.filter((n) => Math.abs(n - at) <= SCROLL_WINDOW);
-      initial = await loadReaderPages(s.token, slug, nums, index.digits);
+      initial = await loadReaderPages(s.token, slug, nums, index.digits, index.panelFlags);
     }
   }
   return (

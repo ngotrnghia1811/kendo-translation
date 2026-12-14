@@ -400,11 +400,12 @@ export default function ReaderBook({
 
   // ---------------------------------------------------------------- layout (VISION-viewer 15.26.6)
   const kind = workKind(index.images);
+  const images = index.images && index.panelFlags?.image !== false;
   // The Page image draws in the page view only, not in the scroll view and not in focus mode (unit RC2, round 65).
   const imageOk = s.view === "page" && !s.focus;
   // The page on the screen: the list of components and the quick buttons follow it. While the scroll view has not loaded it, nothing is grey.
   const curData: ReaderPageData | null = here === null ? null : (pages[here] ?? (textSet.has(here) ? null : emptyPage(index.slug, here, index.digits)));
-  const curHas = curData ? pageHas(pageRows(curData), index.images) : null;
+  const curHas = curData ? pageHas(pageRows(curData), images) : null;
   const curDrawn: Drawn | null = curHas ? resolveLayout(curHas, s.components, s.shown?.[kind], kind, imageOk) : null;
   // The checked list: the saved list of the kind, else the panels that the first layout draws (the change starts from the layout on the screen, R2).
   const checkedNow: ComponentId[] = s.shown?.[kind] ?? curDrawn?.ids ?? [];
@@ -524,7 +525,7 @@ export default function ReaderBook({
   // ---------------------------------------------------------------- reading view
   const nums = s.view === "page" ? [at] : Array.from({ length: index.pages }, (_, i) => i + 1);
   const band = s.view === "scroll" || s.focus;
-  const view = (data: ReaderPageData, key: number) => <ReaderPageView key={key} data={data} s={s} kind={kind} images={index.images} work={workHas(index)} imageOk={imageOk} band={band} onPick={onPick} focus={s.focus} actions={actions} staff={canSeeEnglish({ role: user.role, linkVisitor, offline })} />;
+  const view = (data: ReaderPageData, key: number) => <ReaderPageView key={key} data={data} s={s} kind={kind} images={images} work={workHas(index)} imageOk={imageOk} band={band} onPick={onPick} focus={s.focus} actions={actions} staff={canSeeEnglish({ role: user.role, linkVisitor, offline })} />;
   const content = (
     <div className="space-y-10" data-reading data-view={s.view}>
       {nums.map((n) => {
@@ -551,7 +552,7 @@ export default function ReaderBook({
       onChange={changeTextSettings}
       onTheme={changeTheme}
       onClose={closeFirstVisit}
-      images={index.images}
+      images={images}
       componentList={componentList(true)}
     />
   ) : null;
@@ -624,7 +625,7 @@ export default function ReaderBook({
             </h1>
             <div className="flex items-center gap-2" data-view-tools>
               <ToolSeg label="View" value={s.view} options={[{ value: "page", label: "Page view" }, { value: "scroll", label: "Scroll view" }]} onPick={changeView} />
-              {index.images ? (
+              {images ? (
                 <ToolToggle label="Image" pressed={checkedNow.includes("image")} onToggle={() => toggleComponent("image")} disabled={!imageOk || keepOne("image")} disabledTitle={imageOk ? KEEP_ONE : IMAGE_PAGE_ONLY} />
               ) : (
                 <ToolToggle label="Original text" pressed={checkedNow.includes("ja")} onToggle={() => toggleComponent("ja")} disabled={keepOne("ja")} disabledTitle={KEEP_ONE} />

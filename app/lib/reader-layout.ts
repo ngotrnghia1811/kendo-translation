@@ -17,6 +17,7 @@ import {
   type WorkKind,
 } from "./htv-settings";
 import { rowNote } from "./cross-page-reader";
+import { visibleFor } from "./book-flags";
 import {
   KEEP_ONE,
   LABEL_AGREE_ROW,
@@ -71,6 +72,9 @@ export const COMPONENT_NAMES: Record<ComponentId, string> = {
   image: "Page image",
   ja: "Original text",
   agent: "AI translation",
+  agent_ed0: "AI translation ED_0",
+  agent_ed1: "AI translation ED_1",
+  agent_ed2: "AI translation ED_2",
   human: "Human version",
   v1en: "v1 EN placeholder",
   v1zh: "v1 ZH placeholder",
@@ -78,7 +82,7 @@ export const COMPONENT_NAMES: Record<ComponentId, string> = {
 };
 
 /** The components that hold an English text (or a v1 placeholder), in the default order of the first layout. */
-const EN_IDS: ComponentId[] = ["agent", "human", "v1en", "v1zh"];
+const EN_IDS: ComponentId[] = ["agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"];
 
 export const workKind = (images: boolean): WorkKind => (images ? "book" : "article");
 
@@ -106,6 +110,9 @@ export interface PageRow {
 export interface PageRows {
   ja: PageRow[];
   agent: PageRow[];
+  agent_ed0: PageRow[];
+  agent_ed1: PageRow[];
+  agent_ed2: PageRow[];
   human: PageRow[];
   v1en: PageRow[];
   v1zh: PageRow[];
@@ -163,7 +170,11 @@ export function pageRows(data: ReaderPageData): PageRows {
 
   const v1en = data.v1.flatMap((v, i) => (v.en.trim() !== "" ? [v1Row(v, i, v.en)] : []));
   const v1zh = data.v1.flatMap((v, i) => (v.zh.trim() !== "" ? [v1Row(v, i, v.zh)] : []));
-  return { ja, agent, human, v1en, v1zh, jaFromV1 };
+  const stageRows = (stage: "ed0" | "ed1" | "ed2"): PageRow[] => (data.stages?.[stage]?.rows ?? []).flatMap((s) => {
+    const i = at.get(s.key);
+    return i === undefined ? [] : [{ ...base(data.rows[i]), text: s.text, marks: [], tag: "", facts: [], dropped: false }];
+  });
+  return { ja, agent, agent_ed0: stageRows("ed0"), agent_ed1: stageRows("ed1"), agent_ed2: stageRows("ed2"), human, v1en, v1zh, jaFromV1 };
 }
 
 /** What a page has for each component (15.26.5). `terms` is true when any row of the page carries a term mark. */
@@ -171,7 +182,7 @@ export type PageHas = Record<ComponentId, boolean> & { terms: boolean };
 
 export function pageHas(rows: PageRows, images: boolean): PageHas {
   const marks = [...rows.ja, ...rows.agent, ...rows.human].some((r) => r.marks.length > 0 || r.jaMarks.length > 0);
-  return { image: images, ja: rows.ja.length > 0, agent: rows.agent.length > 0, human: rows.human.length > 0, v1en: rows.v1en.length > 0, v1zh: rows.v1zh.length > 0, enorig: false, terms: marks };
+  return { image: images, ja: rows.ja.length > 0, agent: rows.agent.length > 0, agent_ed0: Boolean(rows.agent_ed0?.length), agent_ed1: Boolean(rows.agent_ed1?.length), agent_ed2: Boolean(rows.agent_ed2?.length), human: rows.human.length > 0, v1en: rows.v1en.length > 0, v1zh: rows.v1zh.length > 0, enorig: false, terms: marks };
 }
 
 export const rowsOf = (rows: PageRows, id: ComponentId): PageRow[] => (id === "enorig" || id === "image" ? [] : rows[id]);
@@ -208,14 +219,14 @@ export function resolveLayout(has: PageHas, order: ComponentId[], shown: Compone
   const first: ComponentId[] = [];
   if (avail("image")) first.push("image");
   if (kind === "article" && avail("ja")) first.push("ja");
-  const en = (["agent", "human", "v1en"] as const).find(avail);
+  const en = EN_IDS.find((id) => id !== "v1zh" && avail(id));
   if (en) first.push(en);
   else if (!first.includes("ja") && avail("ja")) first.push("ja");
   return { ids: sorted(first), missing: [], others: [], first: true };
 }
 
 /** True when the page has data for a text component (not for the Page image). R3f and the line "No text for this page yet." use it. */
-export const hasAnyText = (has: PageHas): boolean => has.ja || has.agent || has.human || has.v1en || has.v1zh;
+export const hasAnyText = (has: PageHas): boolean => has.ja || EN_IDS.some((id) => has[id]);
 
 /** A group of components that one panel draws. Bilingual pairing makes one group of two components. */
 export interface Group {
@@ -285,14 +296,15 @@ export interface ComponentListModel {
   terms: { checked: boolean; disabled: boolean; note: string };
 }
 
-type WorkFacts = Pick<ReaderBookIndex, "images" | "agentPages" | "humanPages" | "v1Pages">;
+type WorkFacts = Pick<ReaderBookIndex, "images" | "agentPages" | "humanPages" | "v1Pages" | "panelFlags">;
 
 /** The components that the work has on at least one page (15.26.6.2). EN-original has no data now and stays out of the list (D17). */
 export function workHas(index: WorkFacts): Record<ComponentId, boolean> {
-  return { image: index.images, ja: true, agent: index.agentPages.length > 0, human: index.humanPages.length > 0, v1en: index.v1Pages.length > 0, v1zh: index.v1Pages.length > 0, enorig: false };
+  const flags = index.panelFlags;
+  return { image: index.images && (flags?.image ?? true), ja: true, agent: index.agentPages.length > 0, agent_ed0: flags?.ed0 ?? false, agent_ed1: flags?.ed1 ?? false, agent_ed2: flags?.ed2 ?? false, human: index.humanPages.length > 0, v1en: index.v1Pages.length > 0, v1zh: index.v1Pages.length > 0, enorig: false };
 }
 
-const REASON: Record<ComponentId, string> = { image: NO_IMAGE, ja: NO_JA, agent: NO_TEXT, human: NO_HUMAN, v1en: NO_V1, v1zh: NO_V1, enorig: "" };
+const REASON: Record<ComponentId, string> = { image: NO_IMAGE, ja: NO_JA, agent: NO_TEXT, agent_ed0: "No ED_0 for this page yet.", agent_ed1: "No ED_1 for this page yet.", agent_ed2: "No ED_2 for this page yet.", human: NO_HUMAN, v1en: NO_V1, v1zh: NO_V1, enorig: "" };
 
 function noteOf(id: ComponentId, humanBy: ReaderPageData["humanBy"]): string {
   switch (id) {
@@ -322,7 +334,7 @@ export function componentRows(index: WorkFacts, s: EffectiveSettings, has: PageH
   const checkedList = s.shown?.[kind] ?? drawn.ids;
   const work = workHas(index);
   const rows: ListRow[] = s.components
-    .filter((id) => work[id])
+    .filter((id) => work[id] && (!index.panelFlags || visibleFor("reader", index.panelFlags, id)))
     .map((id) => {
       const checked = checkedList.includes(id);
       let note = noteOf(id, humanBy);

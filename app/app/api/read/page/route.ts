@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     if (new Set(parsed.map((p) => p.slug)).size !== 1) return jsonResponse({ error: "Ask for one book in one call." }, 400);
     const digits = Math.max(...parsed.map((p) => p.page.length - 1));
     const nums = parsed.map((p) => parseInt(p.page.slice(1), 10));
-    return jsonResponse({ pages: await loadReaderPages(g.token, parsed[0].slug, nums, digits) });
+    return jsonResponse({ pages: await loadReaderPages(g.token, parsed[0].slug, nums, digits, g.user.role) });
   } catch (e) {
     return htvError(e);
   }

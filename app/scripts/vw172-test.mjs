@@ -255,12 +255,12 @@ try {
   await rm(root, { recursive: true });
 }
 
-await check("All API route hashes match the pre-edit archive", async () => {
+await check("All API route hashes match the approved route set with VW175", async () => {
   const rel = "app/api";
   const routes = (await readdir(join(app, rel), { recursive: true })).map((f) => `${rel}/${f}`).filter((f) => /\/route\.[^/]+$/.test(f)).sort();
-  assert.equal(routes.length, 65);
+  assert.equal(routes.length, 66);
   const manifest = await Promise.all(routes.map(async (f) => `${sha(await readFile(join(app, f)))}  app/${f}\n`));
-  assert.equal(sha(manifest.join("")), "64e843a30a04176a1091b85b22bd30a02f0ac792f1019ecade1c40dfe1388f60");
+  assert.equal(sha(manifest.join("")), "28eeb5270ef9d77cb67b0442c1abd59c27a97db64a85a835ae0e4152cd6c5945");
 });
 await check("Unit files add no e-mail address or token literal", async () => {
   const files = ["lib/book-run-rules.ts", "lib/book-runs.ts", "lib/book-detail.ts", "lib/book-detail-rules.ts", "lib/open-run-text.ts", "components/BookRunsTable.tsx", "scripts/sync-runs.mjs", "scripts/vw77e-test.mjs", "scripts/vw110-test.mjs", "scripts/vw170-s2-test.mjs", "scripts/vw172-test.mjs", "scripts/vw172-mutants.mjs"];

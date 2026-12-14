@@ -5,7 +5,8 @@ import { jsonResponse } from "./api";
 import { loadPageImageConfig, type PageImageConfig } from "./config";
 import { idDigits } from "./htv-books";
 import type { Session } from "./htv-session";
-import { catalogInfo } from "./pb";
+import { catalogInfo, readBookFlags } from "./pb";
+import { visibleFor } from "./book-flags";
 import { loadReaderIndex, loadReaderPages } from "./reader-data";
 import { PathError, resolveInside } from "./safe-path";
 import { loadPaneSettings } from "./theme";
@@ -78,13 +79,13 @@ export async function offlinePlan(s: Session, slug: string, sizes: boolean): Pro
   if (!index) return null;
   const settings = (await loadPaneSettings(s.token, s.user.id)).reader ?? {};
   const textPages = index.dataPages;
-  const allImages = index.images && index.kind !== "web-article" ? Array.from({ length: index.pages }, (_, i) => i + 1) : [];
+  const allImages = index.images && index.panelFlags?.image !== false && index.kind !== "web-article" ? Array.from({ length: index.pages }, (_, i) => i + 1) : [];
   let textBytes = 0;
   let imageBytes = 0;
   let imagePages = allImages;
   if (sizes) {
     for (let i = 0; i < textPages.length; i += TEXT_CHUNK) {
-      const pages = await loadReaderPages(s.token, slug, textPages.slice(i, i + TEXT_CHUNK), index.digits);
+      const pages = await loadReaderPages(s.token, slug, textPages.slice(i, i + TEXT_CHUNK), index.digits, index.panelFlags);
       for (const p of pages) textBytes += Buffer.byteLength(JSON.stringify({ pages: [p] }));
     }
     const cfg = loadPageImageConfig();
@@ -112,6 +113,7 @@ export async function offlinePlan(s: Session, slug: string, sizes: boolean): Pro
 export async function offlineImage(s: Session, slug: string, page: string): Promise<Response> {
   if (!/^[a-z0-9_]+$/.test(slug) || !/^p\d{3,4}$/.test(page)) return jsonResponse({ error: "Bad page ID." }, 400);
   const info = (await catalogInfo(s.token, slug)).get(slug);
+  if (info?.kind === "book" && !visibleFor(s.user.role, await readBookFlags(s.token, slug), "image")) return jsonResponse({ error: NO_IMAGE }, 404);
   const pages = info?.pages ?? 0;
   const n = parseInt(page.slice(1), 10);
   if (info?.kind === "web-article" || pages === 0 || n < 1 || n > pages || page.length - 1 !== idDigits(pages)) return jsonResponse({ error: NO_IMAGE }, 404);

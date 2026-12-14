@@ -57,6 +57,7 @@ const appDir = path.resolve(here, "..");
 const { installTsResolveHook } = await import("./ts-resolve-hook.mjs");
 installTsResolveHook();
 const { buildRun, finishedRunOf, makeReaderPage, makeSnapshot, parseTermbase, readerExtras, RUN_FOLDER_RULE, SNAPSHOT_FORMAT, sortRuns } = await import("../lib/htv-build.ts");
+const { stageParts, stageRows } = await import("../lib/htv-stages.ts");
 const { folderToPageId } = await import("../lib/format.ts");
 const { isTranslatedPage } = await import("../lib/reader-translated.ts");
 const { SEARCH_COLUMN_MAX, searchColumns } = await import("../lib/reader-search.ts");
@@ -68,6 +69,8 @@ const { TOC_COLLECTION, tocRecordEqual, tocRecordOf } = await import("../lib/rea
 const { CROSS_PAGE_FROM_REL, CROSS_PAGE_REL, crossPageForReader } = await import("../lib/cross-page-reader.ts");
 const { V1_COLLECTION, V1_DEFAULT_DIR, planV1, v1Counts, v1Key, v1ServerOnly } = await import("../lib/v1-placeholder-rules.ts");
 const { loadV1Records } = await import("../lib/v1-placeholder-sync.ts");
+
+const STAGE_COLLECTION = "reader_page_stages";
 
 // ---------------------------------------------------------------- constants and small helpers
 
@@ -873,6 +876,7 @@ let tocMissing = false; // true when the server has no collection book_toc
 let serverV1 = null; // unit VW104: v1_placeholders records, "slug|n" -> {id, slug, n, page_id, sha256}. null = not read (--offline) or the collection is missing (dry run)
 let v1Missing = false; // true when the server has no collection v1_placeholders
 let serverReader = null;
+let serverStages = null;
 let marks = new Map(); // page ID to the run ID of the admin run mark
 let openSet = null; // unit RT74: the opened runs, as openKey(source, book, run ID). null = not read (--offline): every run counts as open
 let ownRows = []; // all saved own translations of the translators, for the agree ticks (names are not copied). The copies of the system account stay out.
@@ -928,6 +932,17 @@ if (!o.offline) {
       console.error("Warning: " + text + " The dry run goes on, and every record counts as different.");
     }
     serverReader = new Map((await pb.listAll("reader_pages")).map((r) => [String(r.page_id), r]));
+    try {
+      serverStages = new Map();
+      for (const r of await pb.listAll(STAGE_COLLECTION)) {
+        const rows = serverStages.get(r.page_id) ?? new Map();
+        rows.set(r.stage, r);
+        serverStages.set(r.page_id, rows);
+      }
+    } catch {
+      serverStages = null;
+      console.error("Warning: Could not read reader_page_stages. Check migration 1793300023. This sync skips those records.");
+    }
     if (opensBase) {
       try {
         await pb.call("GET", "/api/collections/run_marks");
@@ -1086,6 +1101,7 @@ for (const run of bookRuns) {
 }
 const isStoredOpen = (pageId, book, runId) => isOpenRun(book, runId) || openBookStored.has(`${pageId}|${runId}`);
 const readerPlan = [];
+const stageSkipped = [];
 const readerSkipped = [];
 const readerNotOpen = []; // pages with a finished run and no open run: no Agent text
 const searchCut = [];
@@ -1144,7 +1160,29 @@ for (const [pageId, xs] of [...runsByPage].sort((a, b) => (a[0] < b[0] ? -1 : 1)
   const stored = serverReader?.get(pageId);
   if (onlyBook && stored && stored.item_id !== o.book) fail(`The saved Reader page ${pageId} has a different book slug. No changes were made.`);
   const action = !serverReader ? "not compared" : !stored ? "create" : readerRecordEqual(stored, body) ? "unchanged" : "update";
-  readerPlan.push({ pageId, x: pick, why, body, bytes, action, id: stored?.id });
+  const stages = [];
+  const ts3 = await readJsonFile(path.join(pick.dir, "results", "TS_3.json"));
+  for (const n of [0, 1, 2]) {
+    const stage = `ed${n}`;
+    const label = `${pageId} ED_${n}`;
+    const ed = await readJsonFile(path.join(pick.dir, "results", `ED_${n}.json`));
+    const rows = stageRows(pageId, ts3, ed);
+    if (!rows?.length) {
+      stageSkipped.push(`${label}: no lines`);
+      continue;
+    }
+    const ts = await readJsonFile(path.join(pick.dir, "results", `TS_${n}.json`));
+    const extras = readerExtras({ after_program_step: stageParts(ts ?? ts3) }, { after_program_step: stageParts(ed) });
+    if ([rows, extras].some((field) => Buffer.byteLength(JSON.stringify(field), "utf-8") >= READER_FIELD_LIMIT)) {
+      stageSkipped.push(`${label}: rows or extras exceeds the 5 MB limit`);
+      continue;
+    }
+    const want = { page_id: pageId, stage, run_id: pick.run.runId, rows, extras };
+    const prior = serverStages?.get(pageId)?.get(stage);
+    const change = !serverStages ? "not compared" : !prior ? "create" : prior.run_id === want.run_id && same(prior.rows, rows) && same(prior.extras, extras) ? "unchanged" : "update";
+    stages.push({ label, body: want, action: change, id: prior?.id });
+  }
+  readerPlan.push({ pageId, x: pick, why, body, bytes, action, id: stored?.id, stages });
 }
 // Unit RT74: a stored record with an Agent text that the plan does not keep. A page that has finished local runs was decided above, so its record goes.
 // A page without any finished local run (the run folder is gone) keeps its record when its run is open (the old rule: S2 never deletes what it cannot judge). Its run is not open: the record goes.
@@ -1379,6 +1417,7 @@ const chapterDone = { created: [], updated: [], unchanged: [], failed: [] };
 const tocDone = { created: [], updated: [], unchanged: [], failed: [] }; // unit VW77e
 const v1Done = { created: [], updated: [], unchanged: [], failed: [] }; // unit VW104
 const readerDone = { created: [], updated: [], unchanged: [], removed: [], failed: [] };
+const stageDone = { create: [], update: [], unchanged: [], removed: [], failed: [] };
 // Unit RT73a: results of the web articles. user is "created", "exists", or "".
 const webDone = {
   user: sysUser ? "exists" : "",
@@ -1460,16 +1499,27 @@ if (o.apply) {
     }
   });
   for (const p of readerPlan) {
-    if (p.action === "unchanged") {
-      readerDone.unchanged.push(p.pageId);
-      continue;
-    }
     try {
-      if (p.action === "create") await pb.call("POST", "/api/collections/reader_pages/records", p.body);
-      else await pb.call("PATCH", `/api/collections/reader_pages/records/${encodeURIComponent(p.id)}`, p.body);
-      (p.action === "create" ? readerDone.created : readerDone.updated).push(p.pageId);
+      if (p.action === "unchanged") readerDone.unchanged.push(p.pageId);
+      else {
+        if (p.action === "create") await pb.call("POST", "/api/collections/reader_pages/records", p.body);
+        else await pb.call("PATCH", `/api/collections/reader_pages/records/${encodeURIComponent(p.id)}`, p.body);
+        (p.action === "create" ? readerDone.created : readerDone.updated).push(p.pageId);
+      }
     } catch (e) {
       readerDone.failed.push(`${p.pageId}: ${e.message}`);
+      continue;
+    }
+    for (const s of p.stages) {
+      if (s.action === "not compared") continue;
+      try {
+        const url = `/api/collections/${STAGE_COLLECTION}/records`;
+        if (s.action === "create") await pb.call("POST", url, s.body);
+        if (s.action === "update") await pb.call("PATCH", `${url}/${encodeURIComponent(s.id)}`, s.body);
+        stageDone[s.action].push(s.label);
+      } catch (e) {
+        stageDone.failed.push(`${s.label}: ${e.message}`);
+      }
     }
   }
   // Unit RT74: a book page whose run is not open loses its record. The web article pages go back to the Original text record in the loop below (update).
@@ -1479,6 +1529,15 @@ if (o.apply) {
       readerDone.removed.push(r.pageId);
     } catch (e) {
       readerDone.failed.push(`${r.pageId}: ${e.message}`);
+      continue;
+    }
+    for (const s of serverStages?.get(r.pageId)?.values() ?? []) {
+      try {
+        await pb.call("DELETE", `/api/collections/${STAGE_COLLECTION}/records/${encodeURIComponent(s.id)}`);
+        stageDone.removed.push(`${r.pageId} ${s.stage}`);
+      } catch (e) {
+        stageDone.failed.push(`${r.pageId} ${s.stage}: ${e.message}`);
+      }
     }
   }
   // Unit RT73a. 1. The system account (a random password that nobody sees, disabled, so it can never sign in). 2. reader_pages "web-ja". 3. own_translations. 4. reader_versions.
@@ -1644,5 +1703,17 @@ line("search column reached 100,000 characters and was cut", searchCut);
 line("on the server only (kept)", readerServerOnly);
 console.log(`Total snapshot size: ${mb(total)} for ${selected.length} run(s)`);
 console.log(`Total reader_pages size: ${mb(readerTotal)} for ${readerPlan.length} record(s)`);
+console.log("reader_stages");
+if (!o.apply) {
+  for (const p of readerPlan) for (const s of p.stages) if (s.action !== "not compared") stageDone[s.action].push(s.label);
+  for (const p of readerRemove) for (const s of serverStages?.get(p.pageId)?.values() ?? []) stageDone.removed.push(`${p.pageId} ${s.stage}`);
+}
+const stageCompared = (name, rows) => serverStages ? shortLine(name, rows) : console.log(`  ${name}: not compared`);
+stageCompared(o.apply ? "created" : "to create", stageDone.create);
+stageCompared(o.apply ? "updated" : "to update", stageDone.update);
+stageCompared("same", stageDone.unchanged);
+shortLine("skipped", stageSkipped);
+stageCompared(o.apply ? "removed" : "would remove", stageDone.removed);
+if (o.apply) shortLine("failed", stageDone.failed);
 if (!o.apply) console.log("Nothing was written. Add --apply to write.");
-process.exitCode = done.failed.length || itemDone.failed.length || chapterDone.failed.length || tocDone.failed.length || v1Done.failed.length || readerDone.failed.length || webDone.reader.failed.length || webDone.versions.failed.length || webDone.own.failed.length ? 1 : 0;
+process.exitCode = done.failed.length || itemDone.failed.length || chapterDone.failed.length || tocDone.failed.length || v1Done.failed.length || readerDone.failed.length || stageDone.failed.length || webDone.reader.failed.length || webDone.versions.failed.length || webDone.own.failed.length ? 1 : 0;

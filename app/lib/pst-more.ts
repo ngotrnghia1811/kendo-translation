@@ -33,6 +33,14 @@ export function pstDateOfPb(pb: unknown): string {
   return new Date(ms - PST_OFFSET_S * 1000).toISOString().slice(0, 10);
 }
 
+/** A UTC stamp from PocketBase, with the fixed PST offset of the issue cards. */
+export function exactPst(created: string, milliseconds = true): string {
+  const utc = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(created) ? created.replace(" ", "T") : created;
+  if (!utc.endsWith("Z")) return "";
+  const ms = Date.parse(utc);
+  return Number.isFinite(ms) ? `${new Date(ms - PST_OFFSET_S * 1000).toISOString().slice(0, milliseconds ? 23 : 19).replace("T", " ")} PST` : "";
+}
+
 /** The UTC form that store.py utc_iso writes: "2026-11-05T09:30:00Z", no milliseconds. */
 export function utcIso(epochMs: number): string {
   return new Date(epochMs).toISOString().replace(/\.\d+Z$/, "Z");

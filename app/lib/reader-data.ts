@@ -1,4 +1,5 @@
 import "server-only";
+import { filterBookSearchHits, searchHumanText, searchPageSource } from "./search-book-flags";
 import { idDigits, pageName } from "./htv-books";
 import {
   bookTocCounts,
@@ -17,6 +18,8 @@ import {
   pageCheckDates,
   readingProgress,
   listBookmarks,
+  readBookFlags,
+  readerStageRecords,
   type ReaderHumanVersion,
 } from "./pb";
 import {
@@ -33,7 +36,8 @@ import {
   type ReaderPageRecord,
   type ReaderViewRow,
 } from "./reader-types";
-import type { SessionUser } from "./htv-types";
+import type { Role, SessionUser } from "./htv-types";
+import { BOOK_FLAG_DEFAULTS, panelFlags, STAGE_KEYS, type BookFlags } from "./book-flags";
 import { hasAgentRecord, isWebKey } from "./reader-web";
 import { rowLinks } from "./cross-page-reader";
 import { v1PagesOfWork, v1RowsOfPages } from "./reader-v1-source";
@@ -144,7 +148,7 @@ export async function loadDashboard(token: string, user: SessionUser, rawQuery: 
   const titles = matchWorks(dash.visible, folded);
   let pages: Awaited<ReturnType<typeof searchReaderPages>> = { hits: [], capped: false };
   if (user.approved) pages = await searchReaderPages(token, folded);
-  const hits = (pages?.hits ?? []).filter((h) => visibleSlugs.has(h.itemId));
+  const { hits, flags } = await filterBookSearchHits(token, user.role, visibleSlugs, (pages?.hits ?? []).filter((h) => visibleSlugs.has(h.itemId)), folded);
   const all: ({ w: DashWork } | { hit: (typeof hits)[number] })[] = [...titles.map((w) => ({ w })), ...hits.map((hit) => ({ hit }))];
   const screens = Math.max(1, Math.ceil(all.length / SEARCH_PER_SCREEN));
   const screen = Math.min(Math.max(1, screenNo), screens);
@@ -153,12 +157,13 @@ export async function loadDashboard(token: string, user: SessionUser, rawQuery: 
   const recs = new Map((await soft<ReaderPageRecord[]>([], () => readerPageRecords(token, ids))).map((r) => [r.pageId, r]));
   // Unit RT73a: the English text of a web article page is its Human version (reader_versions). A hit in that text shows a snippet of it.
   const versions = ids.length ? await soft(new Map<string, ReaderHumanVersion>(), () => readerVersionRecords(token, ids)) : new Map<string, ReaderHumanVersion>();
-  const humanText = (id: string) => (versions.get(id)?.rows ?? []).map((r) => r.text).filter(Boolean).join(" ");
   const items: SearchItem[] = slice.map((x) => {
     if ("w" in x) return { type: "work", work: x.w };
     const w = visibleSlugs.get(x.hit.itemId)!;
-    const rec = recs.get(x.hit.pageId);
-    const en = rec ? [plainEn(rec), humanText(x.hit.pageId)].filter(Boolean).join(" ") : "";
+    const record = recs.get(x.hit.pageId);
+    const f = flags.get(x.hit.itemId);
+    const rec = record ? searchPageSource(record, f) : undefined;
+    const en = rec ? [plainEn(rec), ...searchHumanText(versions.get(x.hit.pageId), f)].filter(Boolean).join(" ") : "";
     const snippet = rec ? snippetOf(en, folded) ?? snippetOf(plainJa(rec), folded) : null;
     const digits = x.hit.pageId.length - x.hit.pageId.lastIndexOf("/p") - 2;
     return { type: "page", slug: w.slug, title: w.titleEn || w.titleJa || w.slug, n: x.hit.n, digits, snippet, fallback: snippet ? "" : en.replace(/\s+/g, " ").slice(0, 140) };
@@ -172,7 +177,7 @@ export async function loadDashboard(token: string, user: SessionUser, rawQuery: 
       titleHits: titles.length,
       pageHits: hits.length,
       pageWorks: new Set(hits.map((h) => h.itemId)).size,
-      capped: Boolean(pages?.capped) || hits.length >= SEARCH_HIT_CAP,
+      capped: (Boolean(pages?.capped) && flags.size === 0) || hits.length >= SEARCH_HIT_CAP,
       screen,
       screens,
       items,
@@ -205,17 +210,19 @@ export async function loadReaderIndex(token: string, user: SessionUser, slug: st
   const progress = await progressOf(token, user);
   const at = progress.get(slug);
   const pages = Math.max(f.pages, ...textPages, ...nums.web, 1);
+  const flags = f.kind === "book" ? panelFlags(user.role, await readBookFlags(token, slug)) : undefined;
   return {
     ...factsOf(slug, f),
     pages,
     digits: idDigits(pages),
     images: hasPageImages(f.kind, f.pages),
     kind: f.kind,
+    ...(flags ? { panelFlags: flags } : {}),
     textPages,
-    agentPages: nums.agent,
-    humanPages,
+    agentPages: flags?.ed3 === false ? [] : nums.agent,
+    humanPages: flags?.human === false ? [] : humanPages,
     dataPages: sortedUnion(nums.agent, nums.web, humanPages, v1Pages),
-    v1Pages,
+    v1Pages: flags?.placeholder === false ? [] : v1Pages,
     checkedPages: [...checks.keys()].map(numberOf).filter((n) => n > 0).sort((a, b) => a - b),
     chapters,
     resumeAt: at ? numberOf(at) || null : null,
@@ -280,31 +287,52 @@ function noText(n: number): ReaderPageData {
  * Unit RT73a: each page also carries the v1 placeholder blocks of its md file (v1), when this machine has the file. They count in no number.
  * Unit VW104 (Q-A 3:44.4, 3:45.2): in PocketBase mode (the public site) the blocks come from the collection v1_placeholders (lib/reader-v1-source.ts).
  */
-export async function loadReaderPages(token: string, slug: string, nums: number[], digits: number): Promise<ReaderPageData[]> {
+export async function loadReaderPages(token: string, slug: string, nums: number[], digits: number, policy?: Role | BookFlags): Promise<ReaderPageData[]> {
+  if (!nums.length) return [];
+  const flags = typeof policy === "string" ? panelFlags(policy, await readBookFlags(token, slug)) : policy ?? BOOK_FLAG_DEFAULTS;
   const ids = nums.map((n) => `${slug}/${pageName(n, digits)}`);
   const recs = new Map((await soft<ReaderPageRecord[]>([], () => readerPageRecords(token, ids))).map((r) => [r.pageId, r]));
-  const versions = await soft(new Map<string, ReaderHumanVersion>(), () => readerVersionRecords(token, [...recs.keys()]));
+  const versions = flags.human ? await soft(new Map<string, ReaderHumanVersion>(), () => readerVersionRecords(token, [...recs.keys()])) : new Map<string, ReaderHumanVersion>();
   const checks = await pageCheckDates(token, slug).catch(() => new Map<string, string>());
   const v1 = await v1RowsOfPages(token, slug, nums, ids);
+  const showStages = STAGE_KEYS.filter((stage) => flags[stage]);
+  const stagesByPage = new Map<string, NonNullable<ReaderPageData["stages"]>>();
+  if (showStages.length && recs.size) {
+    for (const row of await readerStageRecords(token, [...recs.keys()], showStages).catch(() => [])) {
+      if (row.runId !== recs.get(row.pageId)?.runId) continue;
+      const stages = stagesByPage.get(row.pageId) ?? {};
+      stages[row.stage] = { rows: row.rows, extras: row.extras };
+      stagesByPage.set(row.pageId, stages);
+    }
+  }
   return nums.map((n, i) => {
     const id = ids[i];
     const rec = recs.get(id);
-    if (!rec) return { ...noText(n), pageId: id, v1: v1[i] };
+    const v1Rows = flags.placeholder ? v1[i] : v1[i].map((row) => ({ ...row, en: "", zh: "" }));
+    if (!rec) return { ...noText(n), pageId: id, v1: v1Rows };
     const human = versions.get(id) ?? null;
     const checkedOn = checks.get(id);
+    const rows = mergeRows(rec, human);
+    const stages = stagesByPage.get(id);
+    if (!flags.ed3) for (const row of rows) {
+      row.agent = { text: "", marks: [], agreedByTranslator: false };
+      if (row.human?.kind !== "own") row.human = null;
+    }
+    const visibleTerms = flags.ed3 ? rec.terms : Object.fromEntries(rows.flatMap((r) => r.jaMarks).flatMap((m) => rec.terms[m.entryId] ? [[m.entryId, rec.terms[m.entryId]]] : []));
     return {
       pageId: id,
       n,
       name: pageLabel(n),
       hasText: true,
-      rows: mergeRows(rec, human),
-      terms: rec.terms,
-      extras: rec.extras,
+      rows,
+      ...(stages ? { stages } : {}),
+      terms: visibleTerms,
+      extras: flags.ed3 ? rec.extras : rec.extras.map((e) => ({ ...e, en: "" })),
       hasHuman: human !== null,
-      hasAgent: hasAgentRecord({ runId: rec.runId }),
+      hasAgent: flags.ed3 && hasAgentRecord({ runId: rec.runId }),
       humanBy: human ? (human.byDefault ? "default" : "admin") : null,
-      v1: v1[i],
-      label: { agent: checkedOn ? `${LABEL_AGENT_CHECKED} (${checkedOn} PST)` : LABEL_AGENT_UNCHECKED, human: human?.byDefault ? LABEL_HUMAN_DEFAULT : LABEL_HUMAN, v1: LABEL_V1 },
+      v1: v1Rows,
+      label: { agent: !flags.ed3 ? "" : checkedOn ? `${LABEL_AGENT_CHECKED} (${checkedOn} PST)` : LABEL_AGENT_UNCHECKED, human: human?.byDefault ? LABEL_HUMAN_DEFAULT : LABEL_HUMAN, v1: LABEL_V1 },
       checked: Boolean(checkedOn),
     };
   });

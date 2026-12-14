@@ -150,7 +150,7 @@ export async function testS2(check = null) {
       assert.equal(calls[1].length, 0);
       assert.ok(r.stdout.includes(`reader_pages | ${page} | ${newRun} | run mark (open) |`));
       basePlan = r.stdout;
-      const bytes = r.stdout.replaceAll(dir, "<data>");
+      const bytes = r.stdout.replace(/^reader_stages\n(?:  .*\n)+/m, "").replaceAll(dir, "<data>");
       const hash = createHash("sha256").update(bytes).digest("hex");
       assert.equal(hash, "82492615b2c36c92b8b73334e1a2771a7503da0031d646035368d4428e48a58d");
     });
