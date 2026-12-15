@@ -25,6 +25,8 @@ const cases = [
   ["join nearest later", "nearest earlier", stages, "x.n < lineNumber", "x.n > lineNumber"],
   ["twin of the first entry marks aligned", "first ED_0 reference needs no note", stages, "if (!twin || hit !== 0) moved.add(row);", "if (!twin || hit !== 0 || twin.id !== refs[hit]) moved.add(row);"],
   ["accept zero lines", "empty stage", stages, "if (!parts.lines?.length) return null;", "if (!parts.lines?.length) return [];"],
+  ["TS side falls back to model result", "TS_3 model result without item IDs gives no rows and no error", stages, "const groups = sentenceGroups({ lines: items(tsAfter?.lines), block_title: items(tsAfter?.block_title) });", "const groups = sentenceGroups(stageParts(ts3));"],
+  ["caption page keeps the stage rows", "caption page has no stage rows", stages, 'if (!groups.some((g) => g.part === "lines")) return null;', "if (!groups.length) return null;"],
   ["delete stage outside scope", "S2 scoped stage cleanup", script, "for (const s of serverStages?.get(r.pageId)?.values() ?? [])", "for (const s of [...serverStages.values()].flatMap((m) => [...m.values()]).filter((s) => s.id === 'drop-stage' || s.id === 'keep-stage'))", true],
   ["S2 writes book flags", "S2 never writes flags", script, 'if (s.action === "create") await pb.call("POST", url, s.body);', 'if (s.action === "create") { await pb.call("POST", url, s.body); await pb.call("POST", "/api/collections/book_flags/records", {}); }', true],
   ["allow Reader PUT", "Admin route role denials", route, "mutating: true, admin: true", "mutating: true, admin: false"],

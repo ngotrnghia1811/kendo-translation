@@ -110,6 +110,10 @@ await check("exact twin", async () => assert.deepEqual(await align(piece("ts1/L0
 await check("first ED_0 reference needs no note", async () => assert.deepEqual(await align(piece("ts0/L03", "x", 1)), [{ key: "book/p001/ts3/L03-L03", text: "x" }]));
 await check("empty stage", async () => assert.equal(await align(), null));
 await check("stage model result", async () => assert.deepEqual((await stages()).stageRows("book/p001", ts, { after_program_step: { lines: [] }, model_result: { lines: [piece("ts3/L08", "fallback", 1)] } }), [{ key: "book/p001/ts3/L08-L08", text: "fallback" }]));
+// Unit VW178: a page of titles and captions has no TS_3 line. The ED lines of such a page have no line group. TS_3 model_result has no item IDs and is never the TS side.
+const titlesOnly = { after_program_step: { lines: [], block_title: [{ item_id: "ts3/T01", text: "題", reading_order: 1 }] }, model_result: { lines: [], block_title: [{ text: "題", reading_order: 1 }] } };
+await check("caption page has no stage rows", async () => assert.equal((await stages()).stageRows("book/p230", titlesOnly, ed(piece("ts1/C01", "caption", 1))), null));
+await check("TS_3 model result without item IDs gives no rows and no error", async () => assert.equal((await stages()).stageRows("book/p230", { after_program_step: { lines: [] }, model_result: { lines: [{ text: "甲。", reading_order: 1 }] } }, ed(piece("ts1/L01", "x", 1))), null));
 
 const examples = [
   ["left_foot_full", "p010", "20261121T151356Z-r41"], ["left_foot_full", "p040", "20261123T051430Z-r41"],
@@ -182,6 +186,16 @@ for (const [book, page, run] of examples) await check(`real rows ${book}/${page}
   console.log(`${book}/${page} ${run} | ${metrics.join(" | ")}`);
 });
 await check("real row coverage", () => assert.ok(zero && noTwin && different));
+// Unit VW178: the S2 dry run of kodass200_full stopped on these 4 caption pages (TypeError in shortId). Each ED_0 to ED_2 gives null and no error.
+await check("real caption pages kodass200_full p230 to p233", async () => {
+  const { stageRows } = await stages();
+  const read = (dir, name) => JSON.parse(readFileSync(path.join(dir, `${name}.json`), "utf8"));
+  for (const [page, run] of [["p230", "20261212T110453Z-r41"], ["p231", "20261212T114315Z-r41"], ["p232", "20261212T120734Z-r41"], ["p233", "20261212T123126Z-r41"]]) {
+    const dir = path.join(realRoot, "data/pilot-run", `kodass200_full_${page}`, run, "results");
+    const ts3 = read(dir, "TS_3");
+    for (const n of [0, 1, 2]) assert.equal(stageRows(`kodass200_full/${page}`, ts3, read(dir, `ED_${n}`)), null, `${page} ED_${n}`);
+  }
+});
 
 await check("reader API uses effective role", () => assert.match(code("app/api/read/page/route.ts"), /loadReaderPages\([^\n]+g\.user\.role/));
 await check("server page reuses flags", () => assert.match(code("app/read/[slug]/page.tsx"), /loadReaderPages\([^\n]+index\.panelFlags/));

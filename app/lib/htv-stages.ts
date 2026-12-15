@@ -30,8 +30,11 @@ export function stageParts(result: Result | null): Parts {
 export function stageRows(pageId: string, ts3: Result | null, ed: Result | null): ReaderStageRow[] | null {
   const parts = stageParts(ed);
   if (!parts.lines?.length) return null;
-  const groups = sentenceGroups(stageParts(ts3));
-  if (!groups.length) return null;
+  // The TS_3 side needs item IDs. Only after_program_step has them (model_result has none), so it has no fallback here (unit VW178).
+  const tsAfter = ts3?.after_program_step;
+  const groups = sentenceGroups({ lines: items(tsAfter?.lines), block_title: items(tsAfter?.block_title) });
+  // A page with no main text line in TS_3 (titles and captions only) has no line group to align the ED lines to. It gets no stage rows.
+  if (!groups.some((g) => g.part === "lines")) return null;
   const byPart = { lines: new Map<string, { id: string; row: number }>(), block_title: new Map<string, { id: string; row: number }>() };
   const earlier: { n: number; row: number }[] = [];
   groups.forEach((g, row) => {
