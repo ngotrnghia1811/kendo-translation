@@ -9464,7 +9464,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - New offline copies follow the flags. The app cannot recall a copy that already sits on a device.
 
 ##### 15.50.4 Data and S2
-- Migration `data/scripts/pocketbase/pb_migrations/1793300023_v2_book_flags_stages.js` (one file, two collections). It is NOT run on any real or live PocketBase.
+- Migration `data/scripts/pocketbase/pb_migrations/1793300023_v2_book_flags_stages.js` (one file, two collections). It ran on the live PocketBase on 2026-12-14 at 11:38 PST after a backup and an owner pick (Q-A 5:30.1). aki-main did not run it on the Mac PocketBase on port 8090.
   - `book_flags`: one record per book (unique `book`), 7 booleans, `updated_by`. List and view: `(READ_OK) || (LINK_OK)`. Create, update and delete: Admin only. S2 never writes it.
   - `reader_page_stages`: `page_id`, `stage` (`ed0`, `ed1`, `ed2`), `run_id`, `rows`, `extras`. Unique on (`page_id`, `stage`). Same read rule. Create, update and delete: only S2 (superuser). A version with no lines gets no record.
   - The flags are applied in the app, not in a PocketBase rule (Q-A 5:28.2).
@@ -9475,11 +9475,11 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - New: `app/scripts/vw175-test.mjs` (42 checks), `app/scripts/vw175-s2-test.mjs` (6 checks), `app/scripts/vw175-mutants.mjs` (21 mutations, 21 of 21 caught), `data/scripts/pocketbase/test_book_flags.py` (45 checks on a throwaway PocketBase 0.39.10 on port 8093).
 - Old tests changed in place: `vw119-test.mjs` and `smoke.mjs` (3 new panel ids), `vw170-s2-test.mjs` (the new `reader_stages` block is left out of the old report hash), `vw172-test.mjs` (66 API routes).
 - aki-main found 2 faults in its own copy and the builder fixed both: the Components menu listed Human, v1 and AI entries with no data at default flags, and the note "aligned by line number" showed on every ED_0 to ED_2 row. Record `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/VW175/review/run.log` (10:45 PST): all new tests, `tsc` and `eslint` pass, 13 old suites give the same result before and after.
-- Code commit `67074d8` on `v2/viewer`, not pushed. Builder: `aki-execute` on `openai/gpt-6.2-sol#xhigh`, session `ses_d8a4a75daffe7XJ91kd6bGvelt`.
+- Code commit `67074d8` and docs commit `f8371fb` on `v2/viewer`, pushed on 2026-12-14 at 11:39 PST (`bce8268..f8371fb`, Q-A 5:30.2). Builder: `aki-execute` on `openai/gpt-6.2-sol#xhigh`, session `ses_d8a4a75daffe7XJ91kd6bGvelt`.
 
 ##### 15.50.6 Not verified
-- A browser, the 390 px layout, the live site, the live migration and a live S2 run.
-- 16 older suites were not run: VW99, VW101, VW102, VW105, VW112, VW115 to VW117, VW126, VW144b, VW149, VW153, VW157, VW158, VW171, VW113.
+- A live S2 run and a saved button press. The read-only live check of 2026-12-14 at 11:43 PST passed 15 of 15 (page, 7 buttons, defaults, API, 404, 390 px, signed-out), record `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/live-check/20261214-vw175/run.txt`.
+- aki-main ran the 16 older suites VW99, VW101, VW102, VW105, VW112, VW115 to VW117, VW126, VW144b, VW149, VW153, VW157, VW158, VW171, VW113 in its own copy: the result is the same before and after. The one failed check of VW105 fails on the base too (a stale test).
 - Search recall past the raw search limits (2000 global, 80 per book), and offline copies that already sit on devices.
 
 Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.
