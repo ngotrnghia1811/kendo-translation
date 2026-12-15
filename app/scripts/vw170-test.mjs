@@ -134,24 +134,31 @@ await check("The live page checks the Admin session before any book data", async
   assert.equal(calls.monitor + calls.opens + liveCalls.length, 0);
 });
 
-const liveRow = (html, title) => htmlText(html.split(/<tr\b[^>]*>/).map((part) => part.split("</tr>")[0]).find((part) => htmlText(part).trim().startsWith(title)) ?? "").trim();
+const liveRow = (html, slug) => htmlText([...html.matchAll(/<details\b[^>]*\bdata-admin-book="([^"]+)"[^>]*>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>/g)].find(([, book]) => book === slug)?.[2] ?? "").trim();
+const liveWithStatusUnavailable = async () => {
+  liveFaults.set("book_status", 503);
+  try { return await render(); } finally { liveFaults.delete("book_status"); }
+};
 await check("Live books use paginated Admin reads and count present opens and distinct visible translated pages", async () => {
   role = "admin";
   monitor(false);
   reset();
   liveCalls.length = 0;
-  const html = await render();
-  assert.equal(liveRow(html, "Fixture book"), "Fixture book 2 2");
-  assert.equal(liveRow(html, "zero_book"), "zero_book 0 0");
-  assert.match(htmlText(html), /Book Open runs Pages readers see/);
+  const html = await liveWithStatusUnavailable();
+  assert.equal(liveRow(html, "fixture_book"), "Fixture book Not available Open runs: 2 Pages readers see: 2");
+  assert.equal(liveRow(html, "zero_book"), "zero_book Not available Open runs: 0 Pages readers see: 0");
+  assert.deepEqual([...html.matchAll(/<details\b[^>]*\bdata-admin-book="([^"]+)"/g)].map(([, book]) => book).sort(), ["fixture_book", "zero_book"]);
+  assert.match(htmlText(html), /Open and Close stay on this Mac/);
   assert.match(htmlText(html), /S2 does not copy open records from this Mac/);
-  assert.doesNotMatch(html, /<(?:button|form|details)\b|--apply|web_slug|Upload to the live site/);
+  assert.match(htmlText(html), /The Open runs column counts only records on the live site/);
+  assert.doesNotMatch(html, /<(?:button|form)\b|--apply|web_slug|Upload to the live site/);
   assert.equal(calls.monitor + calls.detail + calls.opens, 0);
   assert.deepEqual(liveCalls.sort(), [
     ...[1, 2].map((p) => ["catalog_items", "item_id,kind,title_en,title_ja", p]),
     ...[1, 2].map((p) => ["reader_opens", "book", p]),
     ...[1, 2].map((p) => ["reader_pages", "item_id,page_id,n,run_id", p]),
     ["reader_versions", "page_id", 1],
+    ["book_status", "book,snapshot_utc,group,label,symbol,progress,pages_done,pages_total,page_time,last_error,runs", 1],
   ].sort());
 });
 
@@ -159,19 +166,19 @@ await check("Live books distinguish zero, missing catalog, denied opens, and una
   role = "admin";
   monitor(false);
   liveEmpty = true;
-  try { assert.match(htmlText(await render()), /No books on the live site/); } finally { liveEmpty = false; }
+  try { assert.match(htmlText(await liveWithStatusUnavailable()), /No books on the live site/); } finally { liveEmpty = false; }
   liveFaults.set("reader_opens", 403);
-  try { assert.equal(liveRow(await render(), "Fixture book"), "Fixture book Not available 2"); } finally { liveFaults.clear(); }
+  try { assert.equal(liveRow(await liveWithStatusUnavailable(), "fixture_book"), "Fixture book Not available Open runs: Not available Pages readers see: 2"); } finally { liveFaults.clear(); }
   liveFaults.set("reader_pages", "network");
-  try { assert.equal(liveRow(await render(), "Fixture book"), "Fixture book 2 Not available"); } finally { liveFaults.clear(); }
+  try { assert.equal(liveRow(await liveWithStatusUnavailable(), "fixture_book"), "Fixture book Not available Open runs: 2 Pages readers see: Not available"); } finally { liveFaults.clear(); }
   liveFaults.set("reader_versions", "malformed");
-  try { assert.equal(liveRow(await render(), "Fixture book"), "Fixture book 2 Not available"); } finally { liveFaults.clear(); }
+  try { assert.equal(liveRow(await liveWithStatusUnavailable(), "fixture_book"), "Fixture book Not available Open runs: 2 Pages readers see: Not available"); } finally { liveFaults.clear(); }
   liveFaults.set("catalog_items", 503);
   try {
     liveCalls.length = 0;
-    const html = await render();
+    const html = await liveWithStatusUnavailable();
     assert.match(htmlText(html), /Could not read the live books/);
-    assert.doesNotMatch(html, /Fixture book|No books on the live site/);
+    assert.doesNotMatch(html, /Fixture book|zero_book|No books on the live site/);
     assert.deepEqual(liveCalls.map(([c]) => c), ["catalog_items"]);
   } finally { liveFaults.clear(); }
 });

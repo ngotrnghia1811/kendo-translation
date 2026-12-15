@@ -4,6 +4,8 @@ import { signUpHeaders } from "./sign-up-guard";
 import type { ChapterHead, CommentView, HtvRun, Role, SavedRow, SessionUser, TermEntry, VersionInfo } from "./htv-types";
 import type { BookmarkView, DashArticle, DashChapter, DashWork, ReaderBookFacts, ReaderExtra, ReaderFact, ReaderMark, ReaderPageRecord, ReaderStage } from "./reader-types";
 import { mergeBookFlags, STAGE_KEYS, type BookFlag, type BookFlags, type StageKey } from "./book-flags";
+import { GROUPS } from "./book-status-rules";
+import type { BookStatusRecord } from "./book-status-snapshot";
 import { hasAgentRecord } from "./reader-web";
 import { liveAdminBooksOf, type LiveAdminBook } from "./live-admin-books";
 import { TOC_COLLECTION, tocCountsOf, type TocCount } from "./reader-toc";
@@ -270,6 +272,14 @@ export async function loadLiveAdminBooks(token: string): Promise<LiveAdminBook[]
     read("reader_versions", "page_id"),
   ]);
   return liveAdminBooksOf(books, opens, pages, versions);
+}
+
+/** Only the Admin session reads status snapshots. A failed list throws. */
+export async function listBookStatus(token: string, book?: string): Promise<BookStatusRecord[]> {
+  const fields = "book,snapshot_utc,group,label,symbol,progress,pages_done,pages_total,page_time,last_error,runs";
+  const rows = await listAll(token, "book_status", { fields, sort: "book", ...(book === undefined ? {} : { filter: `book=${q(book)}` }) }, true);
+  return rows.filter((row) => typeof row.book === "string" && (book === undefined || book === row.book)
+    && GROUPS.includes(row.group) && typeof row.snapshot_utc === "string" && Array.isArray(row.runs));
 }
 
 // ---------------------------------------------------------------- own translations (saved versions)

@@ -69,8 +69,13 @@ const { TOC_COLLECTION, tocRecordEqual, tocRecordOf } = await import("../lib/rea
 const { CROSS_PAGE_FROM_REL, CROSS_PAGE_REL, crossPageForReader } = await import("../lib/cross-page-reader.ts");
 const { V1_COLLECTION, V1_DEFAULT_DIR, planV1, v1Counts, v1Key, v1ServerOnly } = await import("../lib/v1-placeholder-rules.ts");
 const { loadV1Records } = await import("../lib/v1-placeholder-sync.ts");
+const { loadLists: loadBookLists, phase2Ready, readFacts: readBookFacts } = await import("../lib/book-facts.ts");
+const { snapshotRunRows } = await import("../lib/book-status-details.ts");
+const { bookStatusRecord, buildBookStatusRow } = await import("../lib/book-status-snapshot.ts");
+const { isPhase2List } = await import("../lib/phase2-articles.ts");
 
 const STAGE_COLLECTION = "reader_page_stages";
+const STATUS_COLLECTION = "book_status";
 
 // ---------------------------------------------------------------- constants and small helpers
 
@@ -877,6 +882,7 @@ let serverV1 = null; // unit VW104: v1_placeholders records, "slug|n" -> {id, sl
 let v1Missing = false; // true when the server has no collection v1_placeholders
 let serverReader = null;
 let serverStages = null;
+let serverBookStatus = null;
 let marks = new Map(); // page ID to the run ID of the admin run mark
 let openSet = null; // unit RT74: the opened runs, as openKey(source, book, run ID). null = not read (--offline): every run counts as open
 let ownRows = []; // all saved own translations of the translators, for the agree ticks (names are not copied). The copies of the system account stay out.
@@ -942,6 +948,12 @@ if (!o.offline) {
     } catch {
       serverStages = null;
       console.error("Warning: Could not read reader_page_stages. Check migration 1793300023. This sync skips those records.");
+    }
+    try {
+      const filter = onlyBook ? { filter: `book=${JSON.stringify(o.book)}` } : {};
+      serverBookStatus = new Map((await pb.listAll(STATUS_COLLECTION, filter)).map((row) => [row.book, row]));
+    } catch {
+      console.error("Warning: Could not read book_status. Check migration 1793300024. This sync skips those records.");
     }
     if (opensBase) {
       try {
@@ -1298,6 +1310,31 @@ const itemPlan = items.map((it) => {
   return { it, action: catalogRecordEqual(stored, it.body) ? "unchanged" : "update", id: stored.id };
 });
 
+// VW176: only the book status fields go to the live site. Keep each unchanged row's time.
+const statusBooks = (onlyBook ? [o.book] : new Set([...storeBooks, ...bookSlugs.keys(), ...items.filter((it) => it.body.kind === "book").map((it) => it.slug)]));
+const statusSlugs = [...statusBooks].filter(isBookStoreName).sort();
+const statusPlan = [];
+if (serverBookStatus && statusSlugs.length > 0) {
+  const now = Date.now();
+  const stamp = new Date(now).toISOString();
+  const lists = (await loadBookLists(dataDir)).lists.filter((list) => !isPhase2List(list.progress));
+  const ready = await phase2Ready(dataDir);
+  const runsByBook = new Map();
+  for (const run of bookRuns) {
+    const rows = runsByBook.get(run.book) ?? [];
+    rows.push(run);
+    runsByBook.set(run.book, rows);
+  }
+  for (const book of statusSlugs) {
+    const { facts } = await readBookFacts(dataDir, book, bookSlugs.get(book) ?? null, new Map(), lists, ready, true);
+    const runs = await snapshotRunRows(dataDir, runsByBook.get(book) ?? []);
+    const body = bookStatusRecord(book, buildBookStatusRow(facts, runs, now / 1000), stamp);
+    const stored = serverBookStatus.get(book);
+    const equal = stored && Object.keys(body).every((field) => field === "snapshot_utc" || same(stored[field], body[field]));
+    statusPlan.push({ body, id: stored?.id, action: !stored ? "create" : equal ? "same" : "update" });
+  }
+}
+
 // 4. Print the plan.
 const total = selected.reduce((s, x) => s + x.bytes, 0);
 console.log(`Mode: ${o.apply ? "APPLY (writes to the server)" : "DRY RUN (writes nothing)"}`);
@@ -1418,6 +1455,7 @@ const tocDone = { created: [], updated: [], unchanged: [], failed: [] }; // unit
 const v1Done = { created: [], updated: [], unchanged: [], failed: [] }; // unit VW104
 const readerDone = { created: [], updated: [], unchanged: [], removed: [], failed: [] };
 const stageDone = { create: [], update: [], unchanged: [], removed: [], failed: [] };
+const statusDone = { create: 0, update: 0, same: 0, failed: 0 };
 // Unit RT73a: results of the web articles. user is "created", "exists", or "".
 const webDone = {
   user: sysUser ? "exists" : "",
@@ -1617,6 +1655,16 @@ if (o.apply) {
   sortIn(webDone.versions, versionPlan, (p) => p.pageId);
   if (serverReader && !sysUser && [...versionPlan, ...ownPlan].some((p) => p.action === "create")) webDone.user = "would create";
 }
+for (const { action, body, id } of statusPlan) {
+  try {
+    if (o.apply && action === "create") await pb.call("POST", `/api/collections/${STATUS_COLLECTION}/records`, body);
+    if (o.apply && action === "update") await pb.call("PATCH", `/api/collections/${STATUS_COLLECTION}/records/${encodeURIComponent(id)}`, body);
+    statusDone[action]++;
+  } catch {
+    statusDone.failed++;
+    console.error(`Could not save book status for ${body.book}.`);
+  }
+}
 
 // 6. Report.
 const word = o.apply ? ["created", "updated", "unchanged"] : ["would create", "would update", "unchanged"];
@@ -1715,5 +1763,11 @@ stageCompared("same", stageDone.unchanged);
 shortLine("skipped", stageSkipped);
 stageCompared(o.apply ? "removed" : "would remove", stageDone.removed);
 if (o.apply) shortLine("failed", stageDone.failed);
+console.log("book_status");
+console.log(`  ${o.apply ? "created" : "to create"}: ${statusDone.create}`);
+console.log(`  ${o.apply ? "updated" : "to update"}: ${statusDone.update}`);
+console.log(`  same: ${statusDone.same}`);
+console.log(`  skipped: ${serverBookStatus === null ? statusSlugs.length : 0}`);
+if (o.apply) console.log(`  failed: ${statusDone.failed}`);
 if (!o.apply) console.log("Nothing was written. Add --apply to write.");
-process.exitCode = done.failed.length || itemDone.failed.length || chapterDone.failed.length || tocDone.failed.length || v1Done.failed.length || readerDone.failed.length || stageDone.failed.length || webDone.reader.failed.length || webDone.versions.failed.length || webDone.own.failed.length ? 1 : 0;
+process.exitCode = done.failed.length || itemDone.failed.length || chapterDone.failed.length || tocDone.failed.length || v1Done.failed.length || readerDone.failed.length || stageDone.failed.length || statusDone.failed || webDone.reader.failed.length || webDone.versions.failed.length || webDone.own.failed.length ? 1 : 0;

@@ -150,7 +150,7 @@ export async function testS2(check = null) {
       assert.equal(calls[1].length, 0);
       assert.ok(r.stdout.includes(`reader_pages | ${page} | ${newRun} | run mark (open) |`));
       basePlan = r.stdout;
-      const bytes = r.stdout.replace(/^reader_stages\n(?:  .*\n)+/m, "").replaceAll(dir, "<data>");
+      const bytes = r.stdout.replace(/^(?:reader_stages|book_status)\n(?:  .*\n)+/gm, "").replaceAll(dir, "<data>");
       const hash = createHash("sha256").update(bytes).digest("hex");
       assert.equal(hash, "82492615b2c36c92b8b73334e1a2771a7503da0031d646035368d4428e48a58d");
     });
@@ -306,13 +306,13 @@ export async function testS2(check = null) {
         ["POST", records("page_runs"), page, newRun],
         ["PATCH", `${records("catalog_items")}/catalog`, book, [1, 2]],
         ["PATCH", `${records("reader_pages")}/update`, page, oldRun],
-        ["DELETE", `${records("reader_pages")}/remove`, null, null],
+        ["DELETE", `${records("reader_pages")}/remove`, null, null], ["POST", records("book_status"), book, null],
       ]);
       assert.deepEqual(catalogWrites, [{ translated: { en: [1, 2] } }]);
       console.log(`Scoped target write trace: ${JSON.stringify(writes)}`);
       const empty = await run([...fromSource, "--book", "empty_book", "--apply"], both());
       assert.equal(empty.status, 0, empty.stderr);
-      assert.deepEqual(writes, [["POST", records("catalog_items"), "empty_book", []]]);
+      assert.deepEqual(writes, [["POST", records("catalog_items"), "empty_book", []], ["POST", records("book_status"), "empty_book", null]]);
       assert.equal(catalogWrites[0].kind, "book");
       assert.ok(values.every((value) => ![dry, apply, empty].some((r) => (r.stdout + r.stderr).includes(value))), "S2 exposed a fixture credential");
     });

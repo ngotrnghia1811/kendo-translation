@@ -75,7 +75,7 @@ await check("Counts separate accepted PASS, accepted FAIL and all pointers", () 
 });
 await check("The Details view keeps both verdict counts", async () => {
   assert.match(await src("lib/book-detail-rules.ts"), /failPages: number/);
-  const detail = await src("lib/book-detail.ts");
+  const detail = await src("lib/book-status-details.ts");
   assert.match(detail, /\{ pass, fail, total \} = passCounts\(/);
   assert.match(detail, /failPages: fail/);
 });
