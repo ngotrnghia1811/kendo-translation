@@ -1,9 +1,9 @@
-// Unit VW139 (plan P54, card P54.22): the page image of a translated page in two versions for staff, as plain functions without React, so that scripts/vw139-test.mjs can test them.
+// Unit VW139 (plan P54, card P54.22) and VW177: the page image of a translated page in two versions. These functions do not need React.
 // Owner design: Q-A 3:173.2 "Stored English picture" (a program draws the English once, the Viewer shows two plain pictures), Q-A 3:174.2 (drawn on the Viewer WebP, same size, same name),
 // Q-A 3:174.4 (a page with no English picture shows the original and the note), Q-A 3:174.5 (a switch, default Original, AND two pictures side by side).
 // Owner words (Q-A 3:172.3 note): "JUST DO IT THE SAME WAY AS THE ORIGINAL BOOK PAGE IMAGE PANEL. The database will store both the original image and the translated image".
 // Terms: original = the Viewer WebP of the page (route /api/read/image/<book>/<page>). English picture = the same WebP with the English text drawn on it
-// (route /api/read/image-en/<book>/<page>, staff only, written by data/scripts/page-images-en/draw_english.py).
+// (route /api/read/image-en/<book>/<page>, file from data/scripts/page-images-en/draw_english.py).
 
 export type ImageMode = "original" | "english" | "both";
 
@@ -13,7 +13,7 @@ export const IMAGE_MODES: readonly ImageMode[] = ["original", "english", "both"]
 /** The text on each switch button. */
 export const MODE_LABEL: Record<ImageMode, string> = { original: "Original", english: "English", both: "Side by side" };
 
-/** The storage key of the choice. One key for both screens (the Page view of /translate/<book> and the Reader), so the choice follows the staff member. */
+/** One storage key for the Page view of /translate/<book> and the Reader. */
 export const IMAGE_MODE_KEY = "vw139:image-mode";
 
 /** The grey note under a page that has no English picture (Q-A 3:174.4). */
@@ -35,11 +35,11 @@ export function serializeImageMode(mode: ImageMode): string | null {
 }
 
 /**
- * Who sees the English picture: a signed-in translator or admin, on the live screen. A reader account, a visitor of a view-only link and a saved copy with no network never do.
- * The route /api/read/image-en says 403 to a reader as well, so this rule only decides what the screen draws.
+ * All viewers of the live page image see the English switch and Rotate. A saved copy has the original only (Q-A 5:33.2).
+ * The route /api/read/image-en applies the same access rule as the original picture route.
  */
 export function canSeeEnglish(o: { role: string; linkVisitor?: boolean; offline?: boolean }): boolean {
-  return o.role !== "reader" && !o.linkVisitor && !o.offline;
+  return !o.offline;
 }
 
 export const showsOriginal = (mode: ImageMode): boolean => mode !== "english";
@@ -62,8 +62,8 @@ export function panelParts(mode: ImageMode, failed: boolean): { original: boolea
 /** The turn of the pictures in the panel, in degrees clockwise. It is not stored: a new page starts at 0. */
 export type Turn = 0 | 90 | 180 | 270;
 
-/** The text of the turn buttons (the arrows are in the button, the text is for the screen reader and the tooltip). */
-export const TURN_LABEL = { left: "Turn left", right: "Turn right", reset: "Reset turn" } as const;
+/** The accessible label of the Rotate button. */
+export const ROTATE_LABEL = "Rotate the page image 90 degrees clockwise";
 
 /** The turn after one click: step 1 turns 90 degrees clockwise (right), step -1 counter-clockwise (left). */
 export function nextTurn(turn: Turn, step: 1 | -1): Turn {

@@ -1,15 +1,15 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IMAGE_MODES, IMAGE_MODE_KEY, MODE_LABEL, NO_ENGLISH_NOTE, TURN_LABEL, englishHref, nextTurn, panelParts, parseImageMode, serializeImageMode, type ImageMode, type Turn } from "@/lib/image-mode";
+import { IMAGE_MODES, IMAGE_MODE_KEY, MODE_LABEL, NO_ENGLISH_NOTE, ROTATE_LABEL, englishHref, nextTurn, panelParts, parseImageMode, serializeImageMode, type ImageMode, type Turn } from "@/lib/image-mode";
 import { ImagePane } from "./ReaderImage";
 import { RotatedImg } from "./RotatedImg";
 
 /*
- * Unit VW139 (plan P54, card P54.22): the body of the panel "Page image" for translators and admins. It shows the original page image, the English picture of the page,
+ * Units VW139 and VW177: the body of the live panel "Page image". It shows the original page image, the English picture of the page,
  * or both side by side. Owner design: Q-A 3:173.2 (stored English picture), Q-A 3:174.4 (no English file: the original and the note), Q-A 3:174.5 (switch, default Original, AND side by side).
  * - The switch Original / English / Side by side sits above the image. The default is Original, so the panel looks as before. The choice stays in this browser (key vw139:image-mode).
  * - Original mode never asks for the English file. English mode asks for /api/read/image-en/<book>/<page>. A page with no English file (404 or a load error) shows the original and the grey note.
- * - A reader account never gets this component: ReaderPageView and HtvBook draw the plain ImagePane for it, and the route answers 403.
+ * - The saved copy has the original only (Q-A 5:33.2).
  */
 
 // useLayoutEffect on the browser, so that the stored choice is in place before the first paint. On the server it is a plain effect (no warning).
@@ -110,7 +110,6 @@ export default function PageImageEn({ pageId, n }: { pageId: string; n: number }
     setTurnPage(pageId);
     setTurn(0);
   }
-  const btn = "px-2 py-1 text-muted hover:text-foreground";
   return (
     <div data-page-image-en-pane data-image-mode={mode} data-image-turn={turn}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -121,25 +120,15 @@ export default function PageImageEn({ pageId, n }: { pageId: string; n: number }
               type="button"
               onClick={() => setMode(m)}
               aria-pressed={mode === m}
-              className={(i > 0 ? "border-l border-line " : "") + "px-3 py-1 " + (mode === m ? "bg-white font-semibold" : "text-muted hover:text-foreground")}
+              className={(i > 0 ? "border-l border-line " : "") + "min-h-[44px] px-3 py-1 sm:min-h-0 " + (mode === m ? "bg-white font-semibold" : "text-muted hover:text-foreground")}
             >
               {MODE_LABEL[m]}
             </button>
           ))}
         </div>
-        <div className="inline-flex overflow-hidden rounded border border-line text-sm" role="group" aria-label="Turn the page image" data-image-turn-buttons>
-          <button type="button" onClick={() => setTurn(nextTurn(turn, -1))} className={btn} aria-label={TURN_LABEL.left} title={TURN_LABEL.left} data-turn-left>
-            ↺
-          </button>
-          <button type="button" onClick={() => setTurn(nextTurn(turn, 1))} className={btn + " border-l border-line"} aria-label={TURN_LABEL.right} title={TURN_LABEL.right} data-turn-right>
-            ↻
-          </button>
-          {turn !== 0 ? (
-            <button type="button" onClick={() => setTurn(0)} className={btn + " border-l border-line"} title={TURN_LABEL.reset} data-turn-reset>
-              {turn}° · Reset
-            </button>
-          ) : null}
-        </div>
+        <button type="button" onClick={() => setTurn((turn) => nextTurn(turn, 1))} className="min-h-[44px] rounded border border-line px-2 py-1 text-sm text-muted hover:text-foreground sm:min-h-0" aria-label={ROTATE_LABEL} title={ROTATE_LABEL} data-rotate>
+          {turn === 0 ? "Rotate" : `Rotate (${turn}°)`}
+        </button>
       </div>
       <Pictures key={pageId} pageId={pageId} n={n} mode={mode} turn={turn} />
     </div>

@@ -26,7 +26,7 @@ import type { Role } from "@/lib/htv-types";
 import OfflineSave from "./OfflineSave"; // unit VW131 (Q-A 3:134.3 rows 1 and 2)
 import { OfflineNote } from "./OfflineBits"; // unit VW131 (Q-A 3:134.3 row 5)
 import { OFFLINE_WORDS, canSaveOffline } from "@/lib/offline-copy"; // unit VW131
-import { canSeeEnglish } from "@/lib/image-mode"; // unit VW139 (Q-A 3:172.3): only translators and admins get the English picture.
+import { canSeeEnglish } from "@/lib/image-mode"; // VW177 (Q-A 5:33.2): the saved copy keeps the original only.
 
 /*
  * The book screen and the reading view of the reader pages (unit RC1, round 63). VISION-viewer 15.19.3 to 15.19.7.
@@ -525,7 +525,7 @@ export default function ReaderBook({
   // ---------------------------------------------------------------- reading view
   const nums = s.view === "page" ? [at] : Array.from({ length: index.pages }, (_, i) => i + 1);
   const band = s.view === "scroll" || s.focus;
-  const view = (data: ReaderPageData, key: number) => <ReaderPageView key={key} data={data} s={s} kind={kind} images={images} work={workHas(index)} imageOk={imageOk} band={band} onPick={onPick} focus={s.focus} actions={actions} staff={canSeeEnglish({ role: user.role, linkVisitor, offline })} />;
+  const view = (data: ReaderPageData, key: number) => <ReaderPageView key={key} data={data} s={s} kind={kind} images={images} work={workHas(index)} imageOk={imageOk} band={band} onPick={onPick} focus={s.focus} actions={actions} withEnglish={canSeeEnglish({ role: user.role, linkVisitor, offline })} />;
   const content = (
     <div className="space-y-10" data-reading data-view={s.view}>
       {nums.map((n) => {

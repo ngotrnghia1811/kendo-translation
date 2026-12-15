@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MarkedText, type PickedTerm } from "./HtvMarkedText";
 import { ImagePane } from "./ReaderImage";
-import PageImageEn from "./PageImageEn"; // Unit VW139 (Q-A 3:172.3, 3:173.2): translators and admins get the switch Original / English / Side by side in the panel "Page image".
+import PageImageEn from "./PageImageEn"; // Unit VW177 (Q-A 5:33.2): the live Page image panel has the picture switch and Rotate.
 import ReaderPanels, { type PanelSpec } from "./ReaderPanels";
 import { FONT_STACKS, type ComponentId } from "@/lib/htv-settings";
 import { escapeKeyHandler } from "@/lib/use-escape";
@@ -206,7 +206,7 @@ export default function ReaderPageView({
   onPick,
   focus,
   actions,
-  staff = false,
+  withEnglish = false,
 }: {
   data: ReaderPageData;
   s: EffectiveSettings;
@@ -222,8 +222,8 @@ export default function ReaderPageView({
   onPick: (p: PickedTerm) => void;
   focus: boolean;
   actions: LayoutActions;
-  /** Unit VW139: a translator or admin with an account (not a reader, not a view-only link visitor, not a saved copy). Only staff can see the English picture. */
-  staff?: boolean;
+  /** Unit VW177: the live panel has the English picture and Rotate. A saved copy has the original only. */
+  withEnglish?: boolean;
 }) {
   const [active, setActive] = useState<string | null>(null);
   const [fact, setFact] = useState<FactOpen | null>(null);
@@ -296,7 +296,7 @@ export default function ReaderPageView({
 
   const build = (g: Group): PanelSpec => {
     if (g.ids[0] === "image") {
-      return { key: "image", ids: g.ids, title: COMPONENT_NAMES.image, body: staff ? <PageImageEn pageId={data.pageId} n={data.n} /> : <ImagePane pageId={data.pageId} n={data.n} /> };
+      return { key: "image", ids: g.ids, title: COMPONENT_NAMES.image, body: withEnglish ? <PageImageEn pageId={data.pageId} n={data.n} /> : <ImagePane pageId={data.pageId} n={data.n} /> };
     }
     const wrap = (width: string, children: React.ReactNode) => (
       <div className="mx-auto space-y-5" style={{ maxWidth: width }}>

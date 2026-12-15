@@ -1,13 +1,13 @@
-// VW139 (card P54.22): server-free test of the stored English picture in the Viewer: the staff route /api/read/image-en/<book>/<page>, the switch Original / English / Side by side,
-// the 4th panel "Page image" of the Page view of /translate/<book>, and the staff flag of the Reader.
+// VW139 (card P54.22): server-free test of the stored English picture in the Viewer: the English route /api/read/image-en/<book>/<page>, the switch Original / English / Side by side,
+// the 4th panel "Page image" of the Page view of /translate/<book>, and the Reader page view.
 // Owner design: Q-A 3:173.2 (a program draws the English once; the Viewer shows two plain pictures), Q-A 3:174.2 (same size, same name, folder data/page-images-en/<book>/pNNN.webp),
 // Q-A 3:174.4 (no English file: the original and the grey note), Q-A 3:174.5 (switch, default Original, AND side by side), Q-A 3:172.3 (new panel in /translate AND the Reader panel, staff only).
 //   part 1  lib/image-mode.ts: modes, parse, storage text, address, what the panel shows, who sees the English
 //   part 2  components/PageImageEn.tsx and components/HtvImagePanel.tsx on the server (markup)
 //   part 3  lib/panel-order.ts: the new id "image" and the order rules
 //   part 4  the route /api/read/image-en/<book>/<page> with the real guard and a fake session (made-up folders, read only)
-//   part 5  the sources: the staff rule, no network, no write, the Reader keeps the plain image for a reader
-//   part 6  the turn of the picture (owner note Q-A 3:175.5 "Also add option to rotate image on the panel"): lib/image-mode.ts helpers, components/RotatedImg.tsx, the buttons in PageImageEn
+//   part 5  the sources: the Reader rule, catalog read, no write, the saved copy keeps the original
+//   part 6  the turn of the picture (owner note Q-A 3:175.5 "Also add option to rotate image on the panel"): lib/image-mode.ts helpers, components/RotatedImg.tsx, the Rotate button in PageImageEn
 // Run: cd app && TMPDIR=<unit>/tmp node scripts/vw139-test.mjs. The last line is "<n> passed, <m> failed". No network, no server, no real data.
 import assert from "node:assert/strict";
 import { createRequire, registerHooks } from "node:module";
@@ -18,8 +18,14 @@ import { checker, installAppHooks } from "./vw-test-kit.mjs";
 const app = path.resolve(import.meta.dirname, "..");
 if (!process.env.TMPDIR) throw new Error("Set TMPDIR to a folder of the unit.");
 installAppHooks(app, "/");
-globalThis.fetch = async () => {
-  throw new Error("Network is disabled in VW139 tests.");
+process.env.VIEWER_RUN_SOURCE = "pocketbase";
+process.env.VIEWER_POCKETBASE_URL = "http://127.0.0.1:8092";
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input);
+  assert.equal(url.origin + url.pathname, "http://127.0.0.1:8092/api/collections/catalog_items/records");
+  assert.equal(init.method, "GET");
+  const rows = [{ item_id: "madebook", pages: 8 }, { item_id: "linkbook", pages: 1 }];
+  return Response.json({ totalPages: 1, items: rows.filter((row) => url.searchParams.get("filter") === `item_id="${row.item_id}"`) });
 };
 // A fake session for lib/htv-api.ts (the real guard stays): the test sets globalThis.__vw139.session to null or { user: { role }, realRole, view }.
 globalThis.__vw139 = { session: null };
@@ -27,6 +33,9 @@ registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "./htv-session" && context.parentURL?.endsWith("/lib/htv-api.ts")) {
       return { url: "data:text/javascript," + encodeURIComponent("export async function getSession(){ return globalThis.__vw139.session; }"), shortCircuit: true };
+    }
+    if (specifier === "./view-link-server" && context.parentURL?.endsWith("/lib/htv-api.ts")) {
+      return { url: "data:text/javascript,export async function getLinkSession(){ return null; }", shortCircuit: true };
     }
     return next(specifier, context);
   },
@@ -66,7 +75,7 @@ await check("part 1: serializeImageMode gives null for the default (the key is r
   for (const m of IM.IMAGE_MODES) assert.equal(IM.parseImageMode(IM.serializeImageMode(m) ?? undefined), m);
 });
 
-await check("part 1: englishHref is the staff route for the page ID, next to the original route", () => {
+await check("part 1: englishHref is the English route for the page ID, next to the original route", () => {
   assert.equal(IM.englishHref("left_foot_full/p048"), "/api/read/image-en/left_foot_full/p048");
 });
 
@@ -83,11 +92,11 @@ await check("part 1: panelParts: original never asks for the English file; engli
   }
 });
 
-await check("part 1: canSeeEnglish: translators and admins on the live screen; never a reader, a view-only link visitor or a saved copy", () => {
+await check("part 1: canSeeEnglish: all viewers on the live screen, not a saved copy", () => {
   assert.equal(IM.canSeeEnglish({ role: "translator" }), true);
   assert.equal(IM.canSeeEnglish({ role: "admin" }), true);
-  assert.equal(IM.canSeeEnglish({ role: "reader" }), false);
-  assert.equal(IM.canSeeEnglish({ role: "admin", linkVisitor: true }), false);
+  assert.equal(IM.canSeeEnglish({ role: "reader" }), true);
+  assert.equal(IM.canSeeEnglish({ role: "reader", linkVisitor: true }), true);
   assert.equal(IM.canSeeEnglish({ role: "translator", offline: true }), false);
   assert.equal(IM.canSeeEnglish({ role: "translator", linkVisitor: false, offline: false }), true);
 });
@@ -191,13 +200,13 @@ process.env.VIEWER_PAGE_IMAGE_EN_DIR = EN;
 
 const Route = await import("../app/api/read/image-en/[slug]/[page]/route.ts");
 const get = (slug, page) => Route.GET(new Request(`http://localhost/api/read/image-en/${slug}/${page}`), { params: Promise.resolve({ slug, page }) });
-const as = (role) => {
-  globalThis.__vw139.session = role ? { user: { id: "u1", role, email: "made.up@example.test", name: "Made Up", approved: true }, realRole: role, view: null } : null;
+const as = (role, approved = true) => {
+  globalThis.__vw139.session = role ? { user: { id: "u1", role, email: "made.up@example.test", name: "Made Up", approved }, realRole: role, token: "fixture-token", view: null } : null;
 };
 const bytesOf = async (r) => Buffer.from(await r.arrayBuffer());
 
-await check("part 4: a translator and an admin get the English picture: status 200, image/webp, the bytes of the English folder (not of the original folder), a short cache", async () => {
-  for (const role of ["translator", "admin"]) {
+await check("part 4: a reader, translator and admin get the English picture: status 200, image/webp, the bytes of the English folder (not of the original folder), a short cache", async () => {
+  for (const role of ["reader", "translator", "admin"]) {
     as(role);
     const r = await get("madebook", "p007");
     assert.equal(r.status, 200, role);
@@ -207,12 +216,12 @@ await check("part 4: a translator and an admin get the English picture: status 2
   }
 });
 
-await check("part 4: no session gives 401 and no bytes (a view-only link visitor has no account, so it is the same); a reader account gives 403 and no bytes", async () => {
+await check("part 4: no session gives 401 and no bytes; a reader who waits for approval gets 403 and no bytes", async () => {
   as(null);
   let r = await get("madebook", "p007");
   assert.equal(r.status, 401);
   assert.ok(!(await bytesOf(r)).includes("english-bytes"));
-  as("reader");
+  as("reader", false);
   r = await get("madebook", "p007");
   assert.equal(r.status, 403);
   assert.ok(!(await bytesOf(r)).includes("english-bytes"));
@@ -243,15 +252,15 @@ await check("part 4: a bad book or page name gives 400 and reads nothing; a link
   assert.ok(!(await bytesOf(r)).includes("SECRET-OUTSIDE"));
 });
 
-await check("part 4: the hosted site (signed mode) has no English folder yet: 404 and the note, not a signed link and not an error", async () => {
+await check("part 4: signed mode directs the browser to the English folder", async () => {
   as("admin");
   process.env.VIEWER_PAGE_IMAGE_SOURCE = "signed";
   process.env.VIEWER_PAGE_IMAGE_URL = "https://pb-v2.example.test/page-images";
   process.env.VIEWER_PAGE_IMAGE_KEY = "k".repeat(40);
   const r = await get("madebook", "p007");
-  assert.equal(r.status, 404);
-  assert.equal((await r.json()).error, IM.NO_ENGLISH_NOTE);
-  assert.equal(r.headers.get("location"), null);
+  assert.equal(r.status, 302);
+  assert.match(r.headers.get("location"), /^https:\/\/pb-v2\.example\.test\/page-images\/madebook_en\/p007\.webp\?exp=\d+&sig=[a-f0-9]{64}$/);
+  assert.equal(r.headers.get("cache-control"), "private, no-store");
   process.env.VIEWER_PAGE_IMAGE_SOURCE = "files";
 });
 
@@ -287,11 +296,12 @@ await check("part 4: the route changes nothing in the folders (a snapshot of bot
 
 // ---------------------------------------------------------------- part 5: the sources
 
-await check("part 5: the route asks for a staff session (guard with staff: true, not mutating), allows no link visitor, makes no catalog call and no write", () => {
+await check("part 5: the route uses the original read guard, reads the catalog and makes no write", () => {
   const src = noComments(read("app/api/read/image-en/[slug]/[page]/route.ts"));
-  assert.ok(src.includes("guard(req, { mutating: false, staff: true })"));
-  assert.ok(!/allowLink|guardReader|catalogInfo|writeFile|appendFile|mkdir|unlink|rm\(|rename|fetch\(/.test(src));
-  assert.ok(src.indexOf("guard(req") < src.indexOf("loadPageImageEnDir()"), "the guard runs before any file is read");
+  assert.ok(src.includes("guardReader(req, { mutating: false, allowLink: true })"));
+  assert.ok(src.includes("catalogInfo(g.token, slug)"));
+  assert.ok(!/writeFile|appendFile|mkdir|unlink|rm\(|rename|fetch\(/.test(src));
+  assert.ok(src.indexOf("guardReader(req") < src.indexOf("loadPageImageEnDir()"), "the guard runs before any file is read");
   assert.ok(src.includes('export const dynamic = "force-dynamic"'));
 });
 
@@ -306,7 +316,7 @@ await check("part 5: the client files make no request of their own and write not
   assert.ok(orig.includes("guardReader(req, { mutating: false, allowLink: true })") && !orig.includes("image-en"), "the original route stays as it was");
 });
 
-await check("part 5: HtvBook draws the panel image only in the Page view for staff, keeps it in the saved order when hidden, and the Reader gives the plain image to a reader", () => {
+await check("part 5: HtvBook draws the panel image only in the Page view, keeps it in the saved order when hidden, and the saved copy gets the plain image", () => {
   const b = read("components/HtvBook.tsx");
   assert.ok(b.includes('const imageShown = view === "page" && canSeeEnglish({ role: user.role });'));
   assert.ok(b.includes('const shownPanels = panelOrder.order.filter((id) => imageShown || id !== "image");'));
@@ -314,10 +324,10 @@ await check("part 5: HtvBook draws the panel image only in the Page view for sta
   assert.ok(b.includes("{shownPanels.map((id) => panelNodes[id])}"));
   assert.ok(b.includes("image: imageShown ? <HtvImagePanel"));
   const p = read("components/ReaderPageView.tsx");
-  assert.ok(p.includes("staff = false,"), "the default is no English picture");
-  assert.ok(p.includes("body: staff ? <PageImageEn pageId={data.pageId} n={data.n} /> : <ImagePane pageId={data.pageId} n={data.n} />"));
+  assert.ok(p.includes("withEnglish = false,"), "the default is no English picture");
+  assert.ok(p.includes("body: withEnglish ? <PageImageEn pageId={data.pageId} n={data.n} /> : <ImagePane pageId={data.pageId} n={data.n} />"));
   const rb = read("components/ReaderBook.tsx");
-  assert.ok(rb.includes("staff={canSeeEnglish({ role: user.role, linkVisitor, offline })}"));
+  assert.ok(rb.includes("withEnglish={canSeeEnglish({ role: user.role, linkVisitor, offline })}"));
 });
 
 await check("part 5: the 4 old test scripts that name the panel ids of /translate are the only old tests that changed (vw117-test holds the 4 ids)", () => {
@@ -336,7 +346,7 @@ await check("part 6: nextTurn turns 90 degrees clockwise for step 1 and counter-
   assert.equal(IM.nextTurn(270, -1), 180);
   assert.equal(IM.nextTurn(90, -1), 0);
   for (const t of [0, 90, 180, 270]) assert.equal(IM.nextTurn(IM.nextTurn(t, 1), -1), t);
-  assert.deepEqual(IM.TURN_LABEL, { left: "Turn left", right: "Turn right", reset: "Reset turn" });
+  assert.equal(IM.ROTATE_LABEL, "Rotate the page image 90 degrees clockwise");
 });
 
 await check("part 6: turnedFrame swaps the shape for 90 and 270 degrees and keeps it for 0 and 180; bad sizes give the A4 default", () => {
@@ -362,18 +372,17 @@ await check("part 6: turnedFrame swaps the shape for 90 and 270 degrees and keep
   assert.deepEqual(IM.DEFAULT_NATURAL, { w: 1240, h: 1754 });
 });
 
-await check("part 6: PageImageEn has the two turn buttons next to the switch and no reset at turn 0; the turn is not stored (no storage key for it)", () => {
+await check("part 6: PageImageEn has one Rotate button next to the switch; the turn is not stored", () => {
   const html = renderToStaticMarkup(h(PI.default, { pageId: ID, n: 7 }));
-  assert.ok(html.includes("data-image-turn-buttons") && html.includes('aria-label="Turn left"') && html.includes('aria-label="Turn right"'));
-  assert.ok(html.includes("data-turn-left") && html.includes("data-turn-right") && !html.includes("data-turn-reset"));
+  assert.ok(html.includes('aria-label="Rotate the page image 90 degrees clockwise"'));
+  assert.equal((html.match(/data-rotate/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /data-turn-(left|right|reset)/);
   assert.ok(html.includes('data-image-turn="0"'));
   const src = read("components/PageImageEn.tsx");
   assert.equal((src.match(/localStorage\.setItem/g) ?? []).length, 1, "only the mode is stored");
   assert.ok(/if \(turnPage !== pageId\) \{\s*setTurnPage\(pageId\);\s*setTurn\(0\);\s*\}/.test(src), "a new page starts at turn 0");
-  assert.ok(/nextTurn\(turn, -1\)\)\} className=\{btn\} aria-label=\{TURN_LABEL\.left\}[^>]*data-turn-left/.test(src), "the left button turns counter-clockwise");
-  assert.ok(/nextTurn\(turn, 1\)\)\} className=\{btn \+ " border-l border-line"\} aria-label=\{TURN_LABEL\.right\}[^>]*data-turn-right/.test(src), "the right button turns clockwise");
-  assert.ok(/onClick=\{\(\) => setTurn\(0\)\}[^>]*data-turn-reset/.test(src), "the reset button goes back to 0");
-  assert.ok(/\{turn !== 0 \? \(/.test(src), "the reset button shows only when the picture is turned");
+  assert.ok(src.includes("setTurn((turn) => nextTurn(turn, 1))"), "Rotate turns clockwise");
+  assert.ok(src.includes('turn === 0 ? "Rotate" : `Rotate (${turn}°)`'), "a nonzero angle shows on the button");
 });
 
 await check("part 6: Pictures with turn 0 draws the old markup (no data-turn, no frame, no transform) in all 3 modes", () => {
@@ -411,9 +420,9 @@ await check("part 6: ImagePane (the Reader pane) keeps its old markup at turn 0 
   assert.ok(alone.includes('data-turn="270"') && alone.includes("data-page-image-en") && alone.includes("translate(-50%, -50%) rotate(270deg)") && alone.includes("max-w-none"));
 });
 
-await check("part 6: the Reader gives a reader account the plain ImagePane with no turn prop; RotatedImg makes no request and writes nothing", () => {
+await check("part 6: the saved copy uses the plain ImagePane with no turn prop; RotatedImg makes no request and writes nothing", () => {
   const p = read("components/ReaderPageView.tsx");
-  assert.ok(p.includes("<ImagePane pageId={data.pageId} n={data.n} />"), "no turn for the reader");
+  assert.ok(p.includes("<ImagePane pageId={data.pageId} n={data.n} />"), "no turn for the saved copy");
   const r = noComments(read("components/RotatedImg.tsx"));
   for (const bad of ["fetch(", "XMLHttpRequest", "localStorage", "sessionStorage", "document.cookie", "navigator."]) assert.ok(!r.includes(bad), bad);
 });

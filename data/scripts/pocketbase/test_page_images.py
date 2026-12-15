@@ -75,7 +75,7 @@ def link(key, slug, file, exp=None, sig=None):
     return "/page-images/%s/%s?exp=%s&sig=%s" % (slug, file, exp, sig)
 
 
-def check_good_server(base, key, image_dir, sample, res, label=""):
+def check_good_server(base, key, image_dir, sample, res, label="", english_sample=None):
     """Checks against a server that holds the key and the folder. sample = (slug, file) of an image that exists in image_dir."""
     slug, file = sample
     want = open(os.path.join(image_dir, slug, file), "rb").read()
@@ -121,6 +121,11 @@ def check_good_server(base, key, image_dir, sample, res, label=""):
     for bad in ("Bad-Slug", "UPPER", "a.b"):
         st, _, _ = get(base, link(key, bad, file))
         res.check(p("hook: the bad slug %s gives 400" % bad), st == 400, str(st))
+    if english_sample is not None:
+        en_slug, en_file = english_sample
+        st, _, body = get(base, link(key, en_slug, en_file))
+        with open(os.path.join(image_dir, en_slug, en_file), "rb") as sample_file:
+            res.check(p("hook: a signed English folder gives 200 with the picture"), st == 200 and body == sample_file.read(), str(st))
     for bad in ("p48.webp", "p048.png", "p048.WEBP", "p00048.webp", "x048.webp", "p048.webp.webp"):
         st, _, _ = get(base, link(key, slug, bad))
         res.check(p("hook: the bad file name %s gives 400" % bad), st == 400, str(st))
@@ -208,12 +213,16 @@ def main():
         slug, file = "test_book", "p048.webp"
         os.makedirs(os.path.join(images, slug))
         open(os.path.join(images, slug, file), "wb").write(b"RIFF" + secrets.token_bytes(5000) + b"WEBP")
+        english_sample = (slug + "_en", "p001.webp")
+        os.makedirs(os.path.join(images, english_sample[0]))
+        with open(os.path.join(images, *english_sample), "wb") as sample_file:
+            sample_file.write(b"RIFF" + secrets.token_bytes(100) + b"WEBP")
         key = secrets.token_hex(32)
         # Scenario 1: key and folder are set.
         s = Server(work, args.hooks, {"PAGE_IMAGE_KEY": key, "PAGE_IMAGE_DIR": images}, "good")
         servers.append(s)
         s.start()
-        check_good_server(BASE, key, images, (slug, file), res)
+        check_good_server(BASE, key, images, (slug, file), res, english_sample=english_sample)
         s.stop()
         log = s.log()
         res.check("hook: the server log does not hold the key", key.encode() not in log)

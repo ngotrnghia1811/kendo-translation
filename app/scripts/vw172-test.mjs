@@ -260,7 +260,7 @@ await check("All API route hashes match the approved route set with VW175", asyn
   const routes = (await readdir(join(app, rel), { recursive: true })).map((f) => `${rel}/${f}`).filter((f) => /\/route\.[^/]+$/.test(f)).sort();
   assert.equal(routes.length, 66);
   const manifest = await Promise.all(routes.map(async (f) => `${sha(await readFile(join(app, f)))}  app/${f}\n`));
-  assert.equal(sha(manifest.join("")), "28eeb5270ef9d77cb67b0442c1abd59c27a97db64a85a835ae0e4152cd6c5945");
+  assert.equal(sha(manifest.join("")), "62719f2ac5cf67f4f94ff0b8c80f1fec857831813946b6fbbc424edc712db2bc");
 });
 await check("Unit files add no e-mail address or token literal", async () => {
   const files = ["lib/book-run-rules.ts", "lib/book-runs.ts", "lib/book-detail.ts", "lib/book-detail-rules.ts", "lib/open-run-text.ts", "components/BookRunsTable.tsx", "scripts/sync-runs.mjs", "scripts/vw77e-test.mjs", "scripts/vw110-test.mjs", "scripts/vw170-s2-test.mjs", "scripts/vw172-test.mjs", "scripts/vw172-mutants.mjs"];
