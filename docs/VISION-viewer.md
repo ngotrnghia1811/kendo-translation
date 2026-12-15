@@ -4315,7 +4315,7 @@ Files to add:
 - `app/app/settings/run/page.tsx`: the config panel.
 - `app/app/api/monitor/books/route.ts` (GET, the poll) and `app/app/api/monitor/books/[slug]/route.ts` (GET), and `app/app/api/monitor/books/[slug]/mark/route.ts` (POST, writes the mark `request.json`) `[unit default]`.
 - `app/app/api/settings/run/route.ts` (GET and PUT).
-- `app/lib/book-status.ts`: server code. It reads `status.json`, derives rows, and checks the pid.
+- `app/lib/book-status.ts`: server code. It derives rows and keeps the Mac-only parts (the critic count and the controls). Since unit VW176 the reading of `status.json` and the pid check sit in the shared file `app/lib/book-facts.ts` (with `app/lib/book-status-details.ts`), which has no Next.js import, so S2 uses the same code (section 15.51).
 - `app/lib/book-status-rules.ts`: a pure function from file contents and a clock to labels, groups, and sentences. It has no file access, so a test runs it without the server.
 - `app/lib/settings-run.ts`: server code. It reads, validates, and writes the settings file and the history.
 - `app/lib/settings-schema.ts`: a pure module with the field table, `validateSettings`, and the diff.
@@ -9395,8 +9395,8 @@ Status: written by aki-main from the commit text and the unit reports. The owner
 
 ##### 15.48.3 The live page `/admin/books` (VW173, Q-A 5:12.4, 5:13.4)
 - Owner picks: "Flow B: open on the Mac" and "Build the live list". Open and Close stay on this Mac. The live page is read only. Unit VW175 adds the separate Admin page `/admin/books/<book>` with whole-book visibility controls (section 15.50).
-- With the Monitor off, `app/app/admin/books/page.tsx` checks the Admin sign-in first. It then reads the catalog, `reader_opens`, `reader_pages` and `reader_versions` with the Admin session (`loadLiveAdminBooks` in `app/lib/pb.ts`, `app/lib/live-admin-books.ts`). Since unit VW175 each book title in the table links to the Admin only page `/admin/books/<book>`.
-- The table has the columns Book, Open runs, and Pages readers see (`app/components/LiveAdminBooks.tsx`).
+- With the Monitor off, `app/app/admin/books/page.tsx` checks the Admin sign-in first. It then reads the catalog, `reader_opens`, `reader_pages` and `reader_versions` with the Admin session (`loadLiveAdminBooks` in `app/lib/pb.ts`, `app/lib/live-admin-books.ts`). Since unit VW175 each book title in the table links to the Admin only page `/admin/books/<book>`. Since unit VW176 the page reads `book_status` (`listBookStatus` in `app/lib/pb.ts`) only after the books read worked (Q-A 5:33.7), so a catalog failure makes no status call.
+- The list has one row per book (`app/components/LiveAdminBooks.tsx`). Since unit VW176 the rows sit in the six status groups of the Monitor dashboard `/` on this Mac (Needs attention, Waiting for a run, Running, Stopped, Completed, Not started; an empty group is left out). A row shows the title, the status label, Open runs and Pages readers see, and opens to the saved status details with the time in PST. A book with no saved status shows "Status not uploaded yet" in Not started. If the status read fails, the books stay in one list with the fallback label (section 15.51).
 - Open runs counts only open records on the live site. S2 does not copy the open records of this Mac. A book can show pages and 0 open runs.
 - Pages readers see counts distinct page numbers with Agent text or a saved Human version. Original-only pages do not count.
 - A failed read shows "Not available" and never 0. A read that works with no record shows 0.
@@ -9452,7 +9452,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - Only an Admin opens it (`app/app/admin/books/[book]/page.tsx`, `requireAdmin`). A name that is not a book gives "not found".
 - Card "What Readers see" (`app/components/BookFlagCard.tsx`): 7 whole-book buttons: ED_0, ED_1, ED_2, ED_3, Placeholder (the v1 EN and v1 ZH panels), Image (the Page image panel) and Human version. Each button shows the count of pages that have the version. A button with count 0 shows "no page has it yet" and can still be pressed (Q-A 5:29.2).
 - The card shows the last change (who and when, in PST) and the link "Open as a Reader" (View as Reader on `/read/<book>`).
-- The API `app/app/api/admin/book-flags/route.ts` (GET and PUT) is Admin only. The live list `/admin/books` links each book title to this page.
+- The API `app/app/api/admin/book-flags/route.ts` (GET and PUT) is Admin only. The live list `/admin/books` links each book title to this page. Since unit VW176 the page has 3 more cards below "What Readers see": "Book data status", "Human-translation data" and "Issues of this book" (section 15.51). The whole-book controls and the Admin check stay unchanged.
 - Defaults (Q-A 5:28.3): ED_3, Placeholder, Image and Human version on. ED_0, ED_1 and ED_2 off. A missing record or a failed read gives the same defaults, so a Reader page never breaks.
 
 ##### 15.50.3 What a Reader sees
@@ -9483,3 +9483,37 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - Search recall past the raw search limits (2000 global, 80 per book), and offline copies that already sit on devices.
 
 Status: written by aki-main from the commit text and the unit report. The owner has not checked this section.
+
+#### 15.51 Live book status and 3 Admin book cards (VW176, 2026-12-14)
+
+##### 15.51.1 Why and owner picks
+- Why: the live list `/admin/books` showed only Book, Open runs and Pages readers see. An Admin could not see on the live site whether a book runs, stopped or needs attention. The Monitor dashboard `/` on this Mac has that status.
+- Owner picks: Q-A 5:31.2 (layout: the live list with status groups, plus 3 cards on the book page), 5:31.3 (share the file reading code between the Mac page and S2), 5:31.4 (7 unit defaults), 5:32.2 and 5:32.3 (edit only 2 old VW170 checks; keep the loader `listIssues`, change the Issues notice), 5:32.5 (accept and commit after a clean re-review), 5:33.7 (read books first, then status). Builder: `aki-execute` on `openai/gpt-6.2-sol#xhigh`, session `ses_d88a78775ffeYpk0xPGF2k137Y`.
+
+##### 15.51.2 The live list
+- Same page and sign-in as section 15.48.3. Rows sit in the six groups of the Monitor dashboard `/` on this Mac: Needs attention, Waiting for a run, Running, Stopped, Completed, Not started. A line gives the count per group. An empty group is left out.
+- A row is a native `<details>` element (no new request on open). The row shows the title (a link to `/admin/books/<book>`), the status label with its symbol, Open runs and Pages readers see. The open part shows the progress, the status time in PST, the last error as plain text (no link to a Mac file), and the run rows.
+- Open runs and Pages readers see stay live reads. They are not copied into the snapshot. The note "Status of each book as of its last S2 upload, in PST." shows on the page.
+- A book with no saved status shows "Status not uploaded yet" and sits in Not started (default 1). If the status read fails, the books stay in one list and nothing is dropped.
+
+##### 15.51.3 The 3 cards on `/admin/books/<book>`
+- They sit below "What Readers see" (`app/components/AdminBookCards.tsx`). The same cards show on the Mac and on the live site.
+- "Book data status": the label, Open runs, Pages readers see, and the snapshot details (`app/components/BookStatusDetails.tsx`).
+- "Human-translation data": Pages readers see, Human shown, Checked, and Agent text only. Translator saves are not counted (default 6). The link "Open /admin/versions".
+- "Issues of this book": Open and Resolved counts for the exact book name (default 5), the newest issues, and the link "Open /admin/issues". The loader `listIssues` takes the first 1000 issues, open ones first. The notice shows when the list reaches 1000: "Counts use the first 1000 issues: open ones first, then the newest resolved." (Q-A 5:32.3).
+
+##### 15.51.4 Data and S2
+- Migration `data/scripts/pocketbase/pb_migrations/1793300024_v2_book_status.js` creates the collection `book_status` (unique `book`). Fields: `snapshot_utc`, `group`, `label`, `symbol`, `progress`, `pages_done`, `pages_total` (`-1` means unknown), `page_time`, `last_error`, `runs`. List and view: Admin only. Create, update and delete: only S2 (superuser). The down step keeps a collection that holds data. The migration is NOT run on the live site yet. It needs a backup and an owner pick.
+- Shared code, no Next.js import: `app/lib/book-facts.ts` (file reads and cache), `app/lib/book-status-details.ts` (run fields, last error), `app/lib/book-status-snapshot.ts` (the row and the saved record). The Mac page and S2 use it, so both show the same labels (default 7 of the builder: three small files).
+- S2 (`app/scripts/sync-runs.mjs`) builds one record per book and upserts it: create, update or same. It keeps the time of a row that did not change, and with `--book` it writes only that book (default 2). It never deletes a record (default 7). The dry run report has a separate block `book_status` (to create, to update, same, skipped, and failed on `--apply`).
+- If the collection cannot be read, S2 warns "Could not read book_status. Check migration 1793300024. This sync skips those records." and goes on with its other work (default 3).
+
+##### 15.51.5 Tests
+- New: `app/scripts/vw176-test.mjs` (31 checks), `app/scripts/vw176-mutants.mjs` (19 mutations, 19 of 19 detected), `data/scripts/pocketbase/test_book_status.py` (30 checks on a throwaway PocketBase 0.39.10, port 8093). 3 real books (Completed, Stopped, Needs attention) matched the archived Mac code.
+- Old tests changed in place: `vw170-test.mjs` (2 live-list checks and the `liveRow` helper; now 32 passed, 0 failed), `vw170-s2-test.mjs`, `vw172-test.mjs` (the route hash pin).
+- aki-main review (2026-12-14, own copy): vw176 31/0, mutants 19/19, migration 30/0, `tsc` 0, `eslint` 0, vw170 32/0. The old suites give the same result as the base. One check of vw124 failed once on a one-second clock tick in a token and passed on 2 reruns (44/0).
+
+##### 15.51.6 Not verified
+- A browser page, a phone width, the live site, the live migration, and a live S2 run that writes `book_status`.
+
+Status: written by aki-main from the unit report and the code. The owner has not checked this section.

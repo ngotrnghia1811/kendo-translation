@@ -476,7 +476,7 @@ The reader pages are the book reading site for readers. Design: `docs/VISION-vie
 
 - S2 builds one `reader_pages` record for each page with Agent text. An open run mark takes priority. Otherwise, S2 takes an accepted PASS or FAIL page from the newest open book run that has one. The pilot fallback still needs PASS (Q-A 5:12.3, 5:14.2 and 5:14.3). With no eligible page, a book page loses its record and a web article page goes back to `web-ja`. S2 stops if `reader_opens` is missing.
 - The record holds rows, term entries, captions (extras), the group keys with a translator tick (agree), and the folded search columns `search_ja` and `search_en` (unit RC4). It holds no name.
-- Dry run is the default. `--apply` writes. A second run changes nothing. The report lists the count and the sizes in MB.
+- Dry run is the default. `--apply` writes. A second run changes nothing. The report lists the count and the sizes in MB. Since unit VW176 the report also has a separate block `book_status` (to create, to update, same, skipped, and failed on `--apply`). The block does not change the other blocks, and a dry run writes nothing (Q-A 5:31.4).
 - Last test on a throwaway server (unit RC4, with the search columns): 29 records, min 0.01 MB, median 0.03 MB, max 0.06 MB, total 0.88 MB.
 - Run S2 again after an admin opens or closes a run, marks a run, a translator ticks agree, or a new run ends. The reader pages change at that time.
 
@@ -893,15 +893,15 @@ Files:
 
 - Command: `node scripts/sync-runs.mjs --url https://pb-v2.kendotranslation.com --opens-from http://127.0.0.1:8090 --superuser EMAIL --opens-superuser EMAIL2 --book BOOK`. Run it in this app folder. Read the dry run first. Add `--apply` only if the plan matches what you want.
 - `--book BOOK` takes one exact book name. A bad or unknown name stops S2 before the sign-in. S2 stops if you add `--page`, `--list`, or a second `--book`.
-- With `--book`, S2 writes only the page runs, the Reader pages, and the catalog row of that book. It skips the magazine headings, the book ToC, the web articles, the v1 pages, and the system account.
+- With `--book`, S2 writes only the page runs, the Reader pages, the catalog row, and (since unit VW176) the `book_status` record of that book. It skips the magazine headings, the book ToC, the web articles, the v1 pages, and the system account.
 - On an existing catalog row, S2 updates only the English list of translated pages. It keeps the title and the other fields.
 - S2 never writes `reader_opens` or `run_marks`. `--opens-from` only chooses the Reader pages.
 - The Monitor page `/monitor/<book>` on this Mac shows the block "Upload to the live site". The block shows the dry run command and the `--apply` command. It runs nothing and holds no password.
-- The live page `/admin/books` needs an Admin sign-in. It is read only. It shows Book, Open runs, and Pages readers see.
+- The live page `/admin/books` needs an Admin sign-in. It is read only. Since unit VW176 it shows the books in the six status groups of the Monitor dashboard `/` on this Mac (Needs attention, Waiting for a run, Running, Stopped, Completed, Not started). Each book is a row that opens (native `<details>`) and shows the status label, Open runs, Pages readers see, the status time in PST, the progress, the last error and the run rows. See "Admin book cards and the status snapshot (unit VW176)" at the end of this file.
   - Open runs counts only open records that exist on the live site. It does not count the open records of this Mac.
   - Pages readers see counts distinct page numbers with Agent text or a saved Human version. It does not count Original-only pages.
   - A read that fails shows "Not available". A read that works with no record shows 0.
-- Tests: `app/scripts/vw170-s2-test.mjs` (15 checks with two local stubs) and `app/scripts/vw170-test.mjs` (32 checks).
+- Tests: `app/scripts/vw170-s2-test.mjs` (15 checks with two local stubs) and `app/scripts/vw170-test.mjs` (32 checks; unit VW176 changed its two live-list checks in place).
 - Not verified: the live Admin token, a real upload, a browser, a real phone.
 
 ### Run settings: group "Other models" (unit VW174)
@@ -910,3 +910,19 @@ Files:
 - All 34 keys apply at the next list or book start.
 - Tests: `scripts/vw174-test.mjs` (16 checks), `scripts/vw174-mutants.mjs` (12 mutations). The older lines about 21 keys and 7 groups (`No tab and page Run settings`, unit VW113) stay as history.
 - Not verified: a real save from the new form, a real book start with a changed row.
+
+### Admin book cards and the status snapshot (unit VW176)
+- Status: written by aki-main from the unit report and the code. The migration is NOT run on the live site yet. The owner has not checked this section.
+- Owner picks: Q-A 5:31.2 (layout: the live list with status groups plus 3 cards), 5:31.3 (share the file reading code), 5:31.4 (7 defaults), 5:32.2 to 5:32.5, 5:33.7 (read books first, then status).
+- The live list `/admin/books` (Monitor off) shows each book as a row that opens (native `<details>`, no new request). The row holds the title (a link to `/admin/books/<book>`), the status label, Open runs and Pages readers see. The open part holds the progress, the status time in PST, the last error as plain text, and the run rows.
+  - The six groups follow the Monitor dashboard `/` on this Mac: Needs attention, Waiting for a run, Running, Stopped, Completed, Not started. An empty group is left out. One line gives the count per group.
+  - A book with no saved status shows "Status not uploaded yet" in Not started. If the status read fails, the books stay in one list with no groups.
+  - Open runs and Pages readers see stay live reads. They are not copied into the snapshot.
+- The page `/admin/books/<book>` has 3 new cards under "What Readers see":
+  - "Book data status": the label, Open runs, Pages readers see, and the details of the snapshot. The card reads the saved status on both sites, so it waits for S2 on the Mac too.
+  - "Human-translation data": Pages readers see, Human shown, Checked, and Agent text only (4 human data counts, no translator saves). The link "Open /admin/versions".
+  - "Issues of this book": Open and Resolved counts for the exact book name, the newest issues, and the link "Open /admin/issues". The notice "Counts use the first 1000 issues: open ones first, then the newest resolved." shows when the list reaches 1000 issues.
+- Collection `book_status` (migration `data/scripts/pocketbase/pb_migrations/1793300024_v2_book_status.js`): one record per book (unique `book`). Fields: `snapshot_utc`, `group`, `label`, `symbol`, `progress`, `pages_done`, `pages_total` (`-1` means unknown), `page_time`, `last_error`, `runs`. List and view: Admin only. Create, update and delete: only S2 (superuser). The down step keeps a table that holds data.
+- S2 (`scripts/sync-runs.mjs`) builds each record with the same code as the Monitor dashboard on this Mac (`lib/book-facts.ts`, `lib/book-status-details.ts`, `lib/book-status-snapshot.ts`). It keeps the time of a row that did not change. It never deletes a record. If the collection is missing, S2 warns "Could not read book_status. Check migration 1793300024." and goes on with its other work.
+- Tests: `scripts/vw176-test.mjs` (31 checks), `scripts/vw176-mutants.mjs` (19 mutations, 19 of 19 detected), `data/scripts/pocketbase/test_book_status.py` (30 checks on a throwaway PocketBase 0.39.10, port 8093). Old tests changed in place: `vw170-test.mjs` (2 live-list checks and the `liveRow` helper), `vw170-s2-test.mjs`, `vw172-test.mjs` (route hash pin).
+- Not verified: a browser page, the live site, a live S2 run with the new block, the live migration.
