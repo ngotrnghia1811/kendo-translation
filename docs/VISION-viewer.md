@@ -9460,7 +9460,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - A panel shows only when its flag is on AND the page has that version. The Original text always shows. A Reader, a view-link visitor and an Admin in View as Reader follow the flags. A translator and an Admin in their own view see all the data (`panelFlags` in `app/lib/book-flags.ts`).
 - A hidden panel is not in the Components menu. Its text is not sent to the page, the search or a new offline copy (Q-A 5:29.2). A new panel starts unticked in a saved layout.
 - Row alignment (Q-A 5:28.1): a line of ED_n goes to the Reader row that holds the TS_3 item with the same line number. The code tries the `ja_refs` of the line in order. A line with no twin joins the nearest earlier row, or the first row. The note "aligned by line number" shows once in a panel, only when a line used a later reference or no twin (`app/lib/htv-stages.ts`).
-- Image (Q-A 5:29.3): the flag hides the Page image panel and new offline image downloads. The direct online image routes keep their old access checks, so a known image URL still opens. The `image-en` route stays staff only. Not verified by aki-main: the access rules of the image route files.
+- Image (Q-A 5:29.3): the flag hides the Page image panel and new offline image downloads. The direct online image routes keep their old access checks, so a known image URL still opens. Since unit VW177 the `image-en` route follows the same access rule as the original image route (Q-A 5:33.2) and reads no flag either (section 15.52). Not verified by aki-main: the access rules of the image route files.
 - New offline copies follow the flags. The app cannot recall a copy that already sits on a device.
 
 ##### 15.50.4 Data and S2
@@ -9515,5 +9515,34 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 
 ##### 15.51.6 Not verified
 - A browser page, a phone width, the live site, the live migration, and a live S2 run that writes `book_status`.
+
+Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+
+#### 15.52 Image view for Readers: English picture switch and one Rotate button (VW177, 2026-12-15)
+
+##### 15.52.1 Why and owner words
+- Owner note (Q-A 5:20.4): "Missing english and rotate in image view like in dev server". Picks: Q-A 5:21.2 "Turn and English for Readers", Q-A 5:22.5 "Second folder, hook unchanged", Q-A 5:22.2 "Edit with the build".
+- Batch 33 (2026-12-14): Q-A 5:33.1 accepted the design with the owner note "just have a rotate button instead of 3 turn buttons". Q-A 5:33.2 "All who see the original". Q-A 5:33.3 "Keep as the staff panel". Q-A 5:33.4 "Accept the 223 pictures". Q-A 5:33.5 "Only kodass200_full". Q-A 5:33.6 builder `aki-execute` on `openai/gpt-6.2-sol#xhigh`. Batch 34 (2026-12-15): Q-A 5:34.3 "Accept and commit now", Q-A 5:34.4 "Reading is right", Q-A 5:34.5 "Keep all 4 defaults".
+
+##### 15.52.2 What a viewer sees
+- Every viewer of the original page picture gets the switch Original / English / Side by side and the button "Rotate" in the panel "Page image": approved Reader, translator, admin and view-only link visitor. A saved offline copy keeps the original only. The Admin flag Image still hides the panel (section 15.50).
+- The switch shows on every book. A page with no English file shows the original and the note "No English picture for this page.". One saved mode key `vw139:image-mode` serves all books.
+- Rotate: ONE button. Each press turns the picture 90 degrees clockwise. The 4th press returns it to 0. The text shows the angle after a press, for example "Rotate (90°)". The turn is not stored and goes back to 0 on the next page. `/translate` has the same single button, because the panel is shared. The three old turn buttons are gone (owner reading of Q-A 5:33.1: checked in Q-A 5:34.4).
+- Phone width: the switch buttons and Rotate have a minimum height of 44 px.
+
+##### 15.52.3 Route and files
+- `app/app/api/read/image-en/[slug]/[page]/route.ts`: `guardReader` with `allowLink` (same as `app/app/api/read/image/[slug]/[page]/route.ts`), the same catalog checks (web article, page outside the book, wrong digit count: 404 with the note), files mode as before (`private, max-age=30`), signed mode: 302 to `<cfg.url>/<slug>_en/<page>.webp?exp=<exp>&sig=<sig>` (HMAC-SHA256 of `<slug>_en/<page>.webp:<exp>`, 600 seconds, `Cache-Control: private, no-store`).
+- New file `app/lib/page-image-link.ts` (the signing; the original route is unchanged). The PocketBase hook `data/scripts/pocketbase/pb_hooks/page_images.pb.js` is unchanged: the slug `kodass200_full_en` passes its rule `^[a-z0-9_]+$`.
+- `app/lib/image-mode.ts`: `canSeeEnglish` is true unless the copy is offline (arguments kept). `ROTATE_LABEL` replaces `TURN_LABEL`. `app/components/PageImageEn.tsx`: one Rotate button (`data-rotate`). `app/components/ReaderPageView.tsx` and `ReaderBook.tsx`: prop `staff` renamed `withEnglish`.
+- English pictures live in `/opt/pocketbase-v2/page-images/<book>_en/` on the server. Only `kodass200_full` (223 pictures, 22 MB, 18 pages have none) is drawn for upload. The owner uploads it (hand-steps section 10zzzzzzzzzzzzzzzzzzzzzzzzz).
+
+##### 15.52.4 Tests
+- New: `app/scripts/vw177-test.mjs` (27 checks), `app/scripts/vw177-mutants.mjs` (17 mutations, 17 of 17 detected). One case added to `data/scripts/pocketbase/test_page_images.py` (a signed `_en` folder gives 200 with the picture): 83 PASS, 0 FAIL on a throwaway PocketBase 0.39.10, port 8093 (base 82).
+- Old tests changed in place, values only: `vw139-test.mjs` (staff-only rule, turn buttons, `staff` prop), `vw172-test.mjs` (route hash pin), `vw175-test.mjs` and `vw176-test.mjs` (English route hash), `vw120-test.mjs` (the English route is the 8th `allowLink` route). Authorized by aki-main (Q-A 5:21.2, 5:33.2).
+- aki-main review in its own copies (2026-12-14 22:00 to 22:03 PST): `tsc` 0, `eslint` 0, old suites equal to the base. `vw176` shows 1 failure on the base too (the archive lacks the old `loadRuns` export).
+- Code commit `2674a57` on `v2/viewer`. Builder session `ses_d87cbf07bffeSeTxL5yDPwgi5D` (about 412,862 fresh tokens in 2 rounds).
+
+##### 15.52.5 Not verified
+- A real browser, a real phone tap of Rotate, the live site, the upload of `kodass200_full_en`, and a live page with a signed English link.
 
 Status: written by aki-main from the unit report and the code. The owner has not checked this section.

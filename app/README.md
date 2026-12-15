@@ -926,3 +926,12 @@ Files:
 - S2 (`scripts/sync-runs.mjs`) builds each record with the same code as the Monitor dashboard on this Mac (`lib/book-facts.ts`, `lib/book-status-details.ts`, `lib/book-status-snapshot.ts`). It keeps the time of a row that did not change. It never deletes a record. If the collection is missing, S2 warns "Could not read book_status. Check migration 1793300024." and goes on with its other work.
 - Tests: `scripts/vw176-test.mjs` (31 checks), `scripts/vw176-mutants.mjs` (19 mutations, 19 of 19 detected), `data/scripts/pocketbase/test_book_status.py` (30 checks on a throwaway PocketBase 0.39.10, port 8093). Old tests changed in place: `vw170-test.mjs` (2 live-list checks and the `liveRow` helper), `vw170-s2-test.mjs`, `vw172-test.mjs` (route hash pin).
 - Not verified: a browser page, the live site, a live S2 run with the new block, the live migration.
+
+### Image view for Readers: English switch and one Rotate button (unit VW177)
+- Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+- Owner picks: Q-A 5:21.2, 5:22.5, 5:33.1 ("just have a rotate button instead of 3 turn buttons"), 5:33.2 to 5:33.6, 5:34.3 to 5:34.5.
+- The panel "Page image" has the switch Original / English / Side by side and one button "Rotate" for every viewer of the original picture (approved Reader, translator, admin, view-only link visitor). A saved offline copy has the original only. Each press of Rotate turns 90 degrees clockwise. The 4th press returns to 0. The turn is not stored.
+- English route `app/app/api/read/image-en/[slug]/[page]/route.ts`: the access rule and the page checks of the original route. Files mode reads `../data/page-images-en/<book>/<page>.webp`. Signed mode answers a 302 to `<book>_en/<page>.webp` (600 seconds) through `app/lib/page-image-link.ts`. The PocketBase hook is unchanged.
+- English pictures on the live site: the owner copies `data/page-images-en/kodass200_full/` to `/opt/pocketbase-v2/page-images/kodass200_full_en/` (hand-steps section 10zzzzzzzzzzzzzzzzzzzzzzzzz). Pages with no picture show the original and the note "No English picture for this page.".
+- Tests: `scripts/vw177-test.mjs` (27 checks), `scripts/vw177-mutants.mjs` (17 of 17 detected), `data/scripts/pocketbase/test_page_images.py` (83 PASS). Old tests changed in place: `vw120-test.mjs`, `vw139-test.mjs`, `vw172-test.mjs`, `vw175-test.mjs`, `vw176-test.mjs`.
+- Not verified: a real browser, a real phone, the live site, the live upload.
