@@ -457,7 +457,8 @@ await check("translator bar (unit VW144): nothing without a book link, and only 
     assert.ok(!/Sign out|Signed in as|Made Up/.test(htmlText(book)), role);
   }
   const adminMenu = BANDR.adminMenuGroups(false).flatMap((g) => g.items.map((i) => [i.href, i.label]));
-  assert.deepEqual(adminMenu.slice(1), [["/admin/readers", "Readers"], ["/admin/versions", "Human versions"], ["/admin/issues", "Visual issues"], ["/admin/links", "Links"]]);
+  // Unit VW173 (commit 0632cc6) added "Books for readers" to the Admin group of the public site, so the list has 5 items (stale check fixed 2026-12-14, Q-A 5:30.3).
+  assert.deepEqual(adminMenu.slice(1), [["/admin/readers", "Readers"], ["/admin/versions", "Human versions"], ["/admin/issues", "Visual issues"], ["/admin/links", "Links"], ["/admin/books", "Books for readers"]]);
 });
 
 await check("the two bars agree: neither draws an admin link or a profile link any more", () => {
