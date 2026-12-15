@@ -912,7 +912,7 @@ Files:
 - Not verified: a real save from the new form, a real book start with a changed row.
 
 ### Admin book cards and the status snapshot (unit VW176)
-- Status: written by aki-main from the unit report and the code. The migration is NOT run on the live site yet. The owner has not checked this section.
+- Status: written by aki-main from the unit report and the code. The migration ran on the live site on 2026-12-15 at 02:02 PST. The owner has not checked this section.
 - Owner picks: Q-A 5:31.2 (layout: the live list with status groups plus 3 cards), 5:31.3 (share the file reading code), 5:31.4 (7 defaults), 5:32.2 to 5:32.5, 5:33.7 (read books first, then status).
 - The live list `/admin/books` (Monitor off) shows each book as a row that opens (native `<details>`, no new request). The row holds the title (a link to `/admin/books/<book>`), the status label, Open runs and Pages readers see. The open part holds the progress, the status time in PST, the last error as plain text, and the run rows.
   - The six groups follow the Monitor dashboard `/` on this Mac: Needs attention, Waiting for a run, Running, Stopped, Completed, Not started. An empty group is left out. One line gives the count per group.
@@ -925,7 +925,7 @@ Files:
 - Collection `book_status` (migration `data/scripts/pocketbase/pb_migrations/1793300024_v2_book_status.js`): one record per book (unique `book`). Fields: `snapshot_utc`, `group`, `label`, `symbol`, `progress`, `pages_done`, `pages_total` (`-1` means unknown), `page_time`, `last_error`, `runs`. List and view: Admin only. Create, update and delete: only S2 (superuser). The down step keeps a table that holds data.
 - S2 (`scripts/sync-runs.mjs`) builds each record with the same code as the Monitor dashboard on this Mac (`lib/book-facts.ts`, `lib/book-status-details.ts`, `lib/book-status-snapshot.ts`). It keeps the time of a row that did not change. It never deletes a record. If the collection is missing, S2 warns "Could not read book_status. Check migration 1793300024." and goes on with its other work.
 - Tests: `scripts/vw176-test.mjs` (31 checks), `scripts/vw176-mutants.mjs` (19 mutations, 19 of 19 detected), `data/scripts/pocketbase/test_book_status.py` (30 checks on a throwaway PocketBase 0.39.10, port 8093). Old tests changed in place: `vw170-test.mjs` (2 live-list checks and the `liveRow` helper), `vw170-s2-test.mjs`, `vw172-test.mjs` (route hash pin).
-- Not verified: a browser page, the live site, a live S2 run with the new block, the live migration.
+- Not verified: a phone width and a live S2 run with the new block. The live migration ran on 2026-12-15 at 02:02 PST.
 
 ### Image view for Readers: English switch and one Rotate button (unit VW177)
 - Status: written by aki-main from the unit report and the code. The owner has not checked this section.

@@ -9503,7 +9503,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - "Issues of this book": Open and Resolved counts for the exact book name (default 5), the newest issues, and the link "Open /admin/issues". The loader `listIssues` takes the first 1000 issues, open ones first. The notice shows when the list reaches 1000: "Counts use the first 1000 issues: open ones first, then the newest resolved." (Q-A 5:32.3).
 
 ##### 15.51.4 Data and S2
-- Migration `data/scripts/pocketbase/pb_migrations/1793300024_v2_book_status.js` creates the collection `book_status` (unique `book`). Fields: `snapshot_utc`, `group`, `label`, `symbol`, `progress`, `pages_done`, `pages_total` (`-1` means unknown), `page_time`, `last_error`, `runs`. List and view: Admin only. Create, update and delete: only S2 (superuser). The down step keeps a collection that holds data. The migration is NOT run on the live site yet. It needs a backup and an owner pick.
+- Migration `data/scripts/pocketbase/pb_migrations/1793300024_v2_book_status.js` creates the collection `book_status` (unique `book`). Fields: `snapshot_utc`, `group`, `label`, `symbol`, `progress`, `pages_done`, `pages_total` (`-1` means unknown), `page_time`, `last_error`, `runs`. List and view: Admin only. Create, update and delete: only S2 (superuser). The down step keeps a collection that holds data. The migration ran on the live site on 2026-12-15 at 02:02 PST (owner pick Q-A 5:35.2, backup first).
 - Shared code, no Next.js import: `app/lib/book-facts.ts` (file reads and cache), `app/lib/book-status-details.ts` (run fields, last error), `app/lib/book-status-snapshot.ts` (the row and the saved record). The Mac page and S2 use it, so both show the same labels (default 7 of the builder: three small files).
 - S2 (`app/scripts/sync-runs.mjs`) builds one record per book and upserts it: create, update or same. It keeps the time of a row that did not change, and with `--book` it writes only that book (default 2). It never deletes a record (default 7). The dry run report has a separate block `book_status` (to create, to update, same, skipped, and failed on `--apply`).
 - If the collection cannot be read, S2 warns "Could not read book_status. Check migration 1793300024. This sync skips those records." and goes on with its other work (default 3).
@@ -9514,7 +9514,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - aki-main review (2026-12-14, own copy): vw176 31/0, mutants 19/19, migration 30/0, `tsc` 0, `eslint` 0, vw170 32/0. The old suites give the same result as the base. One check of vw124 failed once on a one-second clock tick in a token and passed on 2 reruns (44/0).
 
 ##### 15.51.6 Not verified
-- A browser page, a phone width, the live site, the live migration, and a live S2 run that writes `book_status`.
+- A phone width and a live S2 run that writes `book_status`. The live migration ran on 2026-12-15 at 02:02 PST and a read-only live check followed at 02:03 PST.
 
 Status: written by aki-main from the unit report and the code. The owner has not checked this section.
 
