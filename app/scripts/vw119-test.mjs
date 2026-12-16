@@ -833,8 +833,8 @@ await check("reader words: the page lines, the badge, and the empty line in the 
 
 await check("reader words: the saved keys stay (component id 'agent', the ids of the settings, the key 'agent' of the reader value en)", async () => {
   const HS = await import("../lib/htv-settings.ts");
-  assert.deepEqual([...HS.COMPONENT_IDS], ["image", "ja", "agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh", "enorig"]);
-  assert.deepEqual(HS.DEFAULT_COMPONENT_ORDER, ["image", "ja", "agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"]);
+  assert.deepEqual([...HS.COMPONENT_IDS], ["image", "ts0", "ts1", "ts2", "ja", "agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh", "enorig"]);
+  assert.deepEqual(HS.DEFAULT_COMPONENT_ORDER, ["image", "ts0", "ts1", "ts2", "ja", "agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"]);
   assert.equal(HS.sanitizeReader({ en: "agent" }).en, "agent");
   assert.deepEqual(HS.sanitizeReader({ components: ["agent", "ja"] }).components?.slice(0, 2), ["agent", "ja"], "an old saved order that holds the id agent still loads");
 });

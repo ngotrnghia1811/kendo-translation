@@ -228,7 +228,7 @@ export async function readerStageRecords(token: string, ids: string[], stages: S
   const records = await listAll(token, "reader_page_stages", { filter }, true);
   return records.flatMap((r) => stages.includes(r.stage) && ids.includes(r.page_id) && Array.isArray(r.rows) ? [{
     pageId: r.page_id, stage: r.stage, runId: String(r.run_id ?? ""),
-    rows: r.rows.flatMap((x: J) => typeof x?.key === "string" && typeof x?.text === "string" ? [{ key: x.key, text: x.text, ...(x.aligned === true ? { aligned: true } : {}) }] : []),
+    rows: r.rows.flatMap((x: J) => typeof x?.key === "string" && typeof x?.text === "string" ? [{ key: x.key, text: x.text, ...(x.aligned === true ? { aligned: true } : {}), ...(x.part === "lines" || x.part === "block_title" ? { part: x.part } : {}) }] : []),
     extras: Array.isArray(r.extras) ? r.extras : [],
   }] : []);
 }

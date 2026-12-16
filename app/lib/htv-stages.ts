@@ -26,6 +26,23 @@ export function stageParts(result: Result | null): Parts {
   return { lines: items(p?.lines), block_title: items(p?.block_title), line_caption: items(p?.line_caption), block_pillar: items(p?.block_pillar) };
 }
 
+/** Keep the lines and block titles of one TS stage, in page order. A stage without a main line has no record. */
+export function tsStageRows(ts: Result | null): ReaderStageRow[] | null {
+  const parts = stageParts(ts);
+  const seen = new Set<string>();
+  const rows: { readingOrder: number; row: ReaderStageRow }[] = [];
+  for (const part of ["lines", "block_title"] as const) {
+    for (const { item_id, text, reading_order } of parts[part] ?? []) {
+      if (typeof item_id !== "string" || !pyStrip(item_id) || seen.has(item_id) || typeof text !== "string" || !pyStrip(text)) continue;
+      if (typeof reading_order !== "number" || !Number.isInteger(reading_order)) continue;
+      seen.add(item_id);
+      rows.push({ readingOrder: reading_order, row: { key: item_id, text, part } });
+    }
+  }
+  if (!rows.some(({ row }) => row.part === "lines")) return null;
+  return rows.sort((a, b) => a.readingOrder - b.readingOrder).map(({ row }) => row);
+}
+
 /** Align each ED line to one TS_3 group, then use the ED_3 piece order and joiner. */
 export function stageRows(pageId: string, ts3: Result | null, ed: Result | null): ReaderStageRow[] | null {
   const parts = stageParts(ed);

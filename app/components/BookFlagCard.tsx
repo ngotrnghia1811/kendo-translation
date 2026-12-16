@@ -7,6 +7,7 @@ import type { BookFlagState } from "@/lib/pb";
 
 const LABELS: Record<BookFlag, string> = {
   ed0: "ED_0", ed1: "ED_1", ed2: "ED_2", ed3: "ED_3", placeholder: "Placeholder", image: "Image", human: "Human version",
+  ts0: "TS_0", ts1: "TS_1", ts2: "TS_2",
 };
 
 export default function BookFlagCard({ book, initial, total, counts }: {

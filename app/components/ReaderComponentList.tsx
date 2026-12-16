@@ -67,12 +67,6 @@ export default function ReaderComponentList({
                   Reset layout
                 </button>
               );
-              if (!("checked" in r)) return (
-                <label key={r.id} data-component-static={r.id} className="flex min-h-[44px] items-start gap-2 py-1 text-sm text-muted md:min-h-0">
-                  <input type="checkbox" disabled className="mt-1" />
-                  <span>{r.name}<span className="block text-xs text-muted">{r.note}</span></span>
-                </label>
-              );
               const id = r.id;
               return <Check key={id} id={id} label={r.name} note={r.note} checked={r.checked} disabled={r.disabled} onChange={id === "pair" ? onPair : id === "terms" ? onTerms : () => onToggle(id)} />;
             })}

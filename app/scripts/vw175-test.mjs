@@ -32,9 +32,9 @@ const flags = () => import("../lib/book-flags.ts");
 const layout = () => import("../lib/reader-layout.ts");
 const settings = () => import("../lib/htv-settings.ts");
 const stages = () => import("../lib/htv-stages.ts");
-const defaults = { ed0: false, ed1: false, ed2: false, ed3: true, placeholder: true, image: true, human: true };
+const defaults = { ed0: false, ed1: false, ed2: false, ed3: true, placeholder: true, image: true, human: true, ts0: false, ts1: false, ts2: false };
 
-await check("seven defaults", async () => assert.deepEqual((await flags()).mergeBookFlags(null), defaults));
+await check("ten defaults", async () => assert.deepEqual((await flags()).mergeBookFlags(null), defaults));
 await check("typed flags", async () => assert.deepEqual((await flags()).mergeBookFlags({ ed0: true, ed1: "true", ed3: false, other: true }), { ...defaults, ed0: true, ed3: false }));
 await check("role flags", async () => {
   const { visibleFor } = await flags();
@@ -50,7 +50,7 @@ await check("role flags", async () => {
 await check("original stays", async () => assert.equal((await flags()).visibleFor("reader", Object.fromEntries(Object.keys(defaults).map((k) => [k, false])), "ja"), true));
 await check("component ids", async () => {
   const { COMPONENT_NAMES } = await layout();
-  assert.equal(Object.keys(COMPONENT_NAMES).length, 10);
+  assert.equal(Object.keys(COMPONENT_NAMES).length, 13);
   assert.deepEqual(Object.keys(COMPONENT_NAMES).slice(2, 6), ["agent", "agent_ed0", "agent_ed1", "agent_ed2"]);
   assert.deepEqual([0, 1, 2].map((i) => COMPONENT_NAMES[`agent_ed${i}`]), ["AI translation ED_0", "AI translation ED_1", "AI translation ED_2"]);
 });
@@ -201,7 +201,7 @@ await check("reader API uses effective role", () => assert.match(code("app/api/r
 await check("server page reuses flags", () => assert.match(code("app/read/[slug]/page.tsx"), /loadReaderPages\([^\n]+index\.panelFlags/));
 await check("Admin PUT guard", () => assert.match(code("app/api/admin/book-flags/route.ts"), /guard\(req, \{ mutating: true, admin: true \}\)/));
 await check("Admin actor", () => assert.match(code("app/api/admin/book-flags/route.ts"), /saveBookFlag\(g\.token, book, flag, value, g\.user\.id\)/));
-await check("seven controls", async () => {
+await check("ten controls", async () => {
   const { BOOK_FLAG_KEYS } = await flags();
   assert.deepEqual(BOOK_FLAG_KEYS, Object.keys(defaults));
   assert.match(code("components/BookFlagCard.tsx"), /BOOK_FLAG_KEYS\.map/);
@@ -357,7 +357,7 @@ try {
     countFixture = true;
     try {
       assert.deepEqual(await bookFlagCounts("fixture", book), {
-        total: 2, counts: { ed0: 1, ed1: 1, ed2: 1, ed3: 1, human: 1, placeholder: 1 },
+        total: 2, counts: { ed0: 1, ed1: 1, ed2: 1, ed3: 1, human: 1, placeholder: 1, ts0: 0, ts1: 0, ts2: 0 },
       });
       unavailableCount = "reader_versions";
       const outcome = await bookFlagCounts("fixture", book);
@@ -395,8 +395,8 @@ try {
     const initial = { flags: defaults, lastChange: "No change yet. Readers see the defaults." };
     const html = renderToStaticMarkup(createElement(Card, { book, initial, total: 5, counts: { ed0: 0, ed3: 3 } }));
     const buttons = [...html.matchAll(/<button[^>]*>.*?<\/button>/g)].map((m) => m[0]);
-    assert.equal(buttons.length, 7);
-    ["ED_0", "ED_1", "ED_2", "ED_3", "Placeholder", "Image", "Human version"].forEach((label, i) => assert.match(buttons[i], new RegExp(label)));
+    assert.equal(buttons.length, 10);
+    ["ED_0", "ED_1", "ED_2", "ED_3", "Placeholder", "Image", "Human version", "TS_0", "TS_1", "TS_2"].forEach((label, i) => assert.match(buttons[i], new RegExp(label)));
     assert.match(buttons[0], /0 of 5 pages.*Off for Readers.*no page has it yet/);
     assert.doesNotMatch(buttons[0], /\bdisabled=/);
     assert.match(buttons[1], /Not available/);

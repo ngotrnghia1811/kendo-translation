@@ -329,6 +329,7 @@ export default function ReaderPageView({
       };
     }
     const id = g.ids[0];
+    const earlyTranscript = id === "ts0" || id === "ts1" || id === "ts2";
     return {
       key: id,
       ids: g.ids,
@@ -339,7 +340,7 @@ export default function ReaderPageView({
           {pageLine(id)}
           {rowsOf(rows, id).map((r) => (
             <div key={r.key} {...rowAttrs(r)} className={rowClass(r.key)}>
-              {id === "ja" ? jaNode(r.text, r.marks, r.part === "block_title") : enNode(r, r.part === "block_title")}
+              {id === "ja" || earlyTranscript ? jaNode(r.text, earlyTranscript ? [] : r.marks, r.part === "block_title") : enNode(r, r.part === "block_title")}
             </div>
           ))}
           {stageExtras(id)}

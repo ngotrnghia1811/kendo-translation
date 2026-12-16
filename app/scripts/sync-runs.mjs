@@ -57,7 +57,7 @@ const appDir = path.resolve(here, "..");
 const { installTsResolveHook } = await import("./ts-resolve-hook.mjs");
 installTsResolveHook();
 const { buildRun, finishedRunOf, makeReaderPage, makeSnapshot, parseTermbase, readerExtras, RUN_FOLDER_RULE, SNAPSHOT_FORMAT, sortRuns } = await import("../lib/htv-build.ts");
-const { stageParts, stageRows } = await import("../lib/htv-stages.ts");
+const { stageParts, stageRows, tsStageRows } = await import("../lib/htv-stages.ts");
 const { folderToPageId } = await import("../lib/format.ts");
 const { isTranslatedPage } = await import("../lib/reader-translated.ts");
 const { SEARCH_COLUMN_MAX, searchColumns } = await import("../lib/reader-search.ts");
@@ -1174,25 +1174,27 @@ for (const [pageId, xs] of [...runsByPage].sort((a, b) => (a[0] < b[0] ? -1 : 1)
   const action = !serverReader ? "not compared" : !stored ? "create" : readerRecordEqual(stored, body) ? "unchanged" : "update";
   const stages = [];
   const ts3 = await readJsonFile(path.join(pick.dir, "results", "TS_3.json"));
-  for (const n of [0, 1, 2]) {
-    const stage = `ed${n}`;
-    const label = `${pageId} ED_${n}`;
-    const ed = await readJsonFile(path.join(pick.dir, "results", `ED_${n}.json`));
-    const rows = stageRows(pageId, ts3, ed);
+  const addStage = (stage, label, rows, extras) => {
     if (!rows?.length) {
       stageSkipped.push(`${label}: no lines`);
-      continue;
+      return;
     }
-    const ts = await readJsonFile(path.join(pick.dir, "results", `TS_${n}.json`));
-    const extras = readerExtras({ after_program_step: stageParts(ts ?? ts3) }, { after_program_step: stageParts(ed) });
     if ([rows, extras].some((field) => Buffer.byteLength(JSON.stringify(field), "utf-8") >= READER_FIELD_LIMIT)) {
       stageSkipped.push(`${label}: rows or extras exceeds the 5 MB limit`);
-      continue;
+      return;
     }
     const want = { page_id: pageId, stage, run_id: pick.run.runId, rows, extras };
     const prior = serverStages?.get(pageId)?.get(stage);
     const change = !serverStages ? "not compared" : !prior ? "create" : prior.run_id === want.run_id && same(prior.rows, rows) && same(prior.extras, extras) ? "unchanged" : "update";
     stages.push({ label, body: want, action: change, id: prior?.id });
+  };
+  for (const n of [0, 1, 2]) {
+    const ed = await readJsonFile(path.join(pick.dir, "results", `ED_${n}.json`));
+    const ts = await readJsonFile(path.join(pick.dir, "results", `TS_${n}.json`));
+    const rows = stageRows(pageId, ts3, ed);
+    const extras = rows?.length ? readerExtras({ after_program_step: stageParts(ts ?? ts3) }, { after_program_step: stageParts(ed) }) : [];
+    addStage(`ed${n}`, `${pageId} ED_${n}`, rows, extras);
+    addStage(`ts${n}`, `${pageId} TS_${n}`, tsStageRows(ts), []);
   }
   readerPlan.push({ pageId, x: pick, why, body, bytes, action, id: stored?.id, stages });
 }

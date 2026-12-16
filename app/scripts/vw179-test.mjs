@@ -39,7 +39,7 @@ if (process.argv.includes("--label")) {
   const article = { ...run, rows: [{ ...row, key: "article/p001/web/U1", web: true }], hasAgent: false };
   const v1 = { ...article, rows: [], v1: [{ key: "v1/1", ja: "Earlier Japanese text", en: "", zh: "" }] };
   const emptyRun = { ...run, rows: [{ ...row, ja: " " }], v1: v1.v1 };
-  const flags = { ed0: true, ed1: true, ed2: true, ed3: true, placeholder: true, image: true, human: true };
+  const flags = { ed0: true, ed1: true, ed2: true, ed3: true, placeholder: true, image: true, human: true, ts0: true, ts1: true, ts2: true };
   const book = { images: true, agentPages: [1], humanPages: [1], v1Pages: [1], panelFlags: flags };
   const noRun = { images: false, agentPages: [], humanPages: [], v1Pages: [] };
   const settings = layout.effectiveSettings({}, "page");
@@ -102,7 +102,7 @@ if (process.argv.includes("--label")) {
   await check("Flags hide the matching real rows", () => {
     const panelFlags = Object.fromEntries(Object.keys(flags).map((key) => [key, false]));
     const columns = layout.listColumns(list({ ...book, panelFlags }, run));
-    assert.deepEqual(columns.map(ids), [transcripts, options.slice(1)]);
+    assert.deepEqual(columns.map(ids), [["ja"], options.slice(1)]);
   });
   await check("An article does not show the three grey rows", () => {
     const columns = layout.listColumns(list(noRun, article));
@@ -132,16 +132,16 @@ if (process.argv.includes("--label")) {
   });
   await check("The three grey rows cannot change a setting", () => {
     const html = markup(list(book, run));
-    const matches = [...html.matchAll(/<label[^>]*data-component-static="ts([0-2])"[^>]*>.*?<\/label>/g)];
+    const matches = [...html.matchAll(/<label[^>]*data-component-row="ts([0-2])"[^>]*>.*?<\/label>/g)];
     assert.equal(matches.length, 3);
     for (const [i, [block]] of matches.entries()) {
       assert.match(block, new RegExp(`AI Transcript TS_${i}`));
-      assert.match(block, /new data/);
+      assert.match(block, new RegExp(`No TS_${i} for this page yet\\.`));
       assert.match(block, /text-muted/);
       assert.match(block, /<input[^>]*\bdisabled=""/);
-      assert.doesNotMatch(block, /\bchecked=|data-component-(check|row)=|\bonchange=|\bonclick=/i);
+      assert.doesNotMatch(block, /\bchecked=|\bonchange=|\bonclick=/i);
     }
-    assert.ok(!list(book, run).rows.some((r) => /^ts[0-2]$/.test(r.id)));
+    assert.doesNotMatch(html, /data-component-static|new data/);
   });
   await check("The menu keeps its controls and uses the new headings", () => {
     const html = markup(list(book, run));

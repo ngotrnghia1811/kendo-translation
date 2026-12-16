@@ -59,6 +59,7 @@ export interface ReaderStageRow {
   key: string;
   text: string;
   aligned?: boolean;
+  part?: "lines" | "block_title";
 }
 
 export interface ReaderStage extends Pick<ReaderPageRecord, "pageId" | "runId" | "extras"> {

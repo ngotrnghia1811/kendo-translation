@@ -11,8 +11,8 @@ assert.equal(tmp, join(unit, "tmp"));
 const flags = "lib/book-flags.ts", layout = "lib/reader-layout.ts", stages = "lib/htv-stages.ts";
 const script = "scripts/sync-runs.mjs", route = "app/api/admin/book-flags/route.ts", reader = "lib/reader-data.ts";
 const cases = [
-  ["ED_3 defaults off", "seven defaults", flags, "ed3: true, placeholder:", "ed3: false, placeholder:"],
-  ["Placeholder defaults off", "seven defaults", flags, "placeholder: true, image:", "placeholder: false, image:"],
+  ["ED_3 defaults off", "ten defaults", flags, "ed3: true, placeholder:", "ed3: false, placeholder:"],
+  ["Placeholder defaults off", "ten defaults", flags, "placeholder: true, image:", "placeholder: false, image:"],
   ["failed read turns all off", "failed flag defaults", "lib/pb.ts", ".catch(() => null));\n}", ".catch(() => ({ ed0: false, ed1: false, ed2: false, ed3: false, placeholder: false, image: false, human: false })));\n}"],
   ["Reader bypass", "role flags", flags, 'role === "translator" ||', 'role === "reader" || role === "translator" ||'],
   ["filter staff", "role flags", flags, 'role === "translator" || role === "admin" || ', ""],
@@ -20,7 +20,7 @@ const cases = [
   ["workHas returns the flag alone", "menu at default flags keeps today's list", layout, "agent: index.agentPages.length > 0", "agent: flags?.ed3 ?? index.agentPages.length > 0"],
   ["hide Japanese", "original stays", flags, '  agent: "ed3",', '  ja: "ed3", agent: "ed3",'],
   ["omit new panel names", "component ids", layout, /  agent_ed[012]: "AI translation ED_[012]",\n/g, ""],
-  ["drop saved panel ids", "saved settings", "lib/htv-settings.ts", /("image", "ja", "agent", )"agent_ed0", "agent_ed1", "agent_ed2", ("human")/g, "$1$2"],
+  ["drop saved panel ids", "saved settings", "lib/htv-settings.ts", /("ja", "agent", )"agent_ed0", "agent_ed1", "agent_ed2", ("human")/g, "$1$2"],
   ["align by ED item id", "align by refs", stages, "const refs = itemsRefs(it.ja_refs);", "const refs = itemsRefs([it.item_id]);"],
   ["join nearest later", "nearest earlier", stages, "x.n < lineNumber", "x.n > lineNumber"],
   ["twin of the first entry marks aligned", "first ED_0 reference needs no note", stages, "if (!twin || hit !== 0) moved.add(row);", "if (!twin || hit !== 0 || twin.id !== refs[hit]) moved.add(row);"],
@@ -31,7 +31,7 @@ const cases = [
   ["S2 writes book flags", "S2 never writes flags", script, 'if (s.action === "create") await pb.call("POST", url, s.body);', 'if (s.action === "create") { await pb.call("POST", url, s.body); await pb.call("POST", "/api/collections/book_flags/records", {}); }', true],
   ["allow Reader PUT", "Admin route role denials", route, "mutating: true, admin: true", "mutating: true, admin: false"],
   ["omit actor", "Admin creates and patches flags", route, "flag, value, g.user.id", 'flag, value, ""'],
-  ["six controls", "Admin static markup", "components/BookFlagCard.tsx", "BOOK_FLAG_KEYS.map", "BOOK_FLAG_KEYS.slice(0, 6).map"],
+  ["nine controls", "Admin static markup", "components/BookFlagCard.tsx", "BOOK_FLAG_KEYS.map", "BOOK_FLAG_KEYS.slice(0, 9).map"],
   ["read default stages", "no default stage read", reader, "STAGE_KEYS.filter((stage) => flags[stage])", "[...STAGE_KEYS]"],
   ["send hidden ED_3", "hidden ED3 API payload", "app/api/read/page/route.ts", "g.user.role", '"admin"'],
 ];

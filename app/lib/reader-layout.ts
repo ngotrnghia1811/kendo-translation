@@ -79,6 +79,9 @@ export const COMPONENT_NAMES: Record<ComponentId, string> = {
   v1en: "v1 EN placeholder",
   v1zh: "v1 ZH placeholder",
   enorig: "EN-original",
+  ts0: "AI Transcript TS_0",
+  ts1: "AI Transcript TS_1",
+  ts2: "AI Transcript TS_2",
 };
 
 // Unit VW179 (Q-A 5:46.6): name TS_3 only when the page shows that text.
@@ -114,6 +117,9 @@ export interface PageRow {
 }
 
 export interface PageRows {
+  ts0: PageRow[];
+  ts1: PageRow[];
+  ts2: PageRow[];
   ja: PageRow[];
   agent: PageRow[];
   agent_ed0: PageRow[];
@@ -183,7 +189,10 @@ export function pageRows(data: ReaderPageData): PageRows {
     const i = at.get(s.key);
     return i === undefined ? [] : [{ ...base(data.rows[i]), text: s.text, marks: [], tag: "", facts: [], dropped: false }];
   });
-  return { ja, agent, agent_ed0: stageRows("ed0"), agent_ed1: stageRows("ed1"), agent_ed2: stageRows("ed2"), human, v1en, v1zh, jaFromV1, jaFromRun };
+  const transcriptRows = (stage: "ts0" | "ts1" | "ts2"): PageRow[] => (data.stages?.[stage]?.rows ?? []).map((s, order) => ({
+    key: s.key, order, part: s.part ?? "lines", ja: "", jaMarks: [], text: s.text, marks: [], tag: "", facts: [], dropped: false,
+  }));
+  return { ts0: transcriptRows("ts0"), ts1: transcriptRows("ts1"), ts2: transcriptRows("ts2"), ja, agent, agent_ed0: stageRows("ed0"), agent_ed1: stageRows("ed1"), agent_ed2: stageRows("ed2"), human, v1en, v1zh, jaFromV1, jaFromRun };
 }
 
 /** What a page has for each component (15.26.5). `terms` is true when any row of the page carries a term mark. */
@@ -191,7 +200,7 @@ export type PageHas = Record<ComponentId, boolean> & { terms: boolean };
 
 export function pageHas(rows: PageRows, images: boolean): PageHas {
   const marks = [...rows.ja, ...rows.agent, ...rows.human].some((r) => r.marks.length > 0 || r.jaMarks.length > 0);
-  return { image: images, ja: rows.ja.length > 0, agent: rows.agent.length > 0, agent_ed0: Boolean(rows.agent_ed0?.length), agent_ed1: Boolean(rows.agent_ed1?.length), agent_ed2: Boolean(rows.agent_ed2?.length), human: rows.human.length > 0, v1en: rows.v1en.length > 0, v1zh: rows.v1zh.length > 0, enorig: false, terms: marks };
+  return { image: images, ts0: rows.ts0.length > 0, ts1: rows.ts1.length > 0, ts2: rows.ts2.length > 0, ja: rows.ja.length > 0, agent: rows.agent.length > 0, agent_ed0: Boolean(rows.agent_ed0?.length), agent_ed1: Boolean(rows.agent_ed1?.length), agent_ed2: Boolean(rows.agent_ed2?.length), human: rows.human.length > 0, v1en: rows.v1en.length > 0, v1zh: rows.v1zh.length > 0, enorig: false, terms: marks };
 }
 
 export const rowsOf = (rows: PageRows, id: ComponentId): PageRow[] => (id === "enorig" || id === "image" ? [] : rows[id]);
@@ -235,7 +244,7 @@ export function resolveLayout(has: PageHas, order: ComponentId[], shown: Compone
 }
 
 /** True when the page has data for a text component (not for the Page image). R3f and the line "No text for this page yet." use it. */
-export const hasAnyText = (has: PageHas): boolean => has.ja || EN_IDS.some((id) => has[id]);
+export const hasAnyText = (has: PageHas): boolean => has.ja || has.ts0 || has.ts1 || has.ts2 || EN_IDS.some((id) => has[id]);
 
 /** A group of components that one panel draws. Bilingual pairing makes one group of two components. */
 export interface Group {
@@ -305,11 +314,9 @@ export interface ComponentListModel {
   rows: ListRow[];
   pair: { checked: boolean; disabled: boolean; note: string };
   terms: { checked: boolean; disabled: boolean; note: string };
-  hasRun?: boolean;
 }
 
 type ColumnRow = ListRow
-  | { id: "ts0" | "ts1" | "ts2"; name: string; note: string }
   | ({ id: "pair" | "terms"; name: string } & ComponentListModel["pair"])
   | { id: "reset" };
 
@@ -317,14 +324,9 @@ type ColumnRow = ListRow
 export function listColumns(model: ComponentListModel): { title: string; rows: ColumnRow[] }[] {
   const rowsById = new Map(model.rows.map((row) => [row.id, row]));
   const rowsOf = (ids: ComponentId[]) => ids.flatMap((id) => rowsById.get(id) ?? []);
-  const transcripts: ColumnRow[] = model.hasRun ? [
-    { id: "ts0", name: "AI Transcript TS_0", note: "new data" },
-    { id: "ts1", name: "AI Transcript TS_1", note: "new data" },
-    { id: "ts2", name: "AI Transcript TS_2", note: "new data" },
-  ] : [];
   const columns: { title: string; rows: ColumnRow[] }[] = [
     { title: "Translation", rows: rowsOf(["v1en", "v1zh", "agent_ed0", "agent_ed1", "agent_ed2", "agent", "human"]) },
-    { title: "Transcript", rows: [...transcripts, ...rowsOf(["ja"])] },
+    { title: "Transcript", rows: rowsOf(["ts0", "ts1", "ts2", "ja"]) },
     { title: "All other options", rows: [
       ...rowsOf(["image"]),
       { id: "pair", name: "Bilingual pairing", ...model.pair },
@@ -340,10 +342,10 @@ type WorkFacts = Pick<ReaderBookIndex, "images" | "agentPages" | "humanPages" | 
 /** The components that the work has on at least one page (15.26.6.2). EN-original has no data now and stays out of the list (D17). */
 export function workHas(index: WorkFacts): Record<ComponentId, boolean> {
   const flags = index.panelFlags;
-  return { image: index.images && (flags?.image ?? true), ja: true, agent: index.agentPages.length > 0, agent_ed0: flags?.ed0 ?? false, agent_ed1: flags?.ed1 ?? false, agent_ed2: flags?.ed2 ?? false, human: index.humanPages.length > 0, v1en: index.v1Pages.length > 0, v1zh: index.v1Pages.length > 0, enorig: false };
+  return { image: index.images && (flags?.image ?? true), ts0: flags?.ts0 ?? false, ts1: flags?.ts1 ?? false, ts2: flags?.ts2 ?? false, ja: true, agent: index.agentPages.length > 0, agent_ed0: flags?.ed0 ?? false, agent_ed1: flags?.ed1 ?? false, agent_ed2: flags?.ed2 ?? false, human: index.humanPages.length > 0, v1en: index.v1Pages.length > 0, v1zh: index.v1Pages.length > 0, enorig: false };
 }
 
-const REASON: Record<ComponentId, string> = { image: NO_IMAGE, ja: NO_JA, agent: NO_TEXT, agent_ed0: "No ED_0 for this page yet.", agent_ed1: "No ED_1 for this page yet.", agent_ed2: "No ED_2 for this page yet.", human: NO_HUMAN, v1en: NO_V1, v1zh: NO_V1, enorig: "" };
+const REASON: Record<ComponentId, string> = { image: NO_IMAGE, ts0: "No TS_0 for this page yet.", ts1: "No TS_1 for this page yet.", ts2: "No TS_2 for this page yet.", ja: NO_JA, agent: NO_TEXT, agent_ed0: "No ED_0 for this page yet.", agent_ed1: "No ED_1 for this page yet.", agent_ed2: "No ED_2 for this page yet.", human: NO_HUMAN, v1en: NO_V1, v1zh: NO_V1, enorig: "" };
 
 function noteOf(id: ComponentId, humanBy: ReaderPageData["humanBy"]): string {
   switch (id) {
@@ -393,7 +395,6 @@ export function componentRows(index: WorkFacts, s: EffectiveSettings, has: PageH
   const pairOk = drawn.ids.includes("ja") && firstPairEn(drawn.ids) !== undefined;
   return {
     rows,
-    hasRun: index.agentPages.length > 0,
     pair: { checked: s.pair, disabled: !pairOk, note: pairOk ? "" : PAIR_NEEDS },
     terms: { checked: s.terms, disabled: has ? !has.terms : false, note: has && !has.terms ? NO_TERMS : "" },
   };

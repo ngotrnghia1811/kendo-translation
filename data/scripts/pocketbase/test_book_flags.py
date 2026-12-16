@@ -19,7 +19,7 @@ KEYS = ("ed0", "ed1", "ed2", "ed3", "placeholder", "image", "human")
 
 
 def setup(root):
-    fixture.copy_migrations(root / "pb_migrations", skip=(fixture.MIGRATION,))
+    fixture.copy_migrations(root / "pb_migrations", skip=(fixture.MIGRATION, "1793300025_v2_ts_stages.js"))
     shutil.copytree(Path(fixture.HERE) / "pb_hooks", root / "pb_hooks")
     server = Server(root)
 
