@@ -124,7 +124,7 @@ export default function ReaderIndex({
                 <span>Page {n}</span>
                 {withAgent.has(n) ? (
                   <span className="text-xs text-green-800" data-index-tag="text">
-                    {dense ? "AI" : checked.has(n) ? "AI translation, checked by a person" : "AI translation"}
+                    {dense ? "AI" : checked.has(n) ? "AI translation, checked by a person" : "AI translation ED_3"}
                   </span>
                 ) : withHuman.has(n) ? (
                   <span className="text-xs text-green-800" data-index-tag="human">

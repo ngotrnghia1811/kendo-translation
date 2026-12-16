@@ -184,5 +184,20 @@ if (process.argv.includes("--label")) {
       }
     });
   }
+  // Q-A 5:48.5: the tag of a Human row that shows the AI text and the unchecked badge of the Reader index use the ED_3 name.
+  await check("A Human row that shows the AI text carries the ED_3 name as its tag", () => {
+    const page = { ...run, hasHuman: true, rows: [{ ...row, human: { kind: "agent", text: "English text", marks: [], facts: [] } }] };
+    const human = layout.pageRows(page).human;
+    assert.equal(human.length, 1);
+    assert.equal(human[0].tag, "AI translation ED_3");
+  });
+  await check("The Reader index badge names ED_3 until a person checked the page", async () => {
+    const { default: ReaderIndex } = await import("../components/ReaderIndex.tsx");
+    const props = { slug: "made_up_book", pages: 3, digits: 3, textPages: [1], agentPages: [1], humanPages: [], chapters: [], current: 1, view: "scroll", dense: false };
+    const text = (checkedPages) => renderToStaticMarkup(createElement(ReaderIndex, { ...props, checkedPages })).replace(/<[^>]*>/g, " ");
+    assert.match(text([]), /AI translation ED_3/);
+    assert.match(text([1]), /AI translation, checked by a person/);
+    assert.doesNotMatch(text([1]), /AI translation ED_3/);
+  });
 }
 done();

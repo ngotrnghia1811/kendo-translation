@@ -170,7 +170,7 @@ export function pageRows(data: ReaderPageData): PageRows {
       human = plain.flatMap((r) => {
         const h = r.human;
         if (!h) return [];
-        const tag = h.kind === "agree" ? LABEL_AGREE_ROW : h.kind === "agent" ? "AI translation" : "";
+        const tag = h.kind === "agree" ? LABEL_AGREE_ROW : h.kind === "agent" ? "AI translation ED_3" : "";
         return [{ ...base(r), text: h.text, marks: h.marks, tag, facts: h.facts, dropped: false, ...noted(r, h.kind === "agent" || (h.kind === "agree" && h.text === r.agent.text)) }];
       });
     }
