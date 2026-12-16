@@ -961,6 +961,15 @@ Files:
 - The panels `ts0` to `ts2` ("AI Transcript TS_0" to "AI Transcript TS_2") show the lines and the block titles of one TS file in `reading_order`. Captions and pillars stay out. They never pair. Each row keeps its own item id as key.
 - Whole-book flags: `book_flags.ts0` to `ts2`, off by default. The Admin card shows them last. A flag that is off hides the row from a Reader.
 - S2 writes one stage record `ts0` to `ts2` for a TS file with at least one valid line. The migration file `data/scripts/pocketbase/pb_migrations/1793300025_v2_ts_stages.js` adds the fields and the stage values. It has not run live.
-- The first layout does not change.
+- The first layout did not change in unit VW182. Unit VW183 changed it (next section).
 - Tests: `scripts/vw182-test.mjs` (22), `scripts/vw182-s2-test.mjs` (8), `scripts/vw182-mutants.mjs` (11 of 11), `data/scripts/pocketbase/test_ts_stages.py` (47).
 - Not verified: a real browser, a real phone, the live site, a real migration and a real S2 run.
+
+### First layout and pairing default (unit VW183)
+- Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+- Owner words (Q-A 5:54.4 note): "Default view should be (Image -  paired TS_3 - ED_3)". Picks: Q-A 5:56.7, 5:56.8, 5:57.3, 5:57.4, 5:58.1 to 5:58.3. Code commit `5a541a6` on `v2/viewer`.
+- A book page with Original text and AI translation ED_3 starts as Page image and ONE paired panel (Original text left, ED_3 right). An article page with Original text and an English text starts as one paired panel too. A book page with no ED_3 text keeps Page image plus the first English text.
+- `LAYOUT_DEFAULTS.pair` is true (`lib/htv-settings.ts`). A saved explicit `pair` value and a saved checked list stay. The pair value that `legacyLayout` derives from old keys no longer overrides the default. Reset layout sets pairing on.
+- ED_0 to ED_2 and TS_0 to TS_2 never pair. No migration, no S2 change, no live write.
+- Tests: `scripts/vw183-test.mjs` (29), `scripts/vw183-mutants.mjs` (8 of 8), `scripts/smoke.mjs layout` (new 390 px check).
+- Not verified: a real browser, a real phone, the live site.

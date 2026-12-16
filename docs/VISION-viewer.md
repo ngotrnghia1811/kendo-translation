@@ -4855,7 +4855,7 @@ Components                       [Close]     Components                         
  [Reset layout]                               [ ] Kendo term highlights  No term marks on this page
 ```
 
-The left list is the first layout of d7835263 p001. The right list is the first layout of left_foot_full p051.
+The left list is the first layout of d7835263 p001. The right list is the first layout of left_foot_full p051. Both lists were drawn before unit VW183, with Bilingual pairing unchecked. Since unit VW183 the first layout has it checked when the page has Original text and one EN text (section 15.56).
 
 ###### 15.26.6.3 Panels: order, move, resize, hide, show
 
@@ -4963,9 +4963,9 @@ Rules (unit default D14):
 - R1. The account has `shown` for the kind of work. If at least one of its components has data on this page, the page draws those that have data (15.26.6.8).
 - R2. Else the page uses the first layout R3.
 - R3a. Page image, if the page has one.
-- R3b. Original text, if the work has no page image (kind `article`).
+- R3b. Original text, if the work has no page image (kind `article`). Unit VW183 (Q-A 5:56.7, 5:57.3): Original text is also in the first layout of a book page that has Original text and AI translation ED_3. It shares ONE paired panel with the first EN text (section 15.56).
 - R3c. The first EN text that the page has. The order is Agent text, Human version, v1 EN placeholder. This is "Reading 4, Agent text first" of round 73c answer 2.
-- R3d. Nothing else. The v1 placeholder is off when an Agent text or a Human version exists (round 73c answer 5, "Separate component, off at first"). The v1 ZH placeholder is off. Bilingual pairing is off. Kendo term highlights are on.
+- R3d. Nothing else. The v1 placeholder is off when an Agent text or a Human version exists (round 73c answer 5, "Separate component, off at first"). The v1 ZH placeholder is off. Bilingual pairing is on since unit VW183 (Q-A 5:56.8, it was off before). It pairs only when the page has Original text and one EN text. Kendo term highlights are on.
 - R3e. If the page has no EN text, R3b applies to every kind of work. The page draws the Original text if it exists.
 - R3f. If the page has no component at all, the page shows the line "No text for this page yet." (15.26.6.12).
 - When the reader changes the list on a page that uses R2, the change starts from the layout on the screen. The result goes into `shown` for the kind.
@@ -4974,14 +4974,14 @@ First layout of the five pages:
 
 | Page | Panels at first | One click away |
 |---|---|---|
-| `d7835263/p001` | Original text, Human version | Bilingual pairing. |
-| `18d4ac29/p001` | Original text, Agent text | Human version (swap or both, round 73b answer 13). |
-| `left_foot_full/p050` | Page image, Agent text | Original text, v1 EN placeholder, v1 ZH placeholder. |
+| `d7835263/p001` | One paired panel: Original text and Human version (before unit VW183: two panels) | Bilingual pairing off. |
+| `18d4ac29/p001` | One paired panel: Original text and Agent text (before unit VW183: two panels) | Human version (swap or both, round 73b answer 13). Bilingual pairing off. |
+| `left_foot_full/p050` | Page image, one paired panel: Original text and Agent text (before unit VW183: Page image, Agent text) | v1 EN placeholder, v1 ZH placeholder. Bilingual pairing off. |
 | `left_foot_full/p051` | Page image, v1 EN placeholder | Original text (the v1 JA line), v1 ZH placeholder. |
 | `ogawa_lecture_part1/p281` | Page image | Nothing. The page has no other data. |
 
 - Other option for R3: show every EN text that exists, in the order Agent text, Human version, v1 EN placeholder. Benefit: the reader sees all data at once, as "USER CAN VIEW WHAT IS AVAILABLE" reads. Cost: three narrow panels on a normal screen, and the owner chose "off at first" for the v1 placeholder.
-- Why Original text is on for an article and off for a book: a book has the Page image as its original data. An article has only the JA text. Round 72 answer 2: "you still have to show the full original data". Round 73b answer 9: "JA column beside EN".
+- Why Original text is on for an article and off for a book: a book has the Page image as its original data. An article has only the JA text. Round 72 answer 2: "you still have to show the full original data". Round 73b answer 9: "JA column beside EN". Unit VW183 (Q-A 5:54.4 note "Default view should be (Image -  paired TS_3 - ED_3)", Q-A 5:56.7): a book page that has Original text and AI translation ED_3 now starts with Original text too, paired with ED_3.
 
 ###### 15.26.6.8 A checked component with no data on the page
 
@@ -5017,7 +5017,7 @@ Old values turn into the new value when the account has no `shown` (read time, n
 
 | Old value | New value |
 |---|---|
-| `text` "en", `en` "agent" | `shown.book` Agent text (and Page image if `image` is true). `shown.article` Agent text. `pair` false. |
+| `text` "en", `en` "agent" | `shown.book` Agent text (and Page image if `image` is true). `shown.article` Agent text. `pair` false in the raw conversion only. Since unit VW183 the effective `pair` follows the default (on) unless the account saved its own value (section 15.56). |
 | `text` "en", `en` "human" | Same, with Human version instead of Agent text. |
 | `text` "ja" | Original text only (and Page image if `image` is true). |
 | `text` "pair", `en` "human" | Original text and Human version. `pair` true. |
@@ -5075,7 +5075,7 @@ Vision l192 and 15.19.7: one column, a simpler layout. Round 44 answer 8 keeps t
 
 Wide screen, Page view. The text of the rows is real where the rows are quoted. The panels draw under a line "Page N".
 
-Mockup 1. d7835263 p001, first layout. The reader bar has Original text and no Image.
+Mockup 1. d7835263 p001, first layout. The reader bar has Original text and no Image. This is the layout before unit VW183. Since then Original text and Human version start as one paired panel (section 15.56).
 
 ```
 How do elite swordsmen hit men? : Hojo Masaomi
@@ -5095,7 +5095,7 @@ Page 1
 +----------------------------------+------------------------------------------------+
 ```
 
-Mockup 2. 18d4ac29 p001, first layout. The reader then checks Human version in the list and gets a third panel. Rows U004 and U005 are real `[check: DT73b 2026-10-30 16:00 python3 read of units.jsonl]`.
+Mockup 2. 18d4ac29 p001, first layout. The reader then checks Human version in the list and gets a third panel. Rows U004 and U005 are real `[check: DT73b 2026-10-30 16:00 python3 read of units.jsonl]`. This is the layout before unit VW183. Since then Original text and Agent text start as one paired panel (section 15.56).
 
 ```
 Kendo droplet guard
@@ -5116,7 +5116,7 @@ Page 1
 - The Agent rows carry the keys `18d4ac29/p001/ts3/L01`, `L02`, and so on. The Human rows carry `18d4ac29/p001/web/U004`. A tap on an Agent row marks its pair in the Original text panel. A tap on a Human row marks no pair (D13).
 - Swap: the reader unchecks Agent text and checks Human version. Both: the reader checks both.
 
-Mockup 3. left_foot_full p050, first layout. The Agent text rows are not quoted here.
+Mockup 3. left_foot_full p050, first layout. The Agent text rows are not quoted here. This is the layout before unit VW183. Since then the first layout is Page image plus one paired panel of Original text and Agent text (section 15.56).
 
 ```
 The Secret of Kendo and the Left Foot
@@ -5425,9 +5425,9 @@ Checks to add (expected numbers in brackets):
 - S2 dry run prints: articles 311, pages 1,124, rows 33,953, Human rows 32,937, changed marks 1,762, dropped marks 3,808, and the sizes of 15.26.13.
 - The page file of the Translator gives 1,124 pages that hold a unit and no empty page (after TF73).
 - Reader dashboard `/read`: "English: 1,151 of 14,116 pages translated (8.2 percent)" and the folds "Kendo Jidai 2019" to "Kendo Jidai 2025".
-- `/read/d7835263?view=page&at=p001`: button Original text, no button Image, panels Original text and Human version, 32 Human rows, no AI label on the Human panel.
-- `/read/18d4ac29?view=page&at=p001`: panels Original text and Agent text. After a check of Human version: three panels.
-- `/read/left_foot_full?view=page&at=p050`: panels Page image and Agent text. `at=p051`: Page image and v1 EN with the page line "v1 Gemini translation placeholder."
+- `/read/d7835263?view=page&at=p001`: button Original text, no button Image, panels Original text and Human version, 32 Human rows, no AI label on the Human panel. (before unit VW183: two panels, section 15.56)
+- `/read/18d4ac29?view=page&at=p001`: panels Original text and Agent text. After a check of Human version: three panels. (before unit VW183: two panels, section 15.56)
+- `/read/left_foot_full?view=page&at=p050`: panels Page image and Agent text. `at=p051`: Page image and v1 EN with the page line "v1 Gemini translation placeholder." (before unit VW183: Page image and Agent text, section 15.56)
 - `/read/ogawa_lecture_part1?view=page&at=p281`: the image and the line "No text for this page yet."
 - Layout: Move right swaps two panels. A drag handle changes `widths`. Hide unchecks. The last panel has no Hide.
 - Old saved value `{text:"pair", en:"human"}` gives Original text and Human version with `pair` true.
@@ -9458,7 +9458,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 ##### 15.50.3 What a Reader sees
 - Each opened ED version is its own panel: `agent_ed0`, `agent_ed1`, `agent_ed2` (names "AI translation ED_0" to "AI translation ED_2"). ED_3 keeps the id `agent` and has the name "AI translation ED_3" since unit VW179 (before: "AI translation"). Unit VW182 adds `ts0`, `ts1`, `ts2` (names "AI Transcript TS_0" to "AI Transcript TS_2", own flags, section 15.55).
 - A panel shows only when its flag is on AND the page has that version. The Original text always shows (named "AI Transcript TS_3" when the page text comes from TS_3, unit VW179). A Reader, a view-link visitor and an Admin in View as Reader follow the flags. A translator and an Admin in their own view see all the data (`panelFlags` in `app/lib/book-flags.ts`). Unit VW182: the TS panels follow the same rule with their own flags.
-- A hidden panel is not in the Components menu. Its text is not sent to the page, the search or a new offline copy (Q-A 5:29.2). A new panel starts unticked in a saved layout. The TS panels start unticked too, and the first layout stays Page image, then AI translation ED_3.
+- A hidden panel is not in the Components menu. Its text is not sent to the page, the search or a new offline copy (Q-A 5:29.2). A new panel starts unticked in a saved layout. The TS panels start unticked too, and the first layout stayed Page image, then AI translation ED_3, until unit VW183 (section 15.56).
 - Row alignment (Q-A 5:28.1): a line of ED_n goes to the Reader row that holds the TS_3 item with the same line number. The code tries the `ja_refs` of the line in order. A line with no twin joins the nearest earlier row, or the first row. Unit VW181 (Q-A 5:51.2, 5:52.6): the Reader no longer shows the note "aligned by line number" and no longer draws ED_0 to ED_2 beside the Original rows. The field `aligned` and the stored keys stay (`app/lib/htv-stages.ts`).
 - Image (Q-A 5:29.3): the flag hides the Page image panel and new offline image downloads. The direct online image routes keep their old access checks, so a known image URL still opens. Since unit VW177 the `image-en` route follows the same access rule as the original image route (Q-A 5:33.2) and reads no flag either (section 15.52). Not verified by aki-main: the access rules of the image route files.
 - New offline copies follow the flags. The app cannot recall a copy that already sits on a device.
@@ -9613,7 +9613,7 @@ Status: written by aki-main from the unit report and the code. The owner has not
 - Panels `ts0`, `ts1`, `ts2` ("AI Transcript TS_0" to "AI Transcript TS_2") draw the lines and the block titles of one TS file in the order of the integer `reading_order`. Captions and pillars stay out. They never pair with an English panel.
 - A row is `{key, text, part}`. The key is the item id of the TS item. There is no TS_3 group key, so tap marking works inside the panel only. No page line, no term marks, no extras.
 - An item is skipped when it has no string `item_id`, a blank text, a non-integer `reading_order` or a repeated key (the first valid item wins). A TS file with no valid line gets no record.
-- The panels draw after Page image and before Original text. A saved layout with an older order gets them at the end. The first layout is unchanged.
+- The panels draw after Page image and before Original text. A saved layout with an older order gets them at the end. The first layout was unchanged in unit VW182. Unit VW183 changed it (section 15.56).
 - In the Components pop-up the column Transcript holds real check boxes TS_0 to TS_2, then TS_3 or Original text. A flag that is off hides the row for a Reader. A box that is on but has no data for the page is grey with the reason "No TS_n for this page yet.".
 
 ##### 15.55.3 Code, migration and checks
@@ -9625,3 +9625,34 @@ Status: written by aki-main from the unit report and the code. The owner has not
 ##### 15.55.4 Not verified and the live steps
 - Not verified: a real browser, a real phone, the live site, the Vercel build, `reading_order` in every TS file of every book, the size of the longest real page against the 5 MB limit.
 - The live steps stay with the owner, in this order: backup, the migration in its own destructive batch, the Viewer push after a range scan, an S2 dry run and apply for each book, then the Admin flag. None of them ran.
+
+#### 15.56 Reader first layout and pairing default (VW183, 2026-12-16)
+
+Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+
+##### 15.56.1 Why and owner words
+- Owner words (Q-A 5:54.4 note): "Default view should be (Image -  paired TS_3 - ED_3)".
+- Picks: Q-A 5:56.7 "A: Image + one paired panel", 5:56.8 "On for every account", 5:57.3 "Paired too" (article pages), 5:57.4 "Accept rows 1 to 4 and 6 to 9", 5:57.5 (builder Sol 6.2 xhigh), 5:58.1 "Commit and merge now", 5:58.2 "On for every account (as built)", 5:58.3 "Keep as built".
+- Design page: `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/VW183/design.md` (10 rows).
+- Slip 34 (aki-main, 2026-12-15): batch 54 said that the first layout showed Page image, Original text and ED_3. That was wrong. The rule R3 of 15.26.6.7 did not show Original text for a book. This section follows the code.
+
+##### 15.56.2 Rules
+- R1. Scope: the first layout (rule R2 of 15.26.6.7) and the default of Bilingual pairing. A Reader with a saved checked list keeps the list.
+- R2. A book page that has Original text and AI translation ED_3 starts as Page image, then ONE paired panel. Original text is on the left and ED_3 is on the right.
+- R3. An article page with Original text and one EN text starts as Original text and the first EN text (order Agent text, Human version, v1 EN placeholder) in one paired panel.
+- R4. A book page with Original text and no ED_3 text keeps Page image plus the first EN text (rule R3c). This holds for a page with only a Human version, only the v1 EN placeholder, or only ED_0 to ED_2. A page with no EN text keeps rule R3e.
+- R5. `LAYOUT_DEFAULTS.pair` is `true`. A saved explicit `pair` value stays. The pair value that `legacyLayout` derived from the old keys `text`, `en` and `image` no longer overrides the default, so an old-style account follows the default too. The table of 15.26.6.9 still shows the raw conversion.
+- R6. Reset layout sets pairing on. Hiding a paired panel saves `pair: false`.
+- R7. ED_0 to ED_2 and TS_0 to TS_2 never pair (sections 15.54 and 15.55). The phone keeps the pair rules of 15.53 and 15.54.
+- R8. No migration, no S2 change, no live write.
+
+##### 15.56.3 Code and checks
+- Code commit `5a541a6` on `v2/viewer` (6 files, 228 added and 27 removed lines). Logic: `app/lib/htv-settings.ts` line 225, `app/lib/reader-layout.ts` lines 64 and 239 (comment lines 221 to 227).
+- New tests: `app/scripts/vw183-test.mjs` (29 checks, 15 passed and 14 failed on the base code), `app/scripts/vw183-mutants.mjs` (8 of 8 caught). Old lines changed in place: `app/scripts/smoke.mjs` (17 hunks), `app/scripts/vw182-test.mjs`.
+- aki-main own run in app copies (offline sandbox, 2026-12-16 04:46 to 05:00 PST): `vw183-test` 29/0, `tsc` 0, `eslint` 0, `smoke.mjs layout` 0 failures on base and after, 14 old suites equal to the base copy, VW175 44/1 and VW179, VW181, VW182 suites equal to the base copy.
+
+##### 15.56.4 Not verified and open
+- A real browser, a real phone, the live site, the Vercel build, server-mode smoke.
+- Not counted: live accounts with an old-style saved layout, live book pages without ED_3 text.
+- The five-page table of 15.26.6.7 was changed from the rule, not from a real page.
+- The push of `v2/viewer` waits for the live steps of unit VW182 (backup, migration, push, S2, Admin flag).
