@@ -14,6 +14,7 @@ export default function ReaderSettingsPanel({
   onTheme,
   onClose,
   images,
+  jaName = "Original text",
   componentList,
 }: {
   s: EffectiveSettings;
@@ -21,8 +22,9 @@ export default function ReaderSettingsPanel({
   onChange: (patch: ReaderSettings) => void;
   onTheme: (t: ThemeName) => void;
   onClose: () => void;
-  /** True for a work with page images: the first-visit panel then names the Image button. Else it names the Original text button. */
+  /** The footer names the Image button for a work with page images. */
   images: boolean;
+  jaName?: string;
   componentList?: React.ReactNode;
 }) {
   return (
@@ -40,7 +42,7 @@ export default function ReaderSettingsPanel({
       <ReaderSettingsRows s={s} onChange={onChange} firstVisitTheme={{ value: theme, onPick: onTheme }} />
       <div className="sticky -bottom-4 -mx-4 -mb-4 mt-3 border-t border-line bg-white px-4 pb-4 pt-3" data-first-visit-footer>
         <p className="mb-2 text-sm" data-image-note>
-          {images ? "Use the Image button in the bar above the text to show or hide the page image." : "Use the Original text button in the bar above the text to show or hide the Japanese text."}
+          {images ? "Use the Image button in the bar above the text to show or hide the page image." : `Use the ${jaName} button in the bar above the text to show or hide the Japanese text.`}
         </p>
         <button type="button" onClick={onClose} data-start-reading className="min-h-[44px] w-full rounded bg-accent px-3 py-2 font-semibold text-white">
           Start reading

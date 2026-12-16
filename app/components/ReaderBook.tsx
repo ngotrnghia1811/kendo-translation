@@ -19,7 +19,7 @@ import { COMPONENTS_OPENER, readerCloseAction } from "@/lib/settings-close";
 import { clearReadingSettings, closeSettingsPopup, getSettingsPopup, noSettings, setReadingSettings, subscribeSettings, toggleSettingsPopup } from "@/lib/reading-settings-store";
 import { LAYOUT_DEFAULTS, LAYOUT_KEYS, type ComponentId, type ReaderSettings, type ThemeName } from "@/lib/htv-settings";
 import { pad, readHref, type ReaderView } from "@/lib/reader-links";
-import { componentRows, effectiveSettings, moveGroups, pageHas, pageRows, resolveLayout, toggled, workHas, workKind, type Drawn, type EffectiveSettings } from "@/lib/reader-layout";
+import { componentName, componentRows, effectiveSettings, moveGroups, pageHas, pageRows, resolveLayout, toggled, workHas, workKind, type Drawn, type EffectiveSettings } from "@/lib/reader-layout";
 import { LINK_VIEW_COOKIE } from "@/lib/view-link";
 import { KEEP_ONE, LABEL_SYNOPSIS, LABEL_V1, WAITING, pageLabel, type BookmarkView, type ReaderBookIndex, type ReaderPageData } from "@/lib/reader-types";
 import type { Role } from "@/lib/htv-types";
@@ -405,7 +405,9 @@ export default function ReaderBook({
   const imageOk = s.view === "page" && !s.focus;
   // The page on the screen: the list of components and the quick buttons follow it. While the scroll view has not loaded it, nothing is grey.
   const curData: ReaderPageData | null = here === null ? null : (pages[here] ?? (textSet.has(here) ? null : emptyPage(index.slug, here, index.digits)));
-  const curHas = curData ? pageHas(pageRows(curData), images) : null;
+  const curRows = curData ? pageRows(curData) : null;
+  const curHas = curRows ? pageHas(curRows, images) : null;
+  const jaName = componentName("ja", curRows?.jaFromRun);
   const curDrawn: Drawn | null = curHas ? resolveLayout(curHas, s.components, s.shown?.[kind], kind, imageOk) : null;
   // The checked list: the saved list of the kind, else the panels that the first layout draws (the change starts from the layout on the screen, R2).
   const checkedNow: ComponentId[] = s.shown?.[kind] ?? curDrawn?.ids ?? [];
@@ -432,7 +434,7 @@ export default function ReaderBook({
       void write("PUT", "/api/read/settings", { ...(Object.keys(others).length ? { reader: others } : {}), clear: ["widths"] });
     },
   };
-  const listModel = componentRows(index, s, curHas, curDrawn ?? { ids: [], missing: [], others: [], first: true }, curData?.humanBy ?? null, imageOk, kind);
+  const listModel = componentRows(index, s, curHas, curDrawn ?? { ids: [], missing: [], others: [], first: true }, curData?.humanBy ?? null, imageOk, kind, curRows?.jaFromRun);
   const componentList = (embedded: boolean) => (
     <ReaderComponentList model={listModel} embedded={embedded} onToggle={toggleComponent} onPair={() => save({ pair: !s.pair })} onTerms={() => save({ terms: !s.terms })} onReset={resetLayout} onClose={() => setShowList(false)} />
   );
@@ -553,6 +555,7 @@ export default function ReaderBook({
       onTheme={changeTheme}
       onClose={closeFirstVisit}
       images={images}
+      jaName={jaName}
       componentList={componentList(true)}
     />
   ) : null;
@@ -628,7 +631,7 @@ export default function ReaderBook({
               {images ? (
                 <ToolToggle label="Image" pressed={checkedNow.includes("image")} onToggle={() => toggleComponent("image")} disabled={!imageOk || keepOne("image")} disabledTitle={imageOk ? KEEP_ONE : IMAGE_PAGE_ONLY} />
               ) : (
-                <ToolToggle label="Original text" pressed={checkedNow.includes("ja")} onToggle={() => toggleComponent("ja")} disabled={keepOne("ja")} disabledTitle={KEEP_ONE} />
+                <ToolToggle label={jaName} pressed={checkedNow.includes("ja")} onToggle={() => toggleComponent("ja")} disabled={keepOne("ja")} disabledTitle={KEEP_ONE} />
               )}
               <button
                 type="button"

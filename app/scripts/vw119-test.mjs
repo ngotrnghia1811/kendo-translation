@@ -770,7 +770,7 @@ const clean = (label, text) => {
 await check("reader words (Q-A 3:103.4): the accepted new texts", () => {
   assert.equal(RT.NO_TEXT, "No English translation yet");
   assert.equal(RT.LABEL_V1, "Earlier machine translation (placeholder)");
-  assert.equal(RL.COMPONENT_NAMES.agent, "AI translation");
+  assert.equal(RL.COMPONENT_NAMES.agent, "AI translation ED_3");
   assert.equal(RT.LABEL_SYNOPSIS, "Written by AI");
 });
 
@@ -810,14 +810,14 @@ await check("reader words: the component list (name and note of each row, grey r
   }
   const m = RL.componentRows(index, eff, all, { ids: ["image", "agent"], missing: [], others: [], first: true }, "admin", true, "book");
   const agent = m.rows.find((r) => r.id === "agent");
-  assert.equal(agent.name, "AI translation");
+  assert.equal(agent.name, "AI translation ED_3");
   assert.equal(agent.note, "", "the note does not repeat the name");
   assert.equal(m.rows.find((r) => r.id === "v1en").note, "Earlier machine translation (placeholder)");
   const grey = RL.componentRows(index, eff, { ...all, agent: false }, { ids: ["image"], missing: [], others: [], first: true }, "admin", true, "book");
   assert.equal(grey.rows.find((r) => r.id === "agent").note, "No English translation yet");
   const work = RL.workHas(index);
   const note = RL.missingNote({ ids: ["image"], missing: ["agent"], others: ["ja"], first: false }, work);
-  assert.equal(note, "Not on this page: AI translation. On this page, in the Components list: Original text.");
+  assert.equal(note, "Not on this page: AI translation ED_3. On this page, in the Components list: Original text.");
   clean("missingNote", note);
 });
 

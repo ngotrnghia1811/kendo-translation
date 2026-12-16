@@ -266,7 +266,7 @@ await check("Components pop-up: ref, hook with [data-components-open], off in th
   assert.ok(/const dialog = useRef<HTMLDivElement>\(null\)/.test(c));
   assert.ok(c.includes('useAnchorPlace(dialog, "[data-components-open]", !embedded)'));
   assert.ok(/ref=\{dialog\}/.test(c));
-  assert.ok(c.includes("md:right-4 md:top-20 md:w-80"), "the old class place stays as the first place");
+  assert.ok(c.includes("md:right-4 md:top-20 md:w-[44rem]"), "the wider dialog keeps its first place");
   // the hook call comes before the early return of the embedded mode (rules of hooks)
   assert.ok(c.indexOf("useAnchorPlace(") < c.indexOf("if (embedded)"));
 });

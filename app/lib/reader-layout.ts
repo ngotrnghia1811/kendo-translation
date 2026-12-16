@@ -71,7 +71,7 @@ export function effectiveSettings(r: ReaderSettings, view: ViewName): EffectiveS
 export const COMPONENT_NAMES: Record<ComponentId, string> = {
   image: "Page image",
   ja: "Original text",
-  agent: "AI translation",
+  agent: "AI translation ED_3",
   agent_ed0: "AI translation ED_0",
   agent_ed1: "AI translation ED_1",
   agent_ed2: "AI translation ED_2",
@@ -80,6 +80,11 @@ export const COMPONENT_NAMES: Record<ComponentId, string> = {
   v1zh: "v1 ZH placeholder",
   enorig: "EN-original",
 };
+
+// Unit VW179 (Q-A 5:46.6): name TS_3 only when the page shows that text.
+export function componentName(id: ComponentId, jaFromRun = false): string {
+  return id === "ja" && jaFromRun ? "AI Transcript TS_3" : COMPONENT_NAMES[id];
+}
 
 /** The components that hold an English text (or a v1 placeholder), in the default order of the first layout. */
 const EN_IDS: ComponentId[] = ["agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"];
@@ -118,6 +123,7 @@ export interface PageRows {
   v1zh: PageRow[];
   /** True when the Original text comes from the v1 JA lines (D20). Its page line is LABEL_V1_JA ("Earlier machine text (placeholder)", unit VW119). */
   jaFromV1: boolean;
+  jaFromRun: boolean;
 }
 
 /**
@@ -133,8 +139,10 @@ export function pageRows(data: ReaderPageData): PageRows {
   const web = data.rows.filter((r) => r.web);
   const base = (r: (typeof data.rows)[number]): Omit<PageRow, "text" | "marks" | "tag" | "facts" | "dropped"> => ({ key: r.key, order: at.get(r.key) ?? 0, part: r.part, ja: r.ja, jaMarks: r.jaMarks });
 
-  const jaSource = data.hasAgent && plain.length > 0 ? plain : web.length > 0 ? web : plain;
+  const runSource = data.hasAgent && plain.length > 0;
+  const jaSource = runSource ? plain : web.length > 0 ? web : plain;
   let ja: PageRow[] = jaSource.filter((r) => r.ja.trim() !== "").map((r) => ({ ...base(r), text: r.ja, marks: r.jaMarks, tag: "", facts: [], dropped: false }));
+  const jaFromRun = runSource && ja.length > 0;
   const v1Row = (v: ReaderPageData["v1"][number], i: number, text: string): PageRow => ({ key: v.key, order: i, part: "lines", ja: v.ja, jaMarks: [], text, marks: [], tag: "", facts: [], dropped: false });
   let jaFromV1 = false;
   if (ja.length === 0 && data.v1.some((v) => v.ja.trim() !== "")) {
@@ -174,7 +182,7 @@ export function pageRows(data: ReaderPageData): PageRows {
     const i = at.get(s.key);
     return i === undefined ? [] : [{ ...base(data.rows[i]), text: s.text, marks: [], tag: "", facts: [], dropped: false }];
   });
-  return { ja, agent, agent_ed0: stageRows("ed0"), agent_ed1: stageRows("ed1"), agent_ed2: stageRows("ed2"), human, v1en, v1zh, jaFromV1 };
+  return { ja, agent, agent_ed0: stageRows("ed0"), agent_ed1: stageRows("ed1"), agent_ed2: stageRows("ed2"), human, v1en, v1zh, jaFromV1, jaFromRun };
 }
 
 /** What a page has for each component (15.26.5). `terms` is true when any row of the page carries a term mark. */
@@ -294,6 +302,34 @@ export interface ComponentListModel {
   rows: ListRow[];
   pair: { checked: boolean; disabled: boolean; note: string };
   terms: { checked: boolean; disabled: boolean; note: string };
+  hasRun?: boolean;
+}
+
+type ColumnRow = ListRow
+  | { id: "ts0" | "ts1" | "ts2"; name: string; note: string }
+  | ({ id: "pair" | "terms"; name: string } & ComponentListModel["pair"])
+  | { id: "reset" };
+
+// Unit VW179 (Q-A 5:47.1, 5:47.2): the menu order does not change the panel order.
+export function listColumns(model: ComponentListModel): { title: string; rows: ColumnRow[] }[] {
+  const rowsById = new Map(model.rows.map((row) => [row.id, row]));
+  const rowsOf = (ids: ComponentId[]) => ids.flatMap((id) => rowsById.get(id) ?? []);
+  const transcripts: ColumnRow[] = model.hasRun ? [
+    { id: "ts0", name: "AI Transcript TS_0", note: "new data" },
+    { id: "ts1", name: "AI Transcript TS_1", note: "new data" },
+    { id: "ts2", name: "AI Transcript TS_2", note: "new data" },
+  ] : [];
+  const columns: { title: string; rows: ColumnRow[] }[] = [
+    { title: "Translation", rows: rowsOf(["v1en", "v1zh", "agent_ed0", "agent_ed1", "agent_ed2", "agent", "human"]) },
+    { title: "Transcript", rows: [...transcripts, ...rowsOf(["ja"])] },
+    { title: "All other options", rows: [
+      ...rowsOf(["image"]),
+      { id: "pair", name: "Bilingual pairing", ...model.pair },
+      { id: "terms", name: "Kendo term highlights", ...model.terms },
+      { id: "reset" },
+    ] },
+  ];
+  return columns.filter((column) => column.rows.length > 0);
 }
 
 type WorkFacts = Pick<ReaderBookIndex, "images" | "agentPages" | "humanPages" | "v1Pages" | "panelFlags">;
@@ -330,7 +366,7 @@ function noteOf(id: ComponentId, humanBy: ReaderPageData["humanBy"]): string {
  * The rows of the list for the page on the screen. `has` is null while the data of the page is not loaded (Scroll view): no row is grey then, except by the view rule.
  * A grey row keeps its saved check state. A checked row that is the only drawn panel cannot be unchecked ("Keep at least one panel", D9).
  */
-export function componentRows(index: WorkFacts, s: EffectiveSettings, has: PageHas | null, drawn: Drawn, humanBy: ReaderPageData["humanBy"], imageOk: boolean, kind: WorkKind): ComponentListModel {
+export function componentRows(index: WorkFacts, s: EffectiveSettings, has: PageHas | null, drawn: Drawn, humanBy: ReaderPageData["humanBy"], imageOk: boolean, kind: WorkKind, jaFromRun = false): ComponentListModel {
   const checkedList = s.shown?.[kind] ?? drawn.ids;
   const work = workHas(index);
   const rows: ListRow[] = s.components
@@ -349,11 +385,12 @@ export function componentRows(index: WorkFacts, s: EffectiveSettings, has: PageH
         disabled = true;
         note = KEEP_ONE;
       }
-      return { id, name: COMPONENT_NAMES[id], checked, disabled, note };
+      return { id, name: componentName(id, has !== null && jaFromRun), checked, disabled, note };
     });
   const pairOk = drawn.ids.includes("ja") && firstEn(drawn.ids) !== undefined;
   return {
     rows,
+    hasRun: index.agentPages.length > 0,
     pair: { checked: s.pair, disabled: !pairOk, note: pairOk ? "" : PAIR_NEEDS },
     terms: { checked: s.terms, disabled: has ? !has.terms : false, note: has && !has.terms ? NO_TERMS : "" },
   };
@@ -364,9 +401,9 @@ export function componentRows(index: WorkFacts, s: EffectiveSettings, has: PageH
  * It names only components that the work has on some page (`work`, the rows of the list). The checked list is one list for all works of a kind,
  * so a reader who checked Agent text for 18d4ac29 does not see "Not on this page: Agent text." on each of the 310 other articles (unit default).
  */
-export function missingNote(drawn: Drawn, work: Record<ComponentId, boolean>): string {
+export function missingNote(drawn: Drawn, work: Record<ComponentId, boolean>, jaFromRun = false): string {
   const missing = drawn.missing.filter((id) => work[id]);
   if (missing.length === 0 || drawn.ids.length === 0) return "";
-  const names = (ids: ComponentId[]) => ids.map((id) => COMPONENT_NAMES[id]).join(", ");
+  const names = (ids: ComponentId[]) => ids.map((id) => componentName(id, jaFromRun)).join(", ");
   return `Not on this page: ${names(missing)}.` + (drawn.others.length > 0 ? ` On this page, in the Components list: ${names(drawn.others)}.` : "");
 }

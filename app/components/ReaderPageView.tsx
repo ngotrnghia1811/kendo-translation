@@ -7,7 +7,7 @@ import ReaderPanels, { type PanelSpec } from "./ReaderPanels";
 import { FONT_STACKS, type ComponentId } from "@/lib/htv-settings";
 import { escapeKeyHandler } from "@/lib/use-escape";
 import {
-  COMPONENT_NAMES,
+  componentName,
   factLine,
   firstEn,
   groupsOf,
@@ -294,9 +294,10 @@ export default function ReaderPageView({
     </aside> : null;
   };
 
+  const name = (id: ComponentId) => componentName(id, rows.jaFromRun);
   const build = (g: Group): PanelSpec => {
     if (g.ids[0] === "image") {
-      return { key: "image", ids: g.ids, title: COMPONENT_NAMES.image, body: withEnglish ? <PageImageEn pageId={data.pageId} n={data.n} /> : <ImagePane pageId={data.pageId} n={data.n} /> };
+      return { key: "image", ids: g.ids, title: name("image"), body: withEnglish ? <PageImageEn pageId={data.pageId} n={data.n} /> : <ImagePane pageId={data.pageId} n={data.n} /> };
     }
     const wrap = (width: string, children: React.ReactNode) => (
       <div className="mx-auto space-y-5" style={{ maxWidth: width }}>
@@ -310,7 +311,7 @@ export default function ReaderPageView({
       return {
         key: "pair",
         ids: g.ids,
-        title: `${COMPONENT_NAMES.ja} and ${COMPONENT_NAMES[enId]}`,
+        title: `${name("ja")} and ${name(enId)}`,
         body: wrap(
           focus ? "100ch" : s.width === "wide" ? "120ch" : "100ch",
           <>
@@ -333,7 +334,7 @@ export default function ReaderPageView({
     return {
       key: id,
       ids: g.ids,
-      title: COMPONENT_NAMES[id],
+      title: name(id),
       body: wrap(
         narrow,
         <>
@@ -352,7 +353,7 @@ export default function ReaderPageView({
   const panels = groups.map(build);
   const en = firstEn(drawn.ids);
   const startKey = (panels.find((p) => en !== undefined && p.ids.includes(en)) ?? panels[0])?.key ?? "";
-  const note = missingNote(drawn, work);
+  const note = missingNote(drawn, work, rows.jaFromRun);
   const jaDrawn = drawn.ids.includes("ja");
   const enDrawn = drawn.ids.some((id) => id === "agent" || id === "human" || id === "v1en" || id === "v1zh");
   const anyText = hasAnyText(has);
