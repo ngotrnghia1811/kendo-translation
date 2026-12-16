@@ -502,7 +502,7 @@ await check("the book form reuses the global panel files: the hash pins account 
   const BASE = {
     // Unit VW174: settings-run.ts reads the five role defaults from YAML. settings-schema.ts accepts the 34 keys.
     "lib/settings-run.ts": "b039f5539bf80a1f88dee1b40df4668c1bcca6b54bb032ae1738fce9d57ce1a5",
-    "lib/settings-schema.ts": "5514d92eccaab99e3360fd7bcb69eaff02f7e0d6354d03aee7d59a902a197e80",
+    "lib/settings-schema.ts": "04adff3b3ba6605f0b9f62f0f9584e67fd3cd938ab97d407484786a6c9e444ed",
     "lib/settings-json.ts": "87a8f7b4b0b06e29a320e524a6806fb62bfdb1e389b53763b9265aebbfc13199",
     // unit VW140 (Q-A 3:179.1 part A): safe-path.ts changed on purpose. It reads the cached config and keeps the real path of the data folder 5 seconds. Base sha256 was f3fd638eefe3d3a31e137d947bac4ce05ccb4c4d10b682e7a625010bcfbcd696.
     // unit VW146 (Q-A 3:6.1): safe-path.ts changed on purpose. It accepts a link whose real path is inside a folder of the key allowedDataRoots. Previous sha256 was 43c3769ee11f12c2d7479e24dfc736084fe910efc3e536d2208cd9fb6cc66389.

@@ -51,7 +51,7 @@ const retries = [
   ["page_box_backup_gemini_web", "Gemini web page box backup", gemini, "high"],
   ["page_box_backup_sol", "Sol page box backup", sol, "high"],
   ["page_box_backup_luna", "Luna page box backup", luna, "high"],
-  ["qa3_sol_first", "QA_3 first retry", sol, "xhigh"],
+  ["qa3_sol_first", "QA first retry", sol, "xhigh"],
 ];
 const rows = [...roles.map(([id, ...rest]) => [`other_models.${id}`, ...rest]), ...retries.map(([id, ...rest]) => [`retry_models.${id}`, ...rest])];
 const pairs = rows.flatMap(([id, , model, effort]) => [[`${id}.model`, model], [`${id}.variant`, effort]]);

@@ -33,7 +33,7 @@ const RETRY_DETAILS = {
   page_box_backup_gemini_web: ["Gemini web page box backup", "First backup for an Antigravity page box after all tries fail."],
   page_box_backup_sol: ["Sol page box backup", "Backup for an Antigravity page box after the Gemini web backup fails."],
   page_box_backup_luna: ["Luna page box backup", "One try for a Gemini web page box before the last backup."],
-  qa3_sol_first: ["QA_3 first retry", "One try after the first content filter block of page box QA_3, before the usual retries."],
+  qa3_sol_first: ["QA first retry", "One try after the first content filter block of a page box QA_0, QA_1, QA_2 or QA_3, before the usual retries."],
 };
 export const OTHER_ROLES = Object.keys(ROLE_TITLES);
 export const RETRY_ROWS = Object.keys(RETRY_DETAILS);
