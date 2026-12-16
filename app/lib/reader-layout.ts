@@ -61,7 +61,7 @@ export function effectiveSettings(r: ReaderSettings, view: ViewName): EffectiveS
     panelSeen: r.panelSeen,
     components: r.components ?? LAYOUT_DEFAULTS.components,
     widths: r.widths ?? LAYOUT_DEFAULTS.widths,
-    pair: r.pair ?? legacy?.pair ?? LAYOUT_DEFAULTS.pair,
+    pair: r.pair ?? LAYOUT_DEFAULTS.pair,
     terms: r.terms ?? LAYOUT_DEFAULTS.terms,
     shown: r.shown ?? legacy?.shown,
   };
@@ -221,7 +221,7 @@ export interface Drawn {
 /**
  * VISION-viewer 15.26.6.7.
  *   R1  the account has a checked list for the kind and at least one of its components has data on this page: draw those that have data
- *   R2  else the first layout: R3a Page image, R3b Original text (an article), R3c the first EN text (Agent text, Human version, v1 EN placeholder),
+ *   R2  else the first layout: R3a Page image, R3b Original text (article or with ED_3, VW183), R3c the first EN text (AI translation, Human version, v1 EN placeholder),
  *       R3d nothing else, R3e Original text when the page has no EN text, R3f nothing at all
  * `imageOk` is false in Scroll view and in Focus mode: the Page image does not draw there (15.26.6.11).
  */
@@ -236,7 +236,7 @@ export function resolveLayout(has: PageHas, order: ComponentId[], shown: Compone
   }
   const first: ComponentId[] = [];
   if (avail("image")) first.push("image");
-  if (kind === "article" && avail("ja")) first.push("ja");
+  if (avail("ja") && (kind === "article" || has.agent)) first.push("ja");
   const en = EN_IDS.find((id) => id !== "v1zh" && avail(id));
   if (en) first.push(en);
   else if (!first.includes("ja") && avail("ja")) first.push("ja");

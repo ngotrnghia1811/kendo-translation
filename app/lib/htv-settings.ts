@@ -222,7 +222,7 @@ export const READER_DEFAULTS: Required<Pick<ReaderSettings, "view" | "fontEn" | 
 export const LAYOUT_DEFAULTS: Required<Pick<ReaderSettings, "components" | "widths" | "pair" | "terms">> = {
   components: DEFAULT_COMPONENT_ORDER,
   widths: {},
-  pair: false,
+  pair: true,
   terms: true,
 };
 

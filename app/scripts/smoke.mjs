@@ -1649,7 +1649,8 @@ async function toleranceTest() {
   check("Tolerance: left_foot_full p048 answers 200 with 6 agent rows and the AI label", r.status === 200 && keysOf(r.body).length === P48_ROW_COUNT && /AI translation/.test(label(r.body)), `status ${r.status}, rows ${keysOf(r.body).length}`);
   r = await cr.req("/read/left_foot_full?view=page&at=p051");
   // 2026-12-08: SMOKE3 s2-old-apply.log gives p051 an agent record. The old schema has no v1_placeholders collection.
-  check("Tolerance: left_foot_full p051 answers 200 with 3 agent rows and no placeholder panel", r.status === 200 && rowKeysIn(r.body, "agent").length === 3 && label(r.body) === "AI translation, not yet checked by a person" && !panelIds(r.body).some((id) => id === "v1en" || id === "v1zh"), `status ${r.status}, rows ${rowKeysIn(r.body, "agent").length}`);
+  const en51 = countOf(r.body, /\sdata-en(?:=|\s|>)/g);
+  check("Tolerance: left_foot_full p051 answers 200 with 3 AI translation rows and no placeholder panel", r.status === 200 && en51 === 3 && label(r.body) === "AI translation, not yet checked by a person" && !panelIds(r.body).some((id) => id === "v1en" || id === "v1zh"), `status ${r.status}, rows ${en51}`);
   r = await cr.req("/read/ogawa_lecture_part1?view=page&at=p281");
   check("Tolerance: ogawa_lecture_part1 p281 answers 200 with the line 'No text for this page yet.'", r.status === 200 && htvText(r.body).includes("No text for this page yet."), `status ${r.status}`);
   r = await cr.req("/read/18d4ac29?view=page&at=p001");
@@ -1733,7 +1734,9 @@ async function webTest() {
   const jaRows = (pid) => want(pid, "ja_rows").filter((x) => x.ja.trim()).length;
   const enRows = (pid) => want(pid, "human_rows").length;
 r = await cr.req("/read/d7835263?view=page&at=p001");
-  check("d7835263 p001, first layout (no saved layout): the bar has the button Original text and no button Image, the panels are Original text and Human version, the Human panel holds the 32 Human rows with the page line 'Human translation from kendojidai.com.', and the page shows no AI label", r.status === 200 && /data-toolbar="Original text:toggle"/.test(r.body) && !/data-toolbar="Image:toggle"/.test(r.body) && same(panelIds(r.body), ["ja", "human"]) && rowKeysIn(r.body, "human").length === 32 && rowKeysIn(r.body, "human").every((k) => /^d7835263\/p001\/web\/U\d+$/.test(k)) && panelLabel(r.body, "human") === "Human translation from kendojidai.com." && !/AI translation/.test(htvText(r.body)), `panels ${panelIds(r.body)}, human rows ${rowKeysIn(r.body, "human").length}, label ${panelLabel(r.body, "human")}`);
+  check("d7835263 p001: the first layout shows one paired panel with 32 rows. The bar has Original text and no Image.", r.status === 200 && /data-toolbar="Original text:toggle"/.test(r.body) && !/data-toolbar="Image:toggle"/.test(r.body) && same(panelIds(r.body), ["pair"]) && rowKeysIn(r.body, "pair").length === 32 && rowKeysIn(r.body, "pair").every((k) => /^d7835263\/p001\/web\/U\d+$/.test(k)) && panelLabel(r.body, "pair") === "Human translation from kendojidai.com." && !/AI translation/.test(htvText(r.body)), `panels ${panelIds(r.body)}, paired rows ${rowKeysIn(r.body, "pair").length}, label ${panelLabel(r.body, "pair")}`);
+  await putText(cr, { pair: false });
+  r = await cr.req("/read/d7835263?view=page&at=p001");
   check(`d7835263 p001: the Original text panel holds the ${jaRows("d7835263/p001")} JA rows (the EN-only row U006 stays out), the Human text of U004 'Why is kendo all about men?' shows, and the button Components comes after the View buttons`, rowKeysIn(r.body, "ja").length === jaRows("d7835263/p001") && htvText(panelHtml(r.body, "human")).includes("Why is kendo all about men?") && htvText(panelHtml(r.body, "ja")).includes("剣道はなぜ面なのか。") && htvText(panelHtml(r.body, "ja")).includes("※この記事は『剣道時代 2012年2月号』に掲載されたものです。") && r.body.indexOf('data-toolbar="View:scroll"') < r.body.indexOf("data-components-open"), `ja rows ${rowKeysIn(r.body, "ja").length}`);
   check("d7835263 p001: the first panel has Move right and Hide and no Move left, the last panel has Move left and Hide and no Move right (two panels, so both can hide)", /aria-label="Move the Original text panel right"/.test(r.body) && !/aria-label="Move the Original text panel left"/.test(r.body) && /aria-label="Move the Human version panel left"/.test(r.body) && !/aria-label="Move the Human version panel right"/.test(r.body) && /aria-label="Hide the Original text panel"/.test(r.body) && /aria-label="Hide the Human version panel"/.test(r.body));
   check("d7835263 p001: the first panel has a handle to resize it, the last panel has none (aria-label 'Drag to change the width of the Original text panel')", /aria-label="Drag to change the width of the Original text panel"/.test(r.body) && !/aria-label="Drag to change the width of the Human version panel"/.test(r.body) && countOf(r.body, /data-reader-handle/g) === 1);
@@ -1754,8 +1757,9 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   await clearLayout(cr);
   await putText(cr, { text: "en", en: "agent" });
   r = await cr.req("/read/d7835263?view=page&at=p001");
-  check("Old saved value {text: 'en', en: 'agent'}: d7835263 p001 has no Agent text, so no checked component has data and the first layout shows (Original text and Human version)", same(panelIds(r.body), ["ja", "human"]) && !/data-page-note/.test(r.body), `panels ${panelIds(r.body)}`);
+  check("Old value {text: 'en', en: 'agent'}: no checked component has data. The first layout pairs Original text and Human version.", same(panelIds(r.body), ["pair"]) && htvText(r.body).includes("Original text and Human version") && !/data-page-note/.test(r.body), `panels ${panelIds(r.body)}`);
   await clearLayout(cr);
+  await putText(cr, { pair: false });
   r = await cr.req("/read/d7835263?view=page&at=p003");
   check(`d7835263 p003: the Human panel holds ${enRows("d7835263/p003")} rows (19: the JA-only site row 関連 makes no line), the page line is 'Human translation from kendojidai.com.'`, rowKeysIn(r.body, "human").length === enRows("d7835263/p003") && enRows("d7835263/p003") === 19 && panelLabel(r.body, "human") === "Human translation from kendojidai.com.", `rows ${rowKeysIn(r.body, "human").length}`);
   // fact marks on the screen (VISION-viewer 15.26.8): U071 a changed fact on a phrase, U072 a dropped fact on the whole sentence, U059 a dropped fact with no EN words
@@ -1813,6 +1817,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
     if (pg.ja_rows.some((x) => !x.site && x.ja.trim() && !(hum.get(x.key)?.text ?? "").trim())) { jaOnlyPid = pid; break; }
   }
   if (jaOnlyPid) {
+    await putText(cr, { pair: false });
     const pg = PG.get(jaOnlyPid);
     const hum = new Map(pg.human_rows.map((h) => [h.key, h]));
     const row = pg.ja_rows.find((x) => !x.site && x.ja.trim() && !(hum.get(x.key)?.text ?? "").trim());
@@ -1823,6 +1828,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   } else skip("JA-only sentence: no page in the page file has one", "");
   await putText(cr, { pair: true, shown: { article: ["ja", "human"] } });
   await clearLayout(cr);
+  await putText(cr, { pair: false });
   r = await cr.req("/read/d7835263?view=scroll&at=p002");
   check("d7835263 scroll view: 3 page sections, each band has its Original text and Human version panels (6 panels) within the window", r.status === 200 && countOf(r.body, /data-section="d7835263\/p00\d"/g) >= 3 && panelIds(r.body).length >= 6 && countOf(r.body, /data-row=/g) >= 64, `panels ${panelIds(r.body).length}`);
   r = await cr.req("/read/d7835263?view=page&at=p004");
@@ -1848,7 +1854,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
 
   // --- a book page with an Agent text, a book page with only a v1 file, a page with nothing
   r = await cr.req(`/read/left_foot_full?view=page&at=p050`);
-  check("left_foot_full p050 (Agent text, v1 file exists), first layout: the panels are Page image and Agent text, the agent rows show with the AI label, the bar has Image and no Original text, and no v1 text shows", r.status === 200 && same(panelIds(r.body), ["image", "agent"]) && rowKeysIn(r.body, "agent").length >= 5 && /AI translation/.test(panelLabel(r.body, "agent")) && !/Earlier machine/.test(htvText(r.body)) && /api\/read\/image\/left_foot_full\/p050/.test(r.body) && /data-toolbar="Image:toggle"/.test(r.body) && !/data-toolbar="Original text:toggle"/.test(r.body), `label ${panelLabel(r.body, "agent")}`);
+  check("left_foot_full p050: the first layout shows Page image and one paired panel with the AI label. No v1 text shows.", r.status === 200 && same(panelIds(r.body), ["image", "pair"]) && rowKeysIn(r.body, "pair").length >= 5 && /AI translation/.test(panelLabel(r.body, "pair")) && !/Earlier machine/.test(htvText(r.body)) && /api\/read\/image\/left_foot_full\/p050/.test(r.body) && /data-toolbar="Image:toggle"/.test(r.body) && !/data-toolbar="Original text:toggle"/.test(r.body), `label ${panelLabel(r.body, "pair")}`);
   // 2026-12-08: SMOKE3 S2 logs have agent text on p051, but not on p030 or p035.
   const v1Page = "left_foot_full/p030";
   const v1Url = "/read/left_foot_full?view=page&at=p030";
@@ -1859,7 +1865,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   await putText(cr, { shown: { book: ["ja"] } });
   r = await cr.req(v1Url);
   check("left_foot_full p030, Original text checked: 16 JA rows with the earlier machine text label", same(panelIds(r.body), ["ja"]) && panelLabel(r.body, "ja") === "Earlier machine text (placeholder)" && htvText(r.body).includes("剣道は左手・左腰・左足である") && rowKeysIn(r.body, "ja").length === 16, `label ${panelLabel(r.body, "ja")}, rows ${rowKeysIn(r.body, "ja").length}`);
-  await putText(cr, { shown: { book: ["image", "ja", "v1en", "v1zh"] } });
+  await putText(cr, { pair: false, shown: { book: ["image", "ja", "v1en", "v1zh"] } });
   r = await cr.req(v1Url);
   check("left_foot_full p030, all v1 components checked: the text panels share v1 keys, and ZH has 16 rows with its placeholder label", same(panelIds(r.body), ["image", "ja", "v1en", "v1zh"]) && rowKeysIn(r.body, "v1zh").length === 16 && panelLabel(r.body, "v1zh") === "Earlier machine translation (placeholder)" && htvText(panelHtml(r.body, "v1zh")).includes("Kendo在于hidari-te") && rowKeysIn(r.body, "v1zh").every((k) => rowKeysIn(r.body, "v1en").includes(k) && rowKeysIn(r.body, "ja").includes(k)), `panels ${panelIds(r.body)}`);
   await putText(cr, { pair: true });
@@ -1930,7 +1936,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   check("After the removal the work block reads 'Human translation: 2 of 3 pages.' and d7835263 p001 is not translated any more on the book screen", htvText(r.body).includes("AI translation: 0 of 3 pages. Human translation: 2 of 3 pages."), (htvText(r.body).match(/AI translation:[^]*?Human translation:[^.]*\./) ?? [""])[0]);
   const pick = await ad.req("/api/admin/versions", { method: "POST", json: { action: "choose", pageId: "d7835263/p001", userId: sysV?.userId, version: 1 } });
   r = await cr.req("/read/d7835263?view=page&at=p001");
-  check("Admin chooses the kendojidai.com version again: the Human panel returns with 32 rows and the page line 'Human translation. Chosen by an admin.'", pick.status === 200 && same(panelIds(r.body), ["ja", "human"]) && rowKeysIn(r.body, "human").length === 32 && panelLabel(r.body, "human") === "Human translation. Chosen by an admin.", `label ${panelLabel(r.body, "human")}`);
+  check("Admin chooses the kendojidai.com version again. The paired panel returns with 32 rows and the Human translation label.", pick.status === 200 && same(panelIds(r.body), ["pair"]) && rowKeysIn(r.body, "pair").length === 32 && panelLabel(r.body, "pair") === "Human translation. Chosen by an admin.", `label ${panelLabel(r.body, "pair")}`);
 
   // --- PocketBase facts
   const ownRec = await pbCall(pbUrl, "GET", "/api/collections/own_translations/records?perPage=5&filter=" + encodeURIComponent('group_key="d7835263/p003/web/U071"'), ad.token());
@@ -1969,7 +1975,7 @@ r = await cr.req("/read/d7835263?view=page&at=p001");
   check("Reset layout: PUT with clear removes components, shown, widths, pair, terms and the old keys, and the text settings (view) and panelSeen stay", rs.status === 200 && ["components", "shown", "widths", "pair", "terms", "text", "en", "image"].every((k) => !(k in rs.json.reader)) && rs.json.reader.view === "page" && rs.json.reader.panelSeen === true, JSON.stringify(rs.json?.reader));
   r = await cr.req("/read/left_foot_full?view=page&at=p050");
   const resetTerms = htmlAttrValues(r.body, "data-term").length;
-  check("After Reset layout: the first layout returns (Page image and Agent text) and the term buttons return", beforeLayout.status === 200 && r.status === 200 && same(panelIds(r.body), ["image", "agent"]) && beforeTerms > 0 && resetTerms === beforeTerms, `status ${r.status}, panels ${panelIds(r.body)}, term buttons ${beforeTerms} before, ${resetTerms} after`);
+  check("After Reset layout, Page image, the paired panel and the term buttons return", beforeLayout.status === 200 && r.status === 200 && same(panelIds(r.body), ["image", "pair"]) && beforeTerms > 0 && resetTerms === beforeTerms, `status ${r.status}, panels ${panelIds(r.body)}, term buttons ${beforeTerms} before, ${resetTerms} after`);
   // the 'Reset text settings' button sends only the text settings: it leaves the layout alone
   await putText(cr, { shown: { book: ["agent"] }, widths: { agent: 500 }, pair: false });
   const resetText = await putText(cr, { view: "page", fontEn: "serif", fontJa: "mincho", size: 18, line: 1.7, width: "narrow", focus: false, index: true });
@@ -2433,7 +2439,7 @@ async function readTest() {
   check("Agent text and Human version both checked on p048: two panels, each with its own page line, and they share the run keys (the rows pair, D12)", same(panelIds(r.body), ["agent", "human"]) && /AI translation, not yet checked by a person/.test(panelLabel(r.body, "agent")) && panelLabel(r.body, "human") === "Human translation. Chosen by an admin." && same(rowKeysIn(r.body, "agent"), rowKeysIn(r.body, "human")) && rowKeysIn(r.body, "agent").length === P48_ROW_COUNT, `panels ${panelIds(r.body)}`);
   await put(cr, { shown: { book: ["human"] } });
   r = await cr.req(`/read/${LF}?view=page&at=p049`);
-  check("Only Human version checked, on a page with no human version (p049): the first layout shows (Page image and Agent text with the AI label) and no note", same(panelIds(r.body), ["image", "agent"]) && /AI translation, not yet checked by a person/.test(htvText(r.body)) && !/Human translation/.test(htvText(r.body)) && !/data-page-note/.test(r.body), `panels ${panelIds(r.body)}`);
+  check("Only Human version checked, but p049 has none. With pairing off, Page image, TS_3 and ED_3 show without a note.", same(panelIds(r.body), ["image", "ja", "agent"]) && /AI translation, not yet checked by a person/.test(htvText(r.body)) && !/Human translation/.test(htvText(r.body)) && !/data-page-note/.test(r.body), `panels ${panelIds(r.body)}`);
   r = await ad.req("/api/admin/versions", { method: "POST", json: { action: "clear", pageId: P48 } });
   check("Admin removes the choice (200)", r.status === 200);
   const gone = await cr.req(`/api/read/page?ids=${P48}`);
@@ -2661,7 +2667,7 @@ async function imageChecks({ anon, cr, tr1c, ad, adminToken, pbUrl, LF, put, cou
   const btnTag = (html) => (html.match(/<button[^>]*data-toolbar="Image:toggle"[^>]*>/) ?? [""])[0];
   await clearLayout(cr);
   const fresh = await cr.req(`/read/${LF}?view=page&at=p048`);
-  check("Default (no saved layout): the page view shows the panel Page image without any setting (first layout: Page image and Agent text)", fresh.status === 200 && same(panelIds(fresh.body), ["image", "agent"]) && /data-page-image/.test(fresh.body), `panels ${panelIds(fresh.body)}`);
+  check("Without a saved layout, Page view shows Page image and one paired panel", fresh.status === 200 && same(panelIds(fresh.body), ["image", "pair"]) && /data-page-image/.test(fresh.body), `panels ${panelIds(fresh.body)}`);
   check("Default: the Image button is in the bar next to the View buttons, pressed (aria-pressed true), not disabled", /aria-pressed="true"/.test(btnTag(fresh.body)) && !/\sdisabled=""/.test(btnTag(fresh.body)) && /data-view-tools[\s\S]*data-toolbar="View:page"[\s\S]*data-toolbar="Image:toggle"/.test(fresh.body), btnTag(fresh.body).slice(0, 120));
   check("The Image button comes after the View buttons and before the Components button (same bar row), and the bar has no Text button and no English text button", fresh.body.indexOf('data-toolbar="View:scroll"') < fresh.body.indexOf('data-toolbar="Image:toggle"') && fresh.body.indexOf('data-toolbar="Image:toggle"') < fresh.body.indexOf("data-components-open") && !/data-toolbar="Text:/.test(fresh.body) && !/data-toolbar="English text:/.test(fresh.body));
   const scrollBtn = await cr.req(`/read/${LF}?view=scroll&at=p048`);
@@ -2696,7 +2702,7 @@ async function imageChecks({ anon, cr, tr1c, ad, adminToken, pbUrl, LF, put, cou
   const legacyOff = await cr.req(`/read/${LF}?view=page&at=p048`);
   check("Old saved value {image: false}: the page view has no image panel (read time conversion), Agent text only", r.status === 200 && same(panelIds(legacyOff.body), ["agent"]) && /aria-pressed="false"/.test(btnTag(legacyOff.body)), `panels ${panelIds(legacyOff.body)}`);
   r = await clearLayout(cr);
-  check("Layout cleared again: the image panel returns (the reader stays at the default state for the next checks)", r.status === 200 && same(panelIds((await cr.req(`/read/${LF}?view=page&at=p048`)).body), ["image", "agent"]));
+  check("After the layout clears, Page image and one paired panel return", r.status === 200 && same(panelIds((await cr.req(`/read/${LF}?view=page&at=p048`)).body), ["image", "pair"]));
   const waiting = anon;
   r = await waiting.req(`/read/${LF}?view=page&at=p048`);
   check("No session: the page view still goes to the sign-in page (no image pane)", /^\/sign-in/.test(r.go));
@@ -3005,8 +3011,8 @@ async function foldsTest() {
 
 // Unit RT73b (round 73c answer 4; VISION-viewer 15.26.6): the pure rules of the reader panels. Pure code, no server and no PocketBase.
 async function layoutTest() {
-  const { installTsResolveHook } = await import("./ts-resolve-hook.mjs");
-  installTsResolveHook();
+  const { installAppHooks } = await import("./vw-test-kit.mjs");
+  installAppHooks(path.resolve(import.meta.dirname, ".."), "/read");
   const H = await import("../lib/htv-settings.ts");
   const Y = await import("../lib/reader-layout.ts");
   const T = await import("../lib/reader-types.ts");
@@ -3014,15 +3020,15 @@ async function layoutTest() {
 
   // --- old saved values turn into the new value at read time (15.26.6.9)
   const conv = (r) => ({ shown: eff(r).shown, pair: eff(r).pair });
-  check("Old value {text: 'en', en: 'agent'} gives shown.book [image, agent], shown.article [agent], pair false", same(conv({ text: "en", en: "agent" }), { shown: { book: ["image", "agent"], article: ["agent"] }, pair: false }), JSON.stringify(conv({ text: "en", en: "agent" })));
-  check("Old value {text: 'en', en: 'human'} gives the same with Human version", same(conv({ text: "en", en: "human" }), { shown: { book: ["image", "human"], article: ["human"] }, pair: false }));
-  check("Old value {text: 'ja'} gives Original text only (and Page image on a book)", same(conv({ text: "ja" }), { shown: { book: ["image", "ja"], article: ["ja"] }, pair: false }));
+  check("Old value {text: 'en', en: 'agent'} gives shown.book [image, agent], shown.article [agent], pair true", same(conv({ text: "en", en: "agent" }), { shown: { book: ["image", "agent"], article: ["agent"] }, pair: true }), JSON.stringify(conv({ text: "en", en: "agent" })));
+  check("Old value {text: 'en', en: 'human'} gives the same with Human version", same(conv({ text: "en", en: "human" }), { shown: { book: ["image", "human"], article: ["human"] }, pair: true }));
+  check("Old value {text: 'ja'} checks Original text and Page image where available. Pairing stays on.", same(conv({ text: "ja" }), { shown: { book: ["image", "ja"], article: ["ja"] }, pair: true }));
   check("Old value {text: 'pair', en: 'human'} gives Original text and Human version with pair true", same(conv({ text: "pair", en: "human" }), { shown: { book: ["image", "ja", "human"], article: ["ja", "human"] }, pair: true }), JSON.stringify(conv({ text: "pair", en: "human" })));
-  check("Old value {image: false} takes Page image out of shown.book (text en and en agent are the defaults)", same(conv({ image: false }), { shown: { book: ["agent"], article: ["agent"] }, pair: false }));
+  check("Old value {image: false} takes Page image out of shown.book. Pairing stays on.", same(conv({ image: false }), { shown: { book: ["agent"], article: ["agent"] }, pair: true }));
   check("An account with none of the old keys and no 'shown' has no checked list (the first layout runs)", eff({ size: 20 }).shown === undefined && eff({}).shown === undefined);
-  check("When 'shown' exists the old keys are ignored (shown wins, pair comes from its own key)", same(conv({ shown: { book: ["image"] }, text: "pair", en: "human" }), { shown: { book: ["image"] }, pair: false }));
+  check("A saved checked list wins over the old keys. Without a saved pair value, pairing stays on.", same(conv({ shown: { book: ["image"] }, text: "pair", en: "human" }), { shown: { book: ["image"] }, pair: true }));
   const d = eff({});
-  check("Default panel order includes TS_0 to TS_2; widths, pairing and term highlights stay the same", same(d.components, ["image", "ts0", "ts1", "ts2", "ja", "agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"]) && same(d.widths, {}) && d.pair === false && d.terms === true);
+  check("The default order includes TS_0 to TS_2. Widths stay unset. Pairing and term highlights start on.", same(d.components, ["image", "ts0", "ts1", "ts2", "ja", "agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"]) && same(d.widths, {}) && d.pair === true && d.terms === true);
   check("READER_DEFAULTS (the button 'Reset text settings') holds no layout key and no old key", !["components", "shown", "widths", "pair", "terms", "text", "en", "image"].some((k) => k in H.READER_DEFAULTS), Object.keys(H.READER_DEFAULTS).join(","));
 
   // --- the sanitizer
@@ -3037,12 +3043,12 @@ async function layoutTest() {
   const ids = (h, shown, kind, imageOk = true) => Y.resolveLayout(has(h), order, shown, kind, imageOk).ids;
   check("First layout d7835263 p001 (article, Original text and Human version): [ja, human]", same(ids({ ja: true, human: true }, undefined, "article"), ["ja", "human"]));
   check("First layout 18d4ac29 p001 (article, Original text, Agent text, Human version): [ja, agent] and Human version is one click away", same(ids({ ja: true, agent: true, human: true }, undefined, "article"), ["ja", "agent"]));
-  check("First layout left_foot_full p050 (book, run, v1 file): [image, agent] (no Original text on a book, no v1 while an Agent text exists)", same(ids({ image: true, ja: true, agent: true, v1en: true, v1zh: true }, undefined, "book"), ["image", "agent"]));
+  check("First layout left_foot_full p050: Page image, AI Transcript TS_3 and AI translation ED_3. No v1 text shows.", same(ids({ image: true, ja: true, agent: true, v1en: true, v1zh: true }, undefined, "book"), ["image", "ja", "agent"]));
   check("First layout left_foot_full p051 (book, v1 file only): [image, v1en]", same(ids({ image: true, ja: true, v1en: true, v1zh: true }, undefined, "book"), ["image", "v1en"]));
   check("First layout ogawa_lecture_part1 p281 (book, nothing else): [image]", same(ids({ image: true }, undefined, "book"), ["image"]));
   check("R3e: a book page with a JA text and no EN text draws the Original text with the image", same(ids({ image: true, ja: true }, undefined, "book"), ["image", "ja"]));
   check("R3f: a page with no component at all draws no panel", same(ids({}, undefined, "article"), []));
-  check("Scroll view and Focus mode (imageOk false): the first layout of a book page has no Page image", same(ids({ image: true, ja: true, agent: true }, undefined, "book", false), ["agent"]));
+  check("Scroll view and Focus mode: the first book layout keeps both texts and omits Page image", same(ids({ image: true, ja: true, agent: true }, undefined, "book", false), ["ja", "agent"]));
   check("R1: the checked list wins when one of its components has data (shown.book [agent, image] draws the saved order, Page image first)", same(ids({ image: true, agent: true, human: true }, ["agent", "image"], "book"), ["image", "agent"]));
   const lfIndex = { images: true, agentPages: [46, 47, 48, 49, 50, 75], humanPages: [], v1Pages: [50, 51] };
   const miss = Y.resolveLayout(has({ image: true, ja: true, v1en: true, v1zh: true }), order, ["image", "agent"], "book", true);
@@ -3056,6 +3062,18 @@ async function layoutTest() {
   check("Bilingual pairing merges Original text and the first EN panel: [image, ja, agent, human] gives image, pair ja+agent, human", same(g(["image", "ja", "agent", "human"], true), ["image", "pair:ja+agent", "human"]));
   check("Bilingual pairing off, or no Original text, or no EN panel: no merge", same(g(["ja", "agent"], false), ["ja", "agent"]) && same(g(["agent", "human"], true), ["agent", "human"]) && same(g(["image", "ja"], true), ["image", "ja"]));
   check("Bilingual pairing with the EN panel before Original text: the merged panel stands at the first of the two", same(g(["human", "ja", "agent"], true), ["pair:human+ja", "agent"]));
+  const { default: ReaderPageView } = await import("../components/ReaderPageView.tsx");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const phone = renderToStaticMarkup(createElement(ReaderPageView, {
+    data: { pageId: "book/p001", n: 1, name: "Page 1", label: {}, extras: [], v1: [], hasAgent: true, hasHuman: false, rows: [
+      { key: "book/p001/ts3/L01-L01", part: "lines", ja: "Japanese text", jaMarks: [], agent: { text: "English text", marks: [] }, human: null },
+    ] },
+    s: d, kind: "book", images: true, work: Y.workHas(lfIndex), imageOk: true, band: false, focus: false, actions: {}, onPick() {},
+  }));
+  check("First book layout at 390 px (static markup): the pair tab starts selected. Japanese text comes above English text.",
+    same(panelIds(phone), ["image", "pair"]) && /<button\b[^>]*aria-selected="true"[^>]*data-panel-tab="pair"/.test(phone) &&
+    /class="grid gap-2 md:grid-cols-2 md:gap-6" data-pair[\s\S]*?data-ja[^>]*>Japanese text[\s\S]*?data-en[^>]*>English text/.test(panelHtml(phone, "pair")));
   const grp = (list) => Y.groupsOf(list, false);
   check("Move right swaps drawn panels: p050 [image, agent], Page image right puts agent in the first slot. Undrawn slots stay.", same(Y.moveGroups(order, grp(["image", "agent"]), 0, 1), ["agent", "ts0", "ts1", "ts2", "ja", "image", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"]), JSON.stringify(Y.moveGroups(order, grp(["image", "agent"]), 0, 1)));
   check("Move left on the second panel gives the same order, and a move out of range changes nothing", same(Y.moveGroups(order, grp(["image", "agent"]), 1, 0), ["agent", "ts0", "ts1", "ts2", "ja", "image", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"]) && Y.moveGroups(order, grp(["image", "agent"]), 0, -1) === order && Y.moveGroups(order, grp(["image", "agent"]), 1, 2) === order);

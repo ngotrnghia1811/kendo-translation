@@ -113,10 +113,10 @@ await check("The default order and old saved orders allow a TS check to draw", (
     assert.equal(L.componentName(id, true), `AI Transcript TS_${n}`);
   }
 });
-await check("The first book layout with Agent text stays image and agent", () => {
+await check("The first book layout includes Page image, TS_3 and ED_3. TS_0 to TS_2 stay out.", () => {
   const s = L.effectiveSettings({}, "page");
-  assert.equal(s.pair, false);
-  assert.deepEqual(L.resolveLayout({ image: true, agent: true, ja: true, ts0: true, ts1: true, ts2: true }, s.components, s.shown?.book, "book", true).ids, ["image", "agent"]);
+  assert.equal(s.pair, true);
+  assert.deepEqual(L.resolveLayout({ image: true, agent: true, ja: true, ts0: true, ts1: true, ts2: true }, s.components, s.shown?.book, "book", true).ids, ["image", "ja", "agent"]);
 });
 await check("TS panels never pair and do not take the English place", () => {
   assert.deepEqual(L.groupsOf(["ts0", "ja", "agent"], true), [{ ids: ["ts0"], pair: false }, { ids: ["ja", "agent"], pair: true }]);
