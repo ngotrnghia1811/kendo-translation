@@ -257,7 +257,7 @@ The script never prints a password or a token. It checks these parts:
 
 ## Sync command S2
 
-The command `scripts/sync-runs.mjs` copies the finished page runs from the run folders on this Mac into the PocketBase collection `page_runs`. It also fills `catalog_items` with all 347 metadata rows (titles, page counts, translated pages, and the placement of the web articles) and `reader_pages` with the reader text and the folded search columns. The deployed app reads these records, because it cannot read this Mac. Section 15.15 of `docs/VISION-viewer.md` holds the details. Unit VW175: S2 also fills `reader_page_stages` with ED_0 to ED_2 for the Reader pages. The block `reader_stages` of the dry run report lists the counts to create, to update, the same and the skipped. S2 never writes `book_flags`. Unit VW181 does not change what S2 writes.
+The command `scripts/sync-runs.mjs` copies the finished page runs from the run folders on this Mac into the PocketBase collection `page_runs`. It also fills `catalog_items` with all 347 metadata rows (titles, page counts, translated pages, and the placement of the web articles) and `reader_pages` with the reader text and the folded search columns. The deployed app reads these records, because it cannot read this Mac. Section 15.15 of `docs/VISION-viewer.md` holds the details. Unit VW175: S2 also fills `reader_page_stages` with ED_0 to ED_2 for the Reader pages. The block `reader_stages` of the dry run report lists the counts to create, to update, the same and the skipped. S2 never writes `book_flags`. Unit VW181 does not change what S2 writes. Unit VW182: S2 also fills `reader_page_stages` with TS_0 to TS_2 (stages `ts0` to `ts2`) after the migration `1793300025_v2_ts_stages.js` has run. A TS file with no valid line gets no record.
 
 Run it in the app folder. The first command is a dry run. It signs in, compares, and writes nothing:
 
@@ -461,7 +461,7 @@ The reader pages are the book reading site for readers. Design: `docs/VISION-vie
 
 - A reader that waits for approval sees the Reader dashboard with the progress of each work, and the line "Your account waits for approval by an admin for full access." PocketBase gives it no `reader_pages` record.
 - A reader never gets the verdict, the score, the QA fields, the TL_3 panel, the run list, or the reasoning. `page_runs` is closed to readers. The pages read `reader_pages`.
-- The reader pages read PocketBase only. With `runSource` files, run `node scripts/sync-runs.mjs` first. Without a `reader_pages` record a page shows "No agent translation yet". Unit VW175: the collection `book_flags` decides which panels a Reader sees, and `reader_page_stages` holds the stored ED_0 to ED_2 rows (unit VW181: the Reader draws them as plain English lists). A failed flag read uses the defaults.
+- The reader pages read PocketBase only. With `runSource` files, run `node scripts/sync-runs.mjs` first. Without a `reader_pages` record a page shows "No agent translation yet". Unit VW175: the collection `book_flags` decides which panels a Reader sees, and `reader_page_stages` holds the stored ED_0 to ED_2 rows (unit VW181: the Reader draws them as plain English lists). A failed flag read uses the defaults. Unit VW182: `book_flags` has three more flags (TS_0 to TS_2, off by default). A flag that is off hides that checkbox and its stage data from a Reader. The Reader draws the TS rows as separate Japanese lists.
 - The AI label is always on the page. "AI translation, not yet checked by a person" or "AI translation, checked by a person (date)". The human version shows "Human translation. Chosen by an admin."
 
 ### Settings and themes
@@ -940,10 +940,10 @@ Files:
 - Status: written by aki-main from the unit report and the code. The owner has not checked this section.
 - Owner picks: Q-A 5:46.4 to 5:46.6, 5:47.1 to 5:47.4, 5:48.1 to 5:48.4.
 - The Reader panel `agent` is named "AI translation ED_3". The panel `ja` is named "AI Transcript TS_3" only when the page text comes from a run (`pageRows(...).jaFromRun` in `lib/reader-layout.ts`). Other pages and a page that has not loaded keep "Original text".
-- The Components pop-up (`components/ReaderComponentList.tsx`, `listColumns` in `lib/reader-layout.ts`) has 3 columns: Translation (v1 EN, v1 ZH, ED_0 to ED_3, Human version), Transcript (TS_0 to TS_2 as grey static rows "new data", then the TS_3 row) and All other options (Page image, Bilingual pairing, Kendo term highlights, Reset layout). The grey rows have no component id. On a phone the columns stack and rows are 44 px high. Bilingual pairing needs Original text and ED_3, Human version, v1 EN or v1 ZH (unit VW181, section below).
-- When ED_3 is off for a book, the name stays "Original text" and the grey rows are not drawn (accepted, Q-A 5:48.1). The Human version tag and the unchecked Reader index badge say "AI translation ED_3" (VW180). The Settings label "QA_3 first retry" is now "QA first retry".
+- The Components pop-up (`components/ReaderComponentList.tsx`, `listColumns` in `lib/reader-layout.ts`) has 3 columns: Translation (v1 EN, v1 ZH, ED_0 to ED_3, Human version), Transcript (TS_0 to TS_2 as real check boxes since unit VW182, then the TS_3 row) and All other options (Page image, Bilingual pairing, Kendo term highlights, Reset layout). The old grey rows (unit VW179) had no component id. The new rows have the ids `ts0` to `ts2`. A box that is on but has no data for the page is grey with a reason. On a phone the columns stack and rows are 44 px high. Bilingual pairing needs Original text and ED_3, Human version, v1 EN or v1 ZH (unit VW181, section below).
+- When ED_3 is off for a book, the name stays "Original text" (accepted, Q-A 5:48.1). Unit VW179 also left out the grey TS rows then. Unit VW182 replaced the grey rows with real check boxes. The Human version tag and the unchecked Reader index badge say "AI translation ED_3" (VW180). The Settings label "QA_3 first retry" is now "QA first retry".
 - Tests: `scripts/vw179-test.mjs` (21 checks), `scripts/vw179-mutants.mjs` (12 of 12 detected). Old tests changed in place: `smoke.mjs`, `vw119-test.mjs`, `vw142-test.mjs`, `vw144b-test.mjs`, `vw122-test.mjs`, `vw174-test.mjs`.
-- Not verified: a real browser, a real phone, the live site. TS_0 to TS_2 panels with data need step 2 (migration, S2 change, S2 rerun).
+- Not verified: a real browser, a real phone, the live site. Unit VW182 built the TS_0 to TS_2 panels, the S2 change and the migration file. The live migration, the S2 rerun and the Admin flags are separate owner steps.
 
 ### Plain ED_0 to ED_2 lists (unit VW181)
 - Status: written by aki-main from the unit report and the code. The owner has not checked this section.
@@ -954,3 +954,13 @@ Files:
 - The note "aligned by line number" (function `stageNote` in `components/ReaderPageView.tsx`) is removed. The field `aligned`, the stored rows and their TS_3 group keys, S2 and the live data are unchanged.
 - Tests: `scripts/vw181-test.mjs` (22 checks, 11 fail on the old code), `scripts/vw181-mutants.mjs` (6 of 6 detected). No old test changed. Code commit `3f6b905` on `v2/viewer`.
 - Not verified: a real browser, a real phone, the live site and the Vercel build.
+
+### Transcript panels TS_0 to TS_2 (unit VW182)
+- Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+- Owner words (Q-A 5:50.1): "We only need to show bilingual pair for TS ED 3, the rest (0 to 2) just show the text". Picks: Q-A 5:50.2, 5:51.3, 5:54.2 to 5:54.6, 5:56.2 to 5:56.5. Code commit `e0e53b7` on `v2/viewer`.
+- The panels `ts0` to `ts2` ("AI Transcript TS_0" to "AI Transcript TS_2") show the lines and the block titles of one TS file in `reading_order`. Captions and pillars stay out. They never pair. Each row keeps its own item id as key.
+- Whole-book flags: `book_flags.ts0` to `ts2`, off by default. The Admin card shows them last. A flag that is off hides the row from a Reader.
+- S2 writes one stage record `ts0` to `ts2` for a TS file with at least one valid line. The migration file `data/scripts/pocketbase/pb_migrations/1793300025_v2_ts_stages.js` adds the fields and the stage values. It has not run live.
+- The first layout does not change.
+- Tests: `scripts/vw182-test.mjs` (22), `scripts/vw182-s2-test.mjs` (8), `scripts/vw182-mutants.mjs` (11 of 11), `data/scripts/pocketbase/test_ts_stages.py` (47).
+- Not verified: a real browser, a real phone, the live site, a real migration and a real S2 run.

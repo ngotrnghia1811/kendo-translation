@@ -5344,7 +5344,7 @@ Decided: `qa-memory-2026-10-30.md:66` "Chosen by default (Recommended)". `qa-mem
 
 ##### 15.26.13 Storage in PocketBase
 
-Technical default. It changes what the reader sees only through the choices above. Unit VW175 adds the collections `book_flags` and `reader_page_stages` with the migration `1793300023_v2_book_flags_stages.js` (section 15.50).
+Technical default. It changes what the reader sees only through the choices above. Unit VW175 adds the collections `book_flags` and `reader_page_stages` with the migration `1793300023_v2_book_flags_stages.js` (section 15.50). Unit VW182 adds the migration `1793300025_v2_ts_stages.js` (3 more flags, 3 more stage values, section 15.55). The creation migration stays.
 
 Facts:
 
@@ -5795,7 +5795,7 @@ Design. Round 76 answers 10 and 11 (`.opencode/reminders/qa/qa-memory-2026-11-01
    - else the newest open PASS run
    - else no agent text
 8. A page whose `reader_pages` record holds a run that is no longer open loses the agent text at the next S2 run. A web article page goes back to the Original text record `web-ja`. A book page loses its record. `[accepted 2026-11-01 01:03, round 76 answer 11, qa-memory-2026-11-01.md:14]`.
-9. Readers see a change only after the next S2 run. The admin page views still show all runs. `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`. If the collection `reader_opens` is missing, S2 stops with "Collection reader_opens is missing. Restart PocketBase so that migration 1793300012 runs." `[file: <V2>/app/scripts/sync-runs.mjs:774-776]`. Since unit VW170, S2 can take the open runs and the run marks from another PocketBase with `--opens-from`, so a choice made on this Mac reaches the live site at the next S2 run (Q-A 5:7.3). Unit VW175: the seven whole-book flags of `book_flags` apply at the next online page load. The early ED text (ED_0 to ED_2) still needs an S2 run (section 15.50).
+9. Readers see a change only after the next S2 run. The admin page views still show all runs. `[accepted 2026-11-01 01:03, round 76 answer 10, qa-memory-2026-11-01.md:13]`. If the collection `reader_opens` is missing, S2 stops with "Collection reader_opens is missing. Restart PocketBase so that migration 1793300012 runs." `[file: <V2>/app/scripts/sync-runs.mjs:774-776]`. Since unit VW170, S2 can take the open runs and the run marks from another PocketBase with `--opens-from`, so a choice made on this Mac reaches the live site at the next S2 run (Q-A 5:7.3). Unit VW175: the seven whole-book flags of `book_flags` apply at the next online page load. The early ED text (ED_0 to ED_2) still needs an S2 run (section 15.50). Unit VW182: three more flags (`ts0`, `ts1`, `ts2`) apply at the next online page load. The TS text needs an S2 run after the schema has the new stage values (section 15.55).
 
 Example of the S2 rule (`mental_full` p014, data from the line 3724 of this file). The page has a PASS run `20261026T195046Z-r41` and a newer FAIL run `20261028T023007Z-r41`.
 
@@ -9450,25 +9450,25 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 
 ##### 15.50.2 The Admin page `/admin/books/<book>`
 - Only an Admin opens it (`app/app/admin/books/[book]/page.tsx`, `requireAdmin`). A name that is not a book gives "not found".
-- Card "What Readers see" (`app/components/BookFlagCard.tsx`): 7 whole-book buttons: ED_0, ED_1, ED_2, ED_3, Placeholder (the v1 EN and v1 ZH panels), Image (the Page image panel) and Human version. Each button shows the count of pages that have the version. A button with count 0 shows "no page has it yet" and can still be pressed (Q-A 5:29.2).
+- Card "What Readers see" (`app/components/BookFlagCard.tsx`): 7 whole-book buttons (10 since unit VW182, which adds TS_0, TS_1 and TS_2 last): ED_0, ED_1, ED_2, ED_3, Placeholder (the v1 EN and v1 ZH panels), Image (the Page image panel) and Human version. Each button shows the count of pages that have the version. A button with count 0 shows "no page has it yet" and can still be pressed (Q-A 5:29.2).
 - The card shows the last change (who and when, in PST) and the link "Open as a Reader" (View as Reader on `/read/<book>`).
-- The API `app/app/api/admin/book-flags/route.ts` (GET and PUT) is Admin only. The live list `/admin/books` links each book title to this page. Since unit VW176 the page has 3 more cards below "What Readers see": "Book data status", "Human-translation data" and "Issues of this book" (section 15.51). The whole-book controls and the Admin check stay unchanged.
-- Defaults (Q-A 5:28.3): ED_3, Placeholder, Image and Human version on. ED_0, ED_1 and ED_2 off. A missing record or a failed read gives the same defaults, so a Reader page never breaks.
+- The API `app/app/api/admin/book-flags/route.ts` (GET and PUT) is Admin only. The live list `/admin/books` links each book title to this page. Since unit VW176 the page has 3 more cards below "What Readers see": "Book data status", "Human-translation data" and "Issues of this book" (section 15.51). In unit VW176 the whole-book controls and the Admin check stayed unchanged. Unit VW182 adds three controls (section 15.55).
+- Defaults (Q-A 5:28.3): ED_3, Placeholder, Image and Human version on. ED_0, ED_1 and ED_2 off. A missing record or a failed read gives the same defaults, so a Reader page never breaks. Unit VW182: TS_0, TS_1 and TS_2 are off by default. A missing TS stage record or a failed read shows no TS panel.
 
 ##### 15.50.3 What a Reader sees
-- Each opened ED version is its own panel: `agent_ed0`, `agent_ed1`, `agent_ed2` (names "AI translation ED_0" to "AI translation ED_2"). ED_3 keeps the id `agent` and has the name "AI translation ED_3" since unit VW179 (before: "AI translation").
-- A panel shows only when its flag is on AND the page has that version. The Original text always shows (named "AI Transcript TS_3" when the page text comes from TS_3, unit VW179). A Reader, a view-link visitor and an Admin in View as Reader follow the flags. A translator and an Admin in their own view see all the data (`panelFlags` in `app/lib/book-flags.ts`).
-- A hidden panel is not in the Components menu. Its text is not sent to the page, the search or a new offline copy (Q-A 5:29.2). A new panel starts unticked in a saved layout.
+- Each opened ED version is its own panel: `agent_ed0`, `agent_ed1`, `agent_ed2` (names "AI translation ED_0" to "AI translation ED_2"). ED_3 keeps the id `agent` and has the name "AI translation ED_3" since unit VW179 (before: "AI translation"). Unit VW182 adds `ts0`, `ts1`, `ts2` (names "AI Transcript TS_0" to "AI Transcript TS_2", own flags, section 15.55).
+- A panel shows only when its flag is on AND the page has that version. The Original text always shows (named "AI Transcript TS_3" when the page text comes from TS_3, unit VW179). A Reader, a view-link visitor and an Admin in View as Reader follow the flags. A translator and an Admin in their own view see all the data (`panelFlags` in `app/lib/book-flags.ts`). Unit VW182: the TS panels follow the same rule with their own flags.
+- A hidden panel is not in the Components menu. Its text is not sent to the page, the search or a new offline copy (Q-A 5:29.2). A new panel starts unticked in a saved layout. The TS panels start unticked too, and the first layout stays Page image, then AI translation ED_3.
 - Row alignment (Q-A 5:28.1): a line of ED_n goes to the Reader row that holds the TS_3 item with the same line number. The code tries the `ja_refs` of the line in order. A line with no twin joins the nearest earlier row, or the first row. Unit VW181 (Q-A 5:51.2, 5:52.6): the Reader no longer shows the note "aligned by line number" and no longer draws ED_0 to ED_2 beside the Original rows. The field `aligned` and the stored keys stay (`app/lib/htv-stages.ts`).
 - Image (Q-A 5:29.3): the flag hides the Page image panel and new offline image downloads. The direct online image routes keep their old access checks, so a known image URL still opens. Since unit VW177 the `image-en` route follows the same access rule as the original image route (Q-A 5:33.2) and reads no flag either (section 15.52). Not verified by aki-main: the access rules of the image route files.
 - New offline copies follow the flags. The app cannot recall a copy that already sits on a device.
 
 ##### 15.50.4 Data and S2
 - Migration `data/scripts/pocketbase/pb_migrations/1793300023_v2_book_flags_stages.js` (one file, two collections). It ran on the live PocketBase on 2026-12-14 at 11:38 PST after a backup and an owner pick (Q-A 5:30.1). aki-main did not run it on the Mac PocketBase on port 8090.
-  - `book_flags`: one record per book (unique `book`), 7 booleans, `updated_by`. List and view: `(READ_OK) || (LINK_OK)`. Create, update and delete: Admin only. S2 never writes it.
-  - `reader_page_stages`: `page_id`, `stage` (`ed0`, `ed1`, `ed2`), `run_id`, `rows`, `extras`. Unique on (`page_id`, `stage`). Same read rule. Create, update and delete: only S2 (superuser). A version with no lines gets no record.
+  - `book_flags`: one record per book (unique `book`), 7 booleans (10 since unit VW182: `ts0`, `ts1`, `ts2`, default false), `updated_by`. List and view: `(READ_OK) || (LINK_OK)`. Create, update and delete: Admin only. S2 never writes it.
+  - `reader_page_stages`: `page_id`, `stage` (`ed0`, `ed1`, `ed2`, and since unit VW182 `ts0`, `ts1`, `ts2`), `run_id`, `rows`, `extras`. Unique on (`page_id`, `stage`). Same read rule. Create, update and delete: only S2 (superuser). A version with no lines gets no record. Since unit VW182 a TS row is `{key, text, part}` with the item id as key (section 15.55).
   - The flags are applied in the app, not in a PocketBase rule (Q-A 5:28.2).
-- S2 (`app/scripts/sync-runs.mjs`) reads `ED_0.json` to `ED_2.json` and upserts `reader_page_stages`. The dry run report has a new block `reader_stages` with the counts to create, to update, the same and the skipped. S2 deletes a stage record only together with its page, by the existing scoped rule. S2 keeps a stage record when its ED file is empty (Q-A 5:29.2). S2 warns when the collection is missing.
+- S2 (`app/scripts/sync-runs.mjs`) reads `ED_0.json` to `ED_2.json` and upserts `reader_page_stages`. The dry run report has a new block `reader_stages` with the counts to create, to update, the same and the skipped. S2 deletes a stage record only together with its page, by the existing scoped rule. S2 keeps a stage record when its ED file is empty (Q-A 5:29.2). S2 warns when the collection is missing. Unit VW182: S2 also reads `TS_0.json` to `TS_2.json` and writes the stage records `ts0` to `ts2`. A TS file with no valid line gets no record. The same 5 MB limit applies (section 15.55).
 - A stage record counts for a page only when its `run_id` equals the `run_id` of the page record.
 
 ##### 15.50.5 Tests
@@ -9557,10 +9557,10 @@ Status: written by aki-main from the unit report and the code. The owner has not
 - The panel `agent` is named "AI translation ED_3". The panel `ja` is named "AI Transcript TS_3" only when the page text comes from a run. A web article page, a page with v1 Japanese lines and a page that has not loaded its data keep "Original text".
 - The Components pop-up has 3 columns in a fixed order. The saved panel order is a separate setting.
   - Translation: v1 EN placeholder, v1 ZH placeholder, AI translation ED_0, ED_1, ED_2, ED_3, Human version.
-  - Transcript: AI Transcript TS_0, TS_1 and TS_2 as grey rows marked "new data" (no checkbox action, no component id), then the TS_3 or Original text row.
+  - Transcript (unit VW179 history, replaced by unit VW182, section 15.55): AI Transcript TS_0, TS_1 and TS_2 were grey rows marked "new data" (no checkbox action, no component id), then the TS_3 or Original text row. Now they are real check boxes before the TS_3 or Original text row.
   - All other options: Page image, Bilingual pairing, Kendo term highlights, Reset layout. EN-original has no row (rule D17). Bilingual pairing needs Original text and one pair partner (unit VW181, section 15.54).
 - Width: `md:w-[44rem]`. On a phone the 3 columns stack in one sheet with 44 px rows. The first-visit panel stacks the same way.
-- Accepted exception (Q-A 5:48.1): when the Admin switches ED_3 off for a book, the name stays "Original text" and the grey TS rows are not drawn.
+- Accepted exception (Q-A 5:48.1): when the Admin switches ED_3 off for a book, the name stays "Original text" and the grey TS rows are not drawn. The grey TS rows of this exception are unit VW179 history. Since unit VW182 the TS rows are real check boxes with their own flags.
 - Unit VW180 (Q-A 5:48.4): the tag on a Human version row that shows AI text and the unchecked Reader index badge say "AI translation ED_3". The checked badge and the Reader status texts keep "AI translation".
 - Part B: the Settings label "QA_3 first retry" is now "QA first retry" (key `retry_models.qa3_sol_first` unchanged).
 - Monitor and `/translate` keep "Agent translation" (Q-A 3:103.4).
@@ -9572,7 +9572,7 @@ Status: written by aki-main from the unit report and the code. The owner has not
 
 ##### 15.53.4 Not verified and open
 - A real browser, a real phone, the live site, the Vercel build.
-- Step 2: panels with plain text lists for TS_0 to TS_2 (Q-A 5:51.2, 5:50.2, 5:51.3). It needs a new live migration (`reader_page_stages` accepts only ed0, ed1, ed2), an S2 change and an S2 rerun by the owner. The alignment of TS_0 to TS_3 lines by short id is not checked on more than one page. No unit yet.
+- Step 2: panels with plain text lists for TS_0 to TS_2 (Q-A 5:51.2, 5:50.2, 5:51.3). Built in unit VW182 (section 15.55): full TS item ids, no join with TS_3 and no alignment by short id, a new migration file and an S2 change. The live migration, the S2 rerun by the owner and the browser checks have not run.
 
 Status: written by aki-main from the unit report and the code. The owner has not checked this section.
 
@@ -9587,7 +9587,7 @@ Status: written by aki-main from the unit report and the code. The owner has not
 - Bilingual pairing joins Original text with the first pair partner of the saved order: ED_3 (`agent`), Human version, v1 EN or v1 ZH (`PAIR_EN_IDS` in `app/lib/reader-layout.ts`).
 - With only Original text and ED_0 to ED_2 drawn, the toggle is grey with the text "Needs Original text and one English text". A saved checked value stays saved.
 - The phone start tab keeps its rule (`firstEn`, ED_0 to ED_2 can still be the first English tab).
-- Stored rows keep their TS_3 group keys, so tap marking and scroll sync work as before. S2, the migration and the live data are unchanged.
+- Stored rows keep their TS_3 group keys, so tap marking and scroll sync work as before. S2, the migration and the live data are unchanged (a fact about unit VW181 only). Unit VW182 stores TS_0 to TS_2 rows with their own item-id keys, adds a migration file and changes S2 (section 15.55).
 
 ##### 15.54.3 Code and checks
 - Code commit `3f6b905` on `v2/viewer`: `app/lib/reader-layout.ts` (`PAIR_EN_IDS`, `firstPairEn`, `groupsOf`, `pairOk`), `app/components/ReaderPageView.tsx` (3 lines of `stageNote` removed), new `app/scripts/vw181-test.mjs` (22 checks, 11 fail on the old code) and `app/scripts/vw181-mutants.mjs` (6 of 6 detected). Built by aki-execute on openai/gpt-6.2-sol xhigh (310,279 fresh tokens).
@@ -9596,6 +9596,32 @@ Status: written by aki-main from the unit report and the code. The owner has not
 ##### 15.54.4 Not verified and open
 - A real browser, a real phone, the live site, the Vercel build. A tick on ED_0 to ED_2 in the live Reader is a saved setting, so the read-only live check does not do it.
 - A comment in `app/components/ReaderPageView.tsx` line 36 still says "first EN panel". VW181 did not change it.
-- Step 2 (TS_0 to TS_2 panels) is in 15.53.4.
+- Step 2 (TS_0 to TS_2 panels) is unit VW182, section 15.55 (it was open in 15.53.4).
 
 Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+
+#### 15.55 Reader panels TS_0 to TS_2 as plain lists (VW182, 2026-12-16)
+
+Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+
+##### 15.55.1 Why and owner words
+- Owner words (Q-A 5:50.1 note): "We only need to show bilingual pair for TS ED 3, the rest (0 to 2) just show the text". The Reader gets TS_0 to TS_2 as separate Japanese lists with their own whole-book flags.
+- Picks: Q-A 5:50.2 "Same buttons as ED, off", 5:51.3 "A: store nothing", 5:54.2 "Lines and block titles, no captions", 5:54.3 "Own item-id key", 5:54.4 "Reader ticks them", 5:54.5 "Accept the order (a) to (e)", 5:54.6 "Accept rows 3, 4, 6, 7, 8, 10, 11", 5:56.2 "Commit code now, no push", 5:56.3 "Full list", 5:56.4 "Hidden until flag on", 5:56.5 "Keep both defaults".
+- Design page: `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/ReaderStep2/design.md` (12 rows).
+
+##### 15.55.2 What a Reader sees and what is stored
+- Panels `ts0`, `ts1`, `ts2` ("AI Transcript TS_0" to "AI Transcript TS_2") draw the lines and the block titles of one TS file in the order of the integer `reading_order`. Captions and pillars stay out. They never pair with an English panel.
+- A row is `{key, text, part}`. The key is the item id of the TS item. There is no TS_3 group key, so tap marking works inside the panel only. No page line, no term marks, no extras.
+- An item is skipped when it has no string `item_id`, a blank text, a non-integer `reading_order` or a repeated key (the first valid item wins). A TS file with no valid line gets no record.
+- The panels draw after Page image and before Original text. A saved layout with an older order gets them at the end. The first layout is unchanged.
+- In the Components pop-up the column Transcript holds real check boxes TS_0 to TS_2, then TS_3 or Original text. A flag that is off hides the row for a Reader. A box that is on but has no data for the page is grey with the reason "No TS_n for this page yet.".
+
+##### 15.55.3 Code, migration and checks
+- Code commit `e0e53b7` on `v2/viewer` (22 paths). Main files: `app/lib/htv-stages.ts` (`tsStageRows`), `app/lib/reader-layout.ts`, `app/lib/book-flags.ts`, `app/lib/htv-settings.ts`, `app/components/ReaderPageView.tsx`, `app/components/ReaderComponentList.tsx`, `app/components/BookFlagCard.tsx`, `app/scripts/sync-runs.mjs`.
+- Migration file `data/scripts/pocketbase/pb_migrations/1793300025_v2_ts_stages.js`: `up` adds 3 bool fields to `book_flags` and 3 values to the `stage` select, only when missing. `down` is soft and does nothing while a TS stage record exists or a TS flag is true. It has NOT run live.
+- S2 (`app/scripts/sync-runs.mjs`): one helper writes ED and TS stage records. The same 5 MB limit applies. The dry run block `reader_stages` counts the TS records too.
+- Tests: `vw182-test.mjs` 22/0, `vw182-s2-test.mjs` 8/0, `vw182-mutants.mjs` 11 of 11, `test_ts_stages.py` 47/0 on a throwaway PocketBase (fails on the old code), `test_book_flags.py` 45/0. aki-main own run in app copies on 2026-12-15 (23:03 to 23:08 PST): old suites equal to the base copy, `tsc` 0, `eslint` 0, `smoke.mjs layout` 0 failures.
+
+##### 15.55.4 Not verified and the live steps
+- Not verified: a real browser, a real phone, the live site, the Vercel build, `reading_order` in every TS file of every book, the size of the longest real page against the 5 MB limit.
+- The live steps stay with the owner, in this order: backup, the migration in its own destructive batch, the Viewer push after a range scan, an S2 dry run and apply for each book, then the Admin flag. None of them ran.
