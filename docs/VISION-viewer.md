@@ -4831,7 +4831,7 @@ What the list holds. One row for each component, in the saved order. A row has a
 | `v1en` | v1 EN placeholder | "v1 Gemini translation placeholder." |
 | `v1zh` | v1 ZH placeholder | "for display testing purpose ONLY". |
 
-Below the six rows, a group "Added to the panels" holds two check boxes: "Bilingual pairing" (15.26.6.5) and "Kendo term highlights" (vision l187). The button "Reset layout" ends the list.
+Below the six rows, a group "Added to the panels" holds two check boxes: "Bilingual pairing" (15.26.6.5) and "Kendo term highlights" (vision l187). The button "Reset layout" ends the list. HISTORY: since unit VW179 the list has 3 columns and new names, see 15.53, and the mock-ups and names in 15.26.6.2 are the old form.
 
 Rules of the list:
 
@@ -9424,7 +9424,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - The panel has 8 groups and 55 keys (21 old keys and 34 new keys). The new group is the last one: "Other models".
 - The key names follow `translator/settings.py` of unit TR129: `other_models.<role>.model|variant` and `retry_models.<row>.model|variant`. The role and row names are in `OTHER_ROLES` and `RETRY_ROWS` of `app/lib/settings-schema.ts`.
 - Table "Roles" (5 rows): Reference diff critic, Critique grouper, Critique group check judge, Prompt rewrite optimizer, Prompt audit judge.
-- Table "Retry and backup models" (12 rows): Judges ladder step 1 to 3, Optimizer ladder step 1 to 3, Parse fallback, Page box fallback, Gemini web page box backup, Sol page box backup, Luna page box backup, QA_3 first retry.
+- Table "Retry and backup models" (12 rows): Judges ladder step 1 to 3, Optimizer ladder step 1 to 3, Parse fallback, Page box fallback, Gemini web page box backup, Sol page box backup, Luna page box backup, QA first retry (named "QA_3 first retry" until unit VW179 part B).
 - Each row has the same model button and Thinking menu as the level rows. The global form and the book settings form show the same group. The global file, the book file, the history file and the revision rule stay as before.
 - All 34 keys take effect at the next list or book start. The Translator reads them once, at the first page of the process (TR129).
 - Defaults: the 5 role defaults come from `outside_grid_agents` of `translator-models.yaml`, and an empty yaml value keeps the value of `translator-settings.defaults.json`. The 12 retry defaults come from the defaults file.
@@ -9456,8 +9456,8 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - Defaults (Q-A 5:28.3): ED_3, Placeholder, Image and Human version on. ED_0, ED_1 and ED_2 off. A missing record or a failed read gives the same defaults, so a Reader page never breaks.
 
 ##### 15.50.3 What a Reader sees
-- Each opened ED version is its own panel: `agent_ed0`, `agent_ed1`, `agent_ed2` (names "AI translation ED_0" to "AI translation ED_2"). ED_3 keeps the id `agent` and the name "AI translation".
-- A panel shows only when its flag is on AND the page has that version. The Original text always shows. A Reader, a view-link visitor and an Admin in View as Reader follow the flags. A translator and an Admin in their own view see all the data (`panelFlags` in `app/lib/book-flags.ts`).
+- Each opened ED version is its own panel: `agent_ed0`, `agent_ed1`, `agent_ed2` (names "AI translation ED_0" to "AI translation ED_2"). ED_3 keeps the id `agent` and has the name "AI translation ED_3" since unit VW179 (before: "AI translation").
+- A panel shows only when its flag is on AND the page has that version. The Original text always shows (named "AI Transcript TS_3" when the page text comes from TS_3, unit VW179). A Reader, a view-link visitor and an Admin in View as Reader follow the flags. A translator and an Admin in their own view see all the data (`panelFlags` in `app/lib/book-flags.ts`).
 - A hidden panel is not in the Components menu. Its text is not sent to the page, the search or a new offline copy (Q-A 5:29.2). A new panel starts unticked in a saved layout.
 - Row alignment (Q-A 5:28.1): a line of ED_n goes to the Reader row that holds the TS_3 item with the same line number. The code tries the `ja_refs` of the line in order. A line with no twin joins the nearest earlier row, or the first row. The note "aligned by line number" shows once in a panel, only when a line used a later reference or no twin (`app/lib/htv-stages.ts`).
 - Image (Q-A 5:29.3): the flag hides the Page image panel and new offline image downloads. The direct online image routes keep their old access checks, so a known image URL still opens. Since unit VW177 the `image-en` route follows the same access rule as the original image route (Q-A 5:33.2) and reads no flag either (section 15.52). Not verified by aki-main: the access rules of the image route files.
@@ -9544,5 +9544,34 @@ Status: written by aki-main from the unit report and the code. The owner has not
 
 ##### 15.52.5 Not verified
 - A real browser, a real phone tap of Rotate, the live site, the upload of `kodass200_full_en`, and a live page with a signed English link.
+
+Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+
+#### 15.53 Reader names AI Transcript TS_3 and AI translation ED_3, Components pop-up in 3 columns (VW179, VW180, 2026-12-15)
+
+##### 15.53.1 Why and owner words
+- Owner words (Q-A batch 46 question 1): "Is the `original JA` the TS_3? Then it should say `AI Transcript TS_3`. We also want to update all TS_0 to 3". "Also mark `AI translation` with ED_3 like the other ED". "revise the reader component to have 3 columns: (1) Translation (placeholder and all ED) (2) Transcript (3) All Other options".
+- Picks: Q-A 5:46.4 "A: pop-up in 3 columns", 5:46.5 "Step 1 first, step 2 later", 5:46.6 "TS_3 label only for TS_3", 5:47.1 "Column 1 Translation", 5:47.2 grey rows "new data", 5:47.3 stack on a phone, 5:47.4 own commit for the label, 5:48.1 "Commit with the exception", 5:48.2, 5:48.3 "Small set", 5:48.4 "Rename the tag and the badge too".
+
+##### 15.53.2 What a Reader sees
+- The panel `agent` is named "AI translation ED_3". The panel `ja` is named "AI Transcript TS_3" only when the page text comes from a run. A web article page, a page with v1 Japanese lines and a page that has not loaded its data keep "Original text".
+- The Components pop-up has 3 columns in a fixed order. The saved panel order is a separate setting.
+  - Translation: v1 EN placeholder, v1 ZH placeholder, AI translation ED_0, ED_1, ED_2, ED_3, Human version.
+  - Transcript: AI Transcript TS_0, TS_1 and TS_2 as grey rows marked "new data" (no checkbox action, no component id), then the TS_3 or Original text row.
+  - All other options: Page image, Bilingual pairing, Kendo term highlights, Reset layout. EN-original has no row (rule D17).
+- Width: `md:w-[44rem]`. On a phone the 3 columns stack in one sheet with 44 px rows. The first-visit panel stacks the same way.
+- Accepted exception (Q-A 5:48.1): when the Admin switches ED_3 off for a book, the name stays "Original text" and the grey TS rows are not drawn.
+- Unit VW180 (Q-A 5:48.4): the tag on a Human version row that shows AI text and the unchecked Reader index badge say "AI translation ED_3". The checked badge and the Reader status texts keep "AI translation".
+- Part B: the Settings label "QA_3 first retry" is now "QA first retry" (key `retry_models.qa3_sol_first` unchanged).
+- Monitor and `/translate` keep "Agent translation" (Q-A 3:103.4).
+
+##### 15.53.3 Code and checks
+- Code commits on `v2/viewer` (local): Part A `6b9b966`, Part B `d6fca9a`, VW180 `316cbe9`. Files: `app/lib/reader-layout.ts` (`listColumns`), `app/components/ReaderComponentList.tsx`, `ReaderBook.tsx`, `ReaderPageView.tsx`, `ReaderSettingsPanel.tsx`, `app/lib/settings-schema.ts`.
+- New tests: `app/scripts/vw179-test.mjs` (21 checks), `app/scripts/vw179-mutants.mjs` (12 of 12 detected). Old tests changed in place, values only: `smoke.mjs`, `vw119-test.mjs`, `vw142-test.mjs`, `vw144b-test.mjs`, `vw122-test.mjs`, `vw174-test.mjs`.
+- aki-main own run in app copies (offline sandbox): `vw179` 21/0, `tsc` 0, `eslint` 0, `smoke.mjs layout` 0 failures, 19 old suites equal to the base copy.
+
+##### 15.53.4 Not verified and open
+- A real browser, a real phone, the live site, the Vercel build.
+- Step 2: panels with data for TS_0 to TS_2. It needs a new live migration (`reader_page_stages` accepts only ed0, ed1, ed2), an S2 change and an S2 rerun by the owner. The alignment of TS_0 to TS_3 lines by short id is not checked on more than one page. No unit yet.
 
 Status: written by aki-main from the unit report and the code. The owner has not checked this section.

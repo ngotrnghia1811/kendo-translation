@@ -935,3 +935,12 @@ Files:
 - English pictures on the live site: the owner copies `data/page-images-en/kodass200_full/` to `/opt/pocketbase-v2/page-images/kodass200_full_en/` (hand-steps section 10zzzzzzzzzzzzzzzzzzzzzzzzz). Pages with no picture show the original and the note "No English picture for this page.".
 - Tests: `scripts/vw177-test.mjs` (27 checks), `scripts/vw177-mutants.mjs` (17 of 17 detected), `data/scripts/pocketbase/test_page_images.py` (83 PASS). Old tests changed in place: `vw120-test.mjs`, `vw139-test.mjs`, `vw172-test.mjs`, `vw175-test.mjs`, `vw176-test.mjs`.
 - Not verified: a real browser, a real phone, the live site, the live upload.
+
+### Reader names and the Components pop-up in 3 columns (units VW179 and VW180)
+- Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+- Owner picks: Q-A 5:46.4 to 5:46.6, 5:47.1 to 5:47.4, 5:48.1 to 5:48.4.
+- The Reader panel `agent` is named "AI translation ED_3". The panel `ja` is named "AI Transcript TS_3" only when the page text comes from a run (`pageRows(...).jaFromRun` in `lib/reader-layout.ts`). Other pages and a page that has not loaded keep "Original text".
+- The Components pop-up (`components/ReaderComponentList.tsx`, `listColumns` in `lib/reader-layout.ts`) has 3 columns: Translation (v1 EN, v1 ZH, ED_0 to ED_3, Human version), Transcript (TS_0 to TS_2 as grey static rows "new data", then the TS_3 row) and All other options (Page image, Bilingual pairing, Kendo term highlights, Reset layout). The grey rows have no component id. On a phone the columns stack and rows are 44 px high.
+- When ED_3 is off for a book, the name stays "Original text" and the grey rows are not drawn (accepted, Q-A 5:48.1). The Human version tag and the unchecked Reader index badge say "AI translation ED_3" (VW180). The Settings label "QA_3 first retry" is now "QA first retry".
+- Tests: `scripts/vw179-test.mjs` (21 checks), `scripts/vw179-mutants.mjs` (12 of 12 detected). Old tests changed in place: `smoke.mjs`, `vw119-test.mjs`, `vw142-test.mjs`, `vw144b-test.mjs`, `vw122-test.mjs`, `vw174-test.mjs`.
+- Not verified: a real browser, a real phone, the live site. TS_0 to TS_2 panels with data need step 2 (migration, S2 change, S2 rerun).
