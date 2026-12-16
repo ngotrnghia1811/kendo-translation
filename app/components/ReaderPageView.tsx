@@ -286,7 +286,6 @@ export default function ReaderPageView({
   };
 
   const stageOf = (id: ComponentId) => id === "agent_ed0" ? data.stages?.ed0 : id === "agent_ed1" ? data.stages?.ed1 : id === "agent_ed2" ? data.stages?.ed2 : undefined;
-  const stageNote = (id: ComponentId) => stageOf(id)?.rows.some((r) => r.aligned) ? <p className="mb-2 text-sm text-muted">aligned by line number</p> : null;
   const stageExtras = (id: ComponentId) => {
     const extras = stageOf(id)?.extras.filter((e) => e.en);
     return extras?.length ? <aside className="border-t border-line pt-3" aria-label="Photo captions and running head">
@@ -316,7 +315,6 @@ export default function ReaderPageView({
           focus ? "100ch" : s.width === "wide" ? "120ch" : "100ch",
           <>
             {pageLine(enId)}
-            {stageNote(enId)}
             {merged.map((r) => (
               <div key={r.key} {...rowAttrs(r)} className={rowClass(r.key)}>
                 <div className="grid gap-2 md:grid-cols-2 md:gap-6" data-pair>
@@ -339,7 +337,6 @@ export default function ReaderPageView({
         narrow,
         <>
           {pageLine(id)}
-          {stageNote(id)}
           {rowsOf(rows, id).map((r) => (
             <div key={r.key} {...rowAttrs(r)} className={rowClass(r.key)}>
               {id === "ja" ? jaNode(r.text, r.marks, r.part === "block_title") : enNode(r, r.part === "block_title")}

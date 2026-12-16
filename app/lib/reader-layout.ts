@@ -3,7 +3,7 @@
 //   effectiveSettings   the settings of the screen: text settings, layout, and the conversion of the old keys text, en, and image (15.26.6.9)
 //   pageRows, pageHas   the rows of each component and the data that a page has for each component (15.26.5)
 //   resolveLayout       which panels a page draws: the checked components (R1), else the first layout (R2 and R3a to R3f, 15.26.6.7)
-//   groupsOf            Bilingual pairing merges Original text and the first EN panel (15.26.6.5)
+//   groupsOf            Bilingual pairing merges Original text and the first pair partner (15.26.6.5, VW181)
 //   moveGroups          the new order after Move left, Move right, or a drag of a title bar (15.26.6.3)
 //   componentRows       the rows of the component list (15.26.6.2)
 import {
@@ -88,6 +88,7 @@ export function componentName(id: ComponentId, jaFromRun = false): string {
 
 /** The components that hold an English text (or a v1 placeholder), in the default order of the first layout. */
 const EN_IDS: ComponentId[] = ["agent", "agent_ed0", "agent_ed1", "agent_ed2", "human", "v1en", "v1zh"];
+export const PAIR_EN_IDS: ComponentId[] = ["agent", "human", "v1en", "v1zh"];
 
 export const workKind = (images: boolean): WorkKind => (images ? "book" : "article");
 
@@ -242,9 +243,11 @@ export interface Group {
   pair: boolean;
 }
 
-/** Bilingual pairing merges Original text and the first EN panel of the order (15.26.6.5). It has no effect while one of the two is not drawn. */
+const firstPairEn = (ids: ComponentId[]): ComponentId | undefined => ids.find((id) => PAIR_EN_IDS.includes(id));
+
+/** Bilingual pairing merges Original text and the first pair partner of the order. ED_0 to ED_2 never pair (unit VW181, Q-A 5:51.2). */
 export function groupsOf(ids: ComponentId[], pair: boolean): Group[] {
-  const en = ids.find((id) => EN_IDS.includes(id));
+  const en = firstPairEn(ids);
   if (!pair || !en || !ids.includes("ja")) return ids.map((id) => ({ ids: [id], pair: false }));
   const members = ids.filter((id) => id === "ja" || id === en);
   const out: Group[] = [];
@@ -387,7 +390,7 @@ export function componentRows(index: WorkFacts, s: EffectiveSettings, has: PageH
       }
       return { id, name: componentName(id, has !== null && jaFromRun), checked, disabled, note };
     });
-  const pairOk = drawn.ids.includes("ja") && firstEn(drawn.ids) !== undefined;
+  const pairOk = drawn.ids.includes("ja") && firstPairEn(drawn.ids) !== undefined;
   return {
     rows,
     hasRun: index.agentPages.length > 0,
