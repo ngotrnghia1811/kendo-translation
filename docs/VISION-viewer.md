@@ -4914,12 +4914,12 @@ Round 73c answer 4 replaces the control "EN text: Agent | Human" of 15.19.5 (l27
 
 Vision l186 lists "Bilingual pairing" as a component. In the list it is a check box in the group "Added to the panels" (unit default D11).
 
-- When it is checked, the Original text panel and the first EN panel in the order draw as one panel. Each row shows the JA text beside the EN text. This is the pair mode of today `[file: app/components/ReaderPageView.tsx:102-106]`.
-- The title bar reads "Original text and Agent text". The Hide button of this panel unchecks Bilingual pairing. The two panels then return side by side.
+- When it is checked, the Original text panel and the first pair partner in the order (ED_3, Human version, v1 EN or v1 ZH, unit VW181) draw as one panel. Each row shows the JA text beside the EN text. This is the pair mode of today `[file: app/components/ReaderPageView.tsx:102-106]`.
+- The title bar holds the two current panel names (for example "AI Transcript TS_3 and AI translation ED_3" since unit VW179), not a fixed text. The Hide button of this panel unchecks Bilingual pairing. The two panels then return side by side.
 - The other EN panels stay as separate panels.
 - Example: d7835263 p001 with Bilingual pairing checked. One panel shows U004 JA "剣道はなぜ面なのか。" beside the EN "Why is kendo all about men?".
 - Other option: the pairing panel is a third panel and the two source panels stay. Benefit: the reader moves each panel alone. Cost: the same text shows twice.
-- The box needs the JA source text and one EN text on the page. Else it is grey. RT73b default 5 (accepted in round 75 answers 13 and 14, `qa-memory-2026-10-31.md:63-64`): the box is grey until Original text and one English panel are drawn. The reason reads "Needs Original text and one English text".
+- The box needs the JA source text and one EN text on the page. Else it is grey. RT73b default 5 (accepted in round 75 answers 13 and 14, `qa-memory-2026-10-31.md:63-64`): the box is grey until Original text and one pair partner (ED_3, Human version, v1 EN or v1 ZH, unit VW181) are drawn. ED_0 to ED_2 do not count. The reason reads "Needs Original text and one English text".
 - On a phone the pairing tab stacks JA above EN (15.19.7, l2827).
 
 ###### 15.26.6.6 Fast comparison
@@ -5452,7 +5452,7 @@ Cost: 0 USD. No model call and no network call outside localhost.
 | D8 | Resize by `DragHandle`, 280 to 720 px, step 16 px, free width shared. | Percent shares. |
 | D9 | The Hide button unchecks. The last panel has no Hide button. | Allow zero panels. |
 | D10 | Image and Original text stay as quick buttons. The Text and English text controls go. | Keep the Text control as a preset. |
-| D11 | Bilingual pairing merges Original text and the first EN panel. | A third panel. |
+| D11 | Bilingual pairing merges Original text and the first pair partner (ED_3, Human version, v1 EN or v1 ZH; unit VW181). | A third panel. |
 | D12 | A tap marks the pair. The panels that share keys scroll together. A tap with no pair marks its own row only. | A note, or mark only. |
 | D13 | Agent text and Human version of 18d4ac29 do not pair. | S2 maps agent rows to units. |
 | D14 | First layout R1 to R3. | Show every EN text that exists. |
@@ -9446,7 +9446,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 
 ##### 15.50.1 Why and owner words
 - Owner words (Q-A 5:18.5 note): "with ED_3 default open to reader and admin can open ED 0 to 2 if needed". (Q-A 5:22.3 note): "We wont open individual page. just whole book, options: ED 0 to 3, placeholder, image (anything else?), each is one button". Q-A 5:23.3 adds "Human version".
-- Owner picks: Q-A 5:24.5 (each opened version is its own Reader panel), Q-A 5:26.5 and 5:27.5 (design first), Q-A 5:28.1 (row alignment A: beside the Original rows), 5:28.2 (the app hides it), 5:28.3 (defaults same as today), 5:28.4 (2 collections now, `book_status` later), 5:28.5 (builder `openai/gpt-6.2-sol` xhigh), 5:29.1 (accept and commit), 5:29.2 (keep the 5 builder defaults), 5:29.3 (image URL exception).
+- Owner picks: Q-A 5:24.5 (each opened version is its own Reader panel), Q-A 5:26.5 and 5:27.5 (design first), Q-A 5:28.1 (row alignment A: beside the Original rows; superseded for the Reader display by Q-A 5:51.2, unit VW181), 5:28.2 (the app hides it), 5:28.3 (defaults same as today), 5:28.4 (2 collections now, `book_status` later), 5:28.5 (builder `openai/gpt-6.2-sol` xhigh), 5:29.1 (accept and commit), 5:29.2 (keep the 5 builder defaults), 5:29.3 (image URL exception).
 
 ##### 15.50.2 The Admin page `/admin/books/<book>`
 - Only an Admin opens it (`app/app/admin/books/[book]/page.tsx`, `requireAdmin`). A name that is not a book gives "not found".
@@ -9459,7 +9459,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 - Each opened ED version is its own panel: `agent_ed0`, `agent_ed1`, `agent_ed2` (names "AI translation ED_0" to "AI translation ED_2"). ED_3 keeps the id `agent` and has the name "AI translation ED_3" since unit VW179 (before: "AI translation").
 - A panel shows only when its flag is on AND the page has that version. The Original text always shows (named "AI Transcript TS_3" when the page text comes from TS_3, unit VW179). A Reader, a view-link visitor and an Admin in View as Reader follow the flags. A translator and an Admin in their own view see all the data (`panelFlags` in `app/lib/book-flags.ts`).
 - A hidden panel is not in the Components menu. Its text is not sent to the page, the search or a new offline copy (Q-A 5:29.2). A new panel starts unticked in a saved layout.
-- Row alignment (Q-A 5:28.1): a line of ED_n goes to the Reader row that holds the TS_3 item with the same line number. The code tries the `ja_refs` of the line in order. A line with no twin joins the nearest earlier row, or the first row. The note "aligned by line number" shows once in a panel, only when a line used a later reference or no twin (`app/lib/htv-stages.ts`).
+- Row alignment (Q-A 5:28.1): a line of ED_n goes to the Reader row that holds the TS_3 item with the same line number. The code tries the `ja_refs` of the line in order. A line with no twin joins the nearest earlier row, or the first row. Unit VW181 (Q-A 5:51.2, 5:52.6): the Reader no longer shows the note "aligned by line number" and no longer draws ED_0 to ED_2 beside the Original rows. The field `aligned` and the stored keys stay (`app/lib/htv-stages.ts`).
 - Image (Q-A 5:29.3): the flag hides the Page image panel and new offline image downloads. The direct online image routes keep their old access checks, so a known image URL still opens. Since unit VW177 the `image-en` route follows the same access rule as the original image route (Q-A 5:33.2) and reads no flag either (section 15.52). Not verified by aki-main: the access rules of the image route files.
 - New offline copies follow the flags. The app cannot recall a copy that already sits on a device.
 
@@ -9474,7 +9474,7 @@ Status: written by aki-main from the commit text and the unit report. The owner 
 ##### 15.50.5 Tests
 - New: `app/scripts/vw175-test.mjs` (42 checks), `app/scripts/vw175-s2-test.mjs` (6 checks), `app/scripts/vw175-mutants.mjs` (21 mutations, 21 of 21 caught), `data/scripts/pocketbase/test_book_flags.py` (45 checks on a throwaway PocketBase 0.39.10 on port 8093).
 - Old tests changed in place: `vw119-test.mjs` and `smoke.mjs` (3 new panel ids), `vw170-s2-test.mjs` (the new `reader_stages` block is left out of the old report hash), `vw172-test.mjs` (66 API routes).
-- aki-main found 2 faults in its own copy and the builder fixed both: the Components menu listed Human, v1 and AI entries with no data at default flags, and the note "aligned by line number" showed on every ED_0 to ED_2 row. Record `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/VW175/review/run.log` (10:45 PST): all new tests, `tsc` and `eslint` pass, 13 old suites give the same result before and after.
+- aki-main found 2 faults in its own copy and the builder fixed both: the Components menu listed Human, v1 and AI entries with no data at default flags, and the note "aligned by line number" showed on every ED_0 to ED_2 row (the note left the display in unit VW181, Q-A 5:52.6). Record `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/VW175/review/run.log` (10:45 PST): all new tests, `tsc` and `eslint` pass, 13 old suites give the same result before and after.
 - Code commit `67074d8` and docs commit `f8371fb` on `v2/viewer`, pushed on 2026-12-14 at 11:39 PST (`bce8268..f8371fb`, Q-A 5:30.2). Builder: `aki-execute` on `openai/gpt-6.2-sol#xhigh`, session `ses_d8a4a75daffe7XJ91kd6bGvelt`.
 
 ##### 15.50.6 Not verified
@@ -9558,7 +9558,7 @@ Status: written by aki-main from the unit report and the code. The owner has not
 - The Components pop-up has 3 columns in a fixed order. The saved panel order is a separate setting.
   - Translation: v1 EN placeholder, v1 ZH placeholder, AI translation ED_0, ED_1, ED_2, ED_3, Human version.
   - Transcript: AI Transcript TS_0, TS_1 and TS_2 as grey rows marked "new data" (no checkbox action, no component id), then the TS_3 or Original text row.
-  - All other options: Page image, Bilingual pairing, Kendo term highlights, Reset layout. EN-original has no row (rule D17).
+  - All other options: Page image, Bilingual pairing, Kendo term highlights, Reset layout. EN-original has no row (rule D17). Bilingual pairing needs Original text and one pair partner (unit VW181, section 15.54).
 - Width: `md:w-[44rem]`. On a phone the 3 columns stack in one sheet with 44 px rows. The first-visit panel stacks the same way.
 - Accepted exception (Q-A 5:48.1): when the Admin switches ED_3 off for a book, the name stays "Original text" and the grey TS rows are not drawn.
 - Unit VW180 (Q-A 5:48.4): the tag on a Human version row that shows AI text and the unchecked Reader index badge say "AI translation ED_3". The checked badge and the Reader status texts keep "AI translation".
@@ -9572,6 +9572,30 @@ Status: written by aki-main from the unit report and the code. The owner has not
 
 ##### 15.53.4 Not verified and open
 - A real browser, a real phone, the live site, the Vercel build.
-- Step 2: panels with data for TS_0 to TS_2. It needs a new live migration (`reader_page_stages` accepts only ed0, ed1, ed2), an S2 change and an S2 rerun by the owner. The alignment of TS_0 to TS_3 lines by short id is not checked on more than one page. No unit yet.
+- Step 2: panels with plain text lists for TS_0 to TS_2 (Q-A 5:51.2, 5:50.2, 5:51.3). It needs a new live migration (`reader_page_stages` accepts only ed0, ed1, ed2), an S2 change and an S2 rerun by the owner. The alignment of TS_0 to TS_3 lines by short id is not checked on more than one page. No unit yet.
+
+Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+
+#### 15.54 ED_0 to ED_2 as plain English lists (VW181, 2026-12-15)
+
+##### 15.54.1 Why and owner words
+- Owner words (Q-A 5:50.1 note): "We only need to show bilingual pair for TS ED 3, the rest (0 to 2) just show the text" and "The english image only show based on ED 3". The English page picture is already drawn from ED_3 only (`data/scripts/page-images-en/draw_english.py` line 14 reads `results/TS_3.json` and `results/ED_3.json`).
+- Picks: Q-A 5:51.2 "A: ED_0 to ED_2 plain too" (replaces Q-A 5:28.1 for the Reader display), 5:52.5 "Accept D1, D5, D6", 5:52.6 "Accept D2, D3, D4", 5:53.2 "A: Commit and merge", 5:53.3 "B: Full list", 5:53.4 "Push after the commits".
+
+##### 15.54.2 What a Reader sees
+- ED_0, ED_1 and ED_2 are single panels with English text only. They no longer sit beside the Original text rows. The note "aligned by line number" is gone.
+- Bilingual pairing joins Original text with the first pair partner of the saved order: ED_3 (`agent`), Human version, v1 EN or v1 ZH (`PAIR_EN_IDS` in `app/lib/reader-layout.ts`).
+- With only Original text and ED_0 to ED_2 drawn, the toggle is grey with the text "Needs Original text and one English text". A saved checked value stays saved.
+- The phone start tab keeps its rule (`firstEn`, ED_0 to ED_2 can still be the first English tab).
+- Stored rows keep their TS_3 group keys, so tap marking and scroll sync work as before. S2, the migration and the live data are unchanged.
+
+##### 15.54.3 Code and checks
+- Code commit `3f6b905` on `v2/viewer`: `app/lib/reader-layout.ts` (`PAIR_EN_IDS`, `firstPairEn`, `groupsOf`, `pairOk`), `app/components/ReaderPageView.tsx` (3 lines of `stageNote` removed), new `app/scripts/vw181-test.mjs` (22 checks, 11 fail on the old code) and `app/scripts/vw181-mutants.mjs` (6 of 6 detected). Built by aki-execute on openai/gpt-6.2-sol xhigh (310,279 fresh tokens).
+- aki-main own run in app copies (offline sandbox, 21:56 to 21:59 PST): `vw181` 22/0, `vw179` 21/0, label test 3/0, `vw179-mutants` 12 of 12, `tsc` 0, `eslint` 0, `smoke.mjs layout` 0 failures, 19 old suites equal to the base copy, `git apply --check` 0.
+
+##### 15.54.4 Not verified and open
+- A real browser, a real phone, the live site, the Vercel build. A tick on ED_0 to ED_2 in the live Reader is a saved setting, so the read-only live check does not do it.
+- A comment in `app/components/ReaderPageView.tsx` line 36 still says "first EN panel". VW181 did not change it.
+- Step 2 (TS_0 to TS_2 panels) is in 15.53.4.
 
 Status: written by aki-main from the unit report and the code. The owner has not checked this section.
