@@ -973,3 +973,12 @@ Files:
 - ED_0 to ED_2 and TS_0 to TS_2 never pair. No migration, no S2 change, no live write.
 - Tests: `scripts/vw183-test.mjs` (29), `scripts/vw183-mutants.mjs` (8 of 8), `scripts/smoke.mjs layout` (new 390 px check).
 - Not verified: a real browser, a real phone, the live site.
+
+### Note for a book with a Chinese original (unit VW184)
+- Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+- Owner words (Q-A 5:67.3 note): "simply masking this book original language as JA (and just add a note to the reader page saying that the original is ZH)". Picks: Q-A 5:68.5, 5:72.5, 5:72.6. Code commit `721b28f` on `v2/viewer`.
+- `lib/source-language.ts` maps a book slug to `ja` or `zh` (default `ja`, one entry: `chinese_translation_sword_theory_part1`). To mark another book, add one line.
+- A page of a `zh` book shows the note "The original of this book is in Chinese." at the top of each Original text panel (single, paired, TS_0 to TS_2, Focus mode). The Original text and the photo captions use `lang="zh-Hant"` and Chinese fonts first. Other books and articles are byte-identical.
+- No migration, no S2 change, no live write. The line of the fact pop-up keeps `lang="ja"`.
+- Tests: `scripts/vw184-test.mjs` (29), `scripts/vw184-mutants.mjs` (16 of 16).
+- Not verified: a real browser, a real phone, the live site.

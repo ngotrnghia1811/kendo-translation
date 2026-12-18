@@ -117,7 +117,7 @@
     - Coverage goes per work `[accepted recommendation 2026-10-07 14:05]` "EN first, coverage per work (Recommended)".
   - Interface: English first, then other interface languages arrive with their content `[accepted recommendation 2026-10-07 14:58]` "English first, then with content (Recommended)".
     - The interface also comes in Japanese `[user 2026-10-07 20:05]` "Correct, plus JA interface".
-  - The JA source is always a component `[validated reading 2026-10-07 20:05]`.
+  - The JA source is always a component `[validated reading 2026-10-07 20:05]`. Unit VW184 (Q-A 5:67.3, 5:72.5): the Original text of one book, `chinese_translation_sword_theory_part1`, is Chinese. The component, its key `ja` and its label stay, and the page shows a note (section 15.57).
 
 ## 6. Types of viewing and components
 
@@ -9656,3 +9656,32 @@ Status: written by aki-main from the unit report and the code. The owner has not
 - Not counted: live accounts with an old-style saved layout, live book pages without ED_3 text.
 - The five-page table of 15.26.6.7 was changed from the rule, not from a real page.
 - The push of `v2/viewer` waits for the live steps of unit VW182 (backup, migration, push, S2, Admin flag).
+
+#### 15.57 Reader note for a book with a Chinese original (VW184, 2026-12-18)
+
+Status: written by aki-main from the unit report and the code. The owner has not checked this section.
+
+##### 15.57.1 Why and owner words
+- Owner words (Q-A 5:67.3 note): "We want to adopt the current prompt to translate from ZH (instead of JA) to EN". "This book will then go through phase 3 and 4 runs as other books". "For everything else, simply masking this book original language as JA (and just add a note to the reader page saying that the original is ZH)".
+- Picks: Q-A 5:68.5 "Every page plus lang" (the note on every page above the Original text, and the language code of that text), 5:72.5 "Accept as built" (default 1 note text and place, default 2 fact pop-up line, default 3 typed map), 5:72.6 "Viewer now, Translator at a free time".
+- The book is `chinese_translation_sword_theory_part1` (劍理詳述 其一, 205 pages, traditional Chinese). The design report is `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/ZH-source-book/prep-report.md`.
+
+##### 15.57.2 Rules
+- R1. Scope: a page of a book whose slug has the value `zh` in `SOURCE_LANGUAGE` (`app/lib/source-language.ts`). Today that is one slug. Every other book and every article is unchanged (8 pinned sha256 values of the rendered base output in `app/scripts/vw184-test.mjs`).
+- R2. The mask stays. The component id `ja`, its label "Original text", the field names such as `ja_text`, the layout keys and the Components pop-up do not change.
+- R3. The page shows the note "The original of this book is in Chinese." once at the top of each panel that holds the Original text: the single Original text panel, the paired panel, and the TS_0 to TS_2 panels. The note also shows in Focus mode. The note is a line of small muted text with the attribute `data-source-note`. The text is one constant, `ZH_SOURCE_NOTE`.
+- R4. The Original text and the photo captions of a Chinese book carry `lang="zh-Hant"` (traditional Chinese). Their font list starts with Chinese system fonts, then the normal stack. Serif list ("Mincho"): "Songti TC", "Noto Serif TC", "PMingLiU". Sans list ("Gothic"): "PingFang TC", "Noto Sans TC", "Microsoft JhengHei".
+- R5. The line of a fact pop-up keeps `lang="ja"` (default 2, Q-A 5:72.5). Not verified what that line shows for this book.
+- R6. The language of a book comes from the typed map, not from the database (default 3, Q-A 5:72.5). The function `sourceLanguageOfPage(pageId)` takes the slug before the first `/`. It reads own keys only, so an odd slug such as `constructor` gives `ja`. To mark another book, add one line to the map and add a test.
+- R7. No migration, no S2 change, no live write. The English text, the labels, the Monitor and `/translate` stay as they are.
+
+##### 15.57.3 Code and checks
+- Code commit `721b28f` on `v2/viewer` (4 files, 328 added and 3 removed lines). Logic: `app/lib/source-language.ts` (new, 44 lines) and `app/components/ReaderPageView.tsx` lines 8, 241 to 249, 328, 352 and 414. Merged into `v2/translator` as `0ddc4da` (4 `app/` files only).
+- New tests: `app/scripts/vw184-test.mjs` (29 checks) and `app/scripts/vw184-mutants.mjs` (16 of 16 mutants caught; the builder saw 13 passed and 16 failed on the base code).
+- Builder: aki-execute on Sonnet 5.5 xhigh, card ntngh, 422,465 fresh tokens. aki-main own run in an offline sandbox on 2026-12-18 04:33 PST: `vw184-test` 29/0, mutants 16 of 16. Selftest of the merged tree in a copy: 1662/1662 twice, termbase 302/302 (`/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/selftest-logs/merge-vw184-selftest.log`).
+- Records: `/Users/nghiango-mbp/projects/kendo-translation/tools/aki-main/VW184/` (brief.md, report.md, payload/, copyback-apply-20261218.txt, staged-20261218.diff).
+
+##### 15.57.4 Not verified and open
+- A real browser at 1280 and 390 px (one test copy with made-up data is picked in Q-A 5:73.3), real Chinese glyphs on a phone, the live site, the real 205 page images.
+- The line of the fact pop-up (R5) and any other place that writes `lang="ja"`.
+- The push of `v2/viewer` (nothing of VW182 to VW184 after `4c17f9c` is pushed).
