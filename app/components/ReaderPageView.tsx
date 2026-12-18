@@ -5,6 +5,7 @@ import { ImagePane } from "./ReaderImage";
 import PageImageEn from "./PageImageEn"; // Unit VW177 (Q-A 5:33.2): the live Page image panel has the picture switch and Rotate.
 import ReaderPanels, { type PanelSpec } from "./ReaderPanels";
 import { FONT_STACKS, type ComponentId } from "@/lib/htv-settings";
+import { sourceFontFamily, sourceHtmlLang, sourceLanguageOfPage, sourceNote } from "@/lib/source-language"; // Unit VW184 (Q-A 5:68.5): a book with a Chinese original.
 import { escapeKeyHandler } from "@/lib/use-escape";
 import {
   componentName,
@@ -236,12 +237,22 @@ export default function ReaderPageView({
   const groups = groupsOf(drawn.ids, s.pair);
 
   const enStyle = { fontFamily: FONT_STACKS[s.fontEn], fontSize: `${s.size}px`, lineHeight: s.line };
-  const jaStyle = { fontFamily: FONT_STACKS[s.fontJa], fontSize: `${s.size}px`, lineHeight: s.line };
+  // Unit VW184 (Q-A 5:68.5): a Chinese-original book marks its Original text as traditional Chinese. A Japanese book keeps the same lang, fonts and markup.
+  const sourceLang = sourceLanguageOfPage(data.pageId);
+  const jaLang = sourceHtmlLang(sourceLang);
+  const jaStyle = { fontFamily: sourceFontFamily(sourceLang, s.fontJa, FONT_STACKS[s.fontJa]), fontSize: `${s.size}px`, lineHeight: s.line };
+  const sourceNoteText = sourceNote(sourceLang);
+  /** The note above the Original text (once for each panel). It is null for a Japanese book. */
+  const sourceNoteNode = sourceNoteText ? (
+    <p className="mb-2 text-sm text-muted" data-source-note>
+      {sourceNoteText}
+    </p>
+  ) : null;
   const rowClass = (key: string) => "border-l-4 pl-2 " + (key === active ? "border-amber-700 bg-amber-100" : "border-transparent");
   const rowAttrs = (r: { key: string; order: number; part: string }) => ({ "data-row": r.key, "data-order": r.order, "data-row-kind": r.part === "block_title" ? "title" : "text", ...(r.key === active ? { "data-pair-active": "" } : {}) });
 
   const jaNode = (text: string, marks: ReaderMark[], title: boolean) => (
-    <p lang="ja" style={jaStyle} className={title ? "font-semibold" : ""} data-ja>
+    <p lang={jaLang} style={jaStyle} className={title ? "font-semibold" : ""} data-ja>
       <MarkedText text={text} marks={s.terms ? asTermMarks(marks) : []} onPick={onPick} />
     </p>
   );
@@ -314,6 +325,7 @@ export default function ReaderPageView({
         body: wrap(
           focus ? "100ch" : s.width === "wide" ? "120ch" : "100ch",
           <>
+            {sourceNoteNode}
             {pageLine(enId)}
             {merged.map((r) => (
               <div key={r.key} {...rowAttrs(r)} className={rowClass(r.key)}>
@@ -337,6 +349,7 @@ export default function ReaderPageView({
       body: wrap(
         narrow,
         <>
+          {id === "ja" || earlyTranscript ? sourceNoteNode : null}
           {pageLine(id)}
           {rowsOf(rows, id).map((r) => (
             <div key={r.key} {...rowAttrs(r)} className={rowClass(r.key)}>
@@ -398,7 +411,7 @@ export default function ReaderPageView({
             {data.extras.map((x) => (
               <li key={x.id} data-extra={x.id} className="text-[0.9em]">
                 {jaDrawn && x.ja ? (
-                  <p lang="ja" style={{ ...jaStyle, fontSize: `${s.size * 0.9}px` }}>
+                  <p lang={jaLang} style={{ ...jaStyle, fontSize: `${s.size * 0.9}px` }}>
                     {x.ja}
                   </p>
                 ) : null}
